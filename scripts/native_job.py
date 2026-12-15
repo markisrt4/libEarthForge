@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sdk import LAYOUT, REPO, ROOT, container, run
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("job", choices=["quality", "parity", "asan", "ubsan", "package"])
+parser.add_argument("job", choices=["quality", "parity", "core", "extended", "release", "asan", "ubsan", "package"])
 parser.add_argument("--backend", choices=list(LAYOUT))
 args = parser.parse_args()
 build = REPO / "build"
@@ -35,6 +35,14 @@ elif args.job == "package":
 else:
     preset = "navigation" if args.job == "parity" else args.job
     source = "-DEARTHFORGE_ORC_SOURCE=/workspace/build/orc-reference" if args.job == "parity" else ""
+    target = "--target orc_motion_parity_test" if args.job == "parity" else ""
+    selection = "-R '^orc_motion_parity
+        cmake --fresh --preset {preset} {source}
+        cmake --build --preset {preset} --parallel 2 {target}
+        ctest --preset {preset} --no-tests=error {selection}
+    """]
+container(args.backend or "extended", mounts, env + cmd, network=False)
+" if args.job == "parity" else ""
     cmd = ["bash", "-ec", f"""
         cmake --fresh --preset {preset} {source}
         cmake --build --preset {preset} --parallel 2

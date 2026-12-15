@@ -18,6 +18,10 @@ The [native viewer guide](docs/viewer.md) covers SDK setup, launch commands, key
 
 ## Build requirements
 
+For routine local checks, use `bash scripts/validate_local.sh` after explicitly
+preparing the navigation environment. This runs one incremental portable suite;
+full configuration certification belongs to hosted CI.
+
 See [maintainer validation](docs/validation.md) for the core, extended and navigation presets, optional dependencies, Doxygen and Forge CI.
 
 The default `earthforge` target requires CMake 3.20+ and a C++20 compiler. For `earthforge_geojson`, provide the nlohmann_json 3.10+ CMake package (Debian or Ubuntu package `nlohmann-json3-dev`) and configure with `-DEARTHFORGE_ENABLE_GEOJSON=ON`. CMake downloads nothing. With `BUILD_TESTING=ON`, this adds `geojson_boundary` alongside `boundary_geometry` and `renderer_contract`. See [boundary migration](docs/component-migration.md) for the input contract.

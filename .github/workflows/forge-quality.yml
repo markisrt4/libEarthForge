@@ -28,9 +28,20 @@ jobs:
           persist-credentials: false
       - run: python3 -IB tests/sdk_lifecycle.py
       - run: python3 -I scripts/native_job.py quality
-      - name: Exercise optional navigation and JSON adapters
+      - name: Exercise dedicated ORC motion parity
         if: success() || failure()
         run: python3 -I scripts/native_job.py parity
+  portable:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [core, extended, release]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -I scripts/native_job.py ${{ matrix.preset }}
   sanitizer:
     runs-on: ubuntu-24.04
     strategy:

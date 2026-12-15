@@ -50,7 +50,22 @@ the three SDKs, navigation, both JSON adapters and benchmarks. The [viewer prese
 The asan and ubsan presets instrument the extended configuration separately
 with frame pointers and fatal sanitizer findings. Both run in the PR workflow.
 
-For each installed configuration, set the preset name in the first line.
+Routine local validation uses the comprehensive navigation preset once. Run
+`scripts/setup_venv.sh` explicitly if its environment is missing; validation
+never installs packages. Use `bash scripts/validate_local.sh` (or pass `extended`
+or `core` explicitly). `BUILD_JOBS` overrides the conservative preset default.
+Build trees are incremental; use `--fresh` only for recovery or certification.
+CMake uses ccache when available unless disabled with `-DEARTHFORGE_USE_CCACHE=OFF`
+or a compiler launcher is explicitly selected. Navigation requires the local
+venv, EARTHFORGE_VENV or an explicit Python3_EXECUTABLE; unrelated active venvs
+are not implicit candidates. Clear stale explicit interpreter overrides with
+`-UPython3_EXECUTABLE`.
+
+Hosted certification retains separate core, extended, release and sanitizer
+jobs. Forge CI validates the navigation-enabled build; the parity job builds
+and executes only the additional ORC parity target.
+
+For an explicitly selected configuration, set the preset name in the first line.
 
 ```bash
 preset=core
@@ -91,8 +106,6 @@ Hardware and on-screen validation remain manual.
 source .venv-quality/bin/activate
 export EARTHFORGE_CI_OPTIONAL=1 EARTHFORGE_VENV="$PWD/.venv"
 forge-ci doctor
-forge-ci test
-forge-ci docs
 forge-ci validate
 ```
 
