@@ -1,0 +1,51 @@
+# libEarthForge architecture (foundation design)
+
+## Responsibility layers
+
+```text
+OpenRoadCode and other consumers
+            |
+  Public C++ SI domain contracts
+            |
+  Shared scene, geometry, layers, presentation camera,
+  boundaries, dataset metadata, diagnostics
+            |
+      RendererIf + capability reporting
+       /          |          \
+  MapLibre     osgEarth     Cesium Native
+  backend      backend       backend + separate GL renderer
+```
+
+The common core must not link against MapLibre, osgEarth, Cesium Native, GLFW, ZeroMQ, or application-specific frameworks. Optional backends may own graphics contexts and native resources according to their engine's requirements.
+
+The proposed first vertical slice is an attributed state/country boundary dataset provider, topology/path processing, validated SI-radian polyline geometry, common boundary style/layer, and a fake renderer for deterministic core tests. Do not make geographic borders dependent on CesiumJS.
+
+The existing ORC MapLibre executable is production-adjacent functionality: extract it incrementally while retaining its current host lifetime, message replay, event semantics, deployed styles and tile formats. ZeroMQ belongs in an optional transport adapter. Do not remove ORC's implementation before acceptance.
+
+## Dependency direction
+
+- `libNavigationForge`: authoritative reusable geodesic, navigation and flight calculations. Avoid duplication and dependency cycles.
+- `libEarthForge`: scene representation, presentation motion, cameras, overlays and rendering.
+- `OpenRoadCode`: application state and composition; vehicle, route and flight control; UI presentation-unit conversion.
+- `libSDRForge`, `libWeatherForge`: external domain data sources.
+
+## Units
+
+All physical domain data is SI. Latitudes, longitudes, bearings and rotations are radians, distances and altitudes are metres. External non-SI format normalization happens at ingress. Only UI converts internal SI for user display. Vendor APIs can require representation conversion at adapter boundaries; it must never leak into shared contracts. See [units](units.md).
+
+## Backends
+
+- **MapLibre Native**: existing ORC road/satellite map; first extraction candidate.
+- **osgEarth**: investigate a native globe with terrain/imagery and runtime OpenGL profile compatibility.
+- **Cesium Native**: tiles/terrain/content streaming library, **not** itself an OpenGL rendering engine; a native graphics implementation is a separate scoped part of the prototype.
+
+Each backend advertises supported geometry, layer types, camera modes, offscreen/headless support and GL/ES compatibility. Do not choose the winner without repeatable Pi5/VM benchmarks.
+
+## Extraction gates
+
+1. Confirm ORC source inventory, dependencies, licenses, dataset formats and regression-test coverage.
+2. Agree on stable SI domain interfaces and backend feature capability reporting.
+3. Add common border/geometry vertical slice with fixtures and negative tests.
+4. Adapt MapLibre without changing ORC protocol/behavior; obtain maintainer-run validation.
+5. Prototype osgEarth and Cesium Native, benchmark equivalent workloads.
+6. Migrate and de-duplicate only when maintainer accepts behavior and performance.

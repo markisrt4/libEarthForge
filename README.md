@@ -1,2 +1,62 @@
 # libEarthForge
-A high-performance, offline-first, native 3D geospatial rendering library designed for embedded Linux, desktop and automotive applications.
+
+Native, offline-first geospatial rendering for embedded Linux and desktop systems.
+
+## Status
+
+**Foundation only.** No C++ renderer, benchmark executable, Python bindings, build targets, or backend integration is implemented yet. The existing OpenRoadCode renderers are under audit; nothing has been moved.
+
+## Purpose
+
+libEarthForge provides a reusable, renderer-independent geographic scene and optional native adapters for:
+
+- **MapLibre Native:** extract OpenRoadCode's existing working 2D/2.5D native map.
+- **osgEarth:** evaluate a native terrain/globe renderer.
+- **Cesium Native:** evaluate a native 3D Tiles/terrain streaming foundation with a separate graphics renderer.
+
+Cesium Native is **not** a drop-in OpenGL renderer. Each candidate will be assessed for build feasibility, platform support, license obligations, and measured performance before adoption.
+
+The common core should own dataset metadata, geographic geometry, scene features, boundary/route/aircraft layers, camera presentation, styling policy, and diagnostics. Backends translate common scene data into engine-specific resources; they retain engine-specific graphics ownership where required.
+
+## SI units, without exceptions in the domain API
+
+**All physical quantities in common APIs, stored scene state, calculations, and renderer contracts use SI units.** Distances and altitude in metres (m), elapsed time in seconds (s), speed in m/s, acceleration in m/s², angles including longitude/latitude in radians (rad), angular rates in rad/s, temperature in kelvin (K), and pressure in pascals (Pa). State coordinate reference systems and altitude datums explicitly.
+
+Any non-SI data arriving from external GIS formats, third-party APIs, or legacy ORC protocols is **normalized once at the ingress adapter**; non-SI data never enters the core. **Outbound conversion into user-selected units is performed only by the UI presentation layer.** Pixel coordinates, source tile indices, strings, counts, and other nonphysical representation quantities are not physical unit conversions. Avoid ambiguous field names: use `altitude_m`, `speed_m_s`, `latitude_rad`, `duration_s`, etc.
+
+## Forge ownership boundaries
+
+- **libNavigationForge:** navigation/geodetic mathematics and flight advancement already owned there.
+- **libEarthForge:** geographic scene, visual motion/cameras, layers, dataset presentation and rendering adapters.
+- **OpenRoadCode:** UI, authoritative navigation/vehicle state, composition, runtime lifecycle and application behavior.
+- **libSDRForge / libWeatherForge:** acquisition and domain data, not drawing.
+
+The initial migration must preserve ORC's existing MapLibre executable/protocol behavior and recorded tests; legacy ZeroMQ is an optional adapter, not a core dependency.
+
+## Structure
+
+```text
+include/earthforge/    Public contracts (interfaces, geometry, scene, layers, ...)
+src/                   Core and optional backend implementations
+src/backends/          maplibre/, osgearth/, cesium_native/
+apps/                  Viewer, isolated renderer, benchmark (planned)
+bindings/python/       Optional bindings (planned)
+tests/                 Unit, integration, backend conformance, hardware
+benchmarks/            Reproducible comparison scenarios
+scripts/installers/    Explicit host dependency installers (planned)
+development/           Developer-only tooling
+docs/                  Architecture, SI policy, ORC extraction audit
+```
+
+See [architecture](docs/architecture.md), [SI policy](docs/units.md), [ORC source audit](docs/orc-rendering-audit.md), and [agent instructions](AGENTS.md).
+
+## Development roadmap
+
+1. Preserve and document the existing ORC rendering contracts and data formats.
+2. Define a minimal capability-oriented common core and a boundary/polyline vertical slice.
+3. Extract MapLibre Native as an optional adapter without changing existing ORC behavior.
+4. Prototype osgEarth and Cesium Native separately.
+5. Run equivalent workloads on Ubuntu software rendering and Raspberry Pi 5 hardware.
+6. Integrate common routes, vehicles, aircraft, terrain, imagery and buildings incrementally.
+
+C++20 and CMake are the planned baseline. No backend dependencies are installed by this foundation commit. The library has an MIT license; upstream libraries and redistributed map data retain their own licenses and attribution requirements.
