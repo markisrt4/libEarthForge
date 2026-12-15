@@ -3,6 +3,9 @@
 #include <mbgl/gfx/headless_frontend.hpp>
 #include <mbgl/map/map.hpp>
 #include <mbgl/style/style.hpp>
+#include <mbgl/style/image.hpp>
+#include "earthforge/graphics/vehicle_marker.hpp"
+#include <algorithm>
 #include <mbgl/util/run_loop.hpp>
 #include <nlohmann/json.hpp>
 #include <bit>
@@ -56,6 +59,15 @@ std::string style_json(const BoundarySnapshot* snapshot,
         style["sources"][id] = {{"type","geojson"}, {"data",geometry}};
         char color[8];
         std::snprintf(color, sizeof color, "#%06x", static_cast<unsigned>(primitive.rgb));
+        if (primitive.vehicle_heading_rad) {
+            const double angle = std::remainder(*primitive.vehicle_heading_rad,
+                                                2*std::numbers::pi)/radians;
+            style["layers"].push_back({{"id",id}, {"type","symbol"}, {"source",id},
+                {"layout", {{"icon-image","orc-vehicle-chevron"}, {"icon-rotate",angle},
+                            {"icon-rotation-alignment","map"}, {"icon-pitch-alignment","viewport"},
+                            {"icon-allow-overlap",true}, {"icon-ignore-placement",true}}}});
+            continue;
+        }
         const std::string type = marker ? "circle" : "line";
         Json paint = {{type+"-color",std::string(color)}, {type+"-opacity",primitive.opacity}};
         if (marker) paint["circle-radius"] = primitive.size_px/2;
@@ -103,6 +115,14 @@ private:
         auto style = style_json(snapshot, primitives);
         if (style != style_) {
             map_.getStyle().loadJSON(style);
+            if (std::any_of(primitives.begin(), primitives.end(),
+                            [](const auto& p) { return p.vehicle_heading_rad.has_value(); })) {
+                mbgl::PremultipliedImage icon(mbgl::Size{vehicle_icon_size_px, vehicle_icon_size_px});
+                const auto& pixels = vehicle_pixels();
+                std::copy(pixels.begin(), pixels.end(), icon.data.get());
+                map_.getStyle().addImage(std::make_unique<mbgl::style::Image>(
+                    "orc-vehicle-chevron", std::move(icon), 2.0f, false));
+            }
             style_ = std::move(style);
         }
         auto result = frontend_.render(map_);

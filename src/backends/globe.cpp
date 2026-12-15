@@ -1,5 +1,9 @@
 #include "globe.hpp"
 #include "earthforge/layers/boundary_style.hpp"
+#include "earthforge/graphics/vehicle_marker.hpp"
+#include <osg/AutoTransform>
+#include <osg/BlendFunc>
+#include <osg/Texture2D>
 #include <osg/Geode>
 #include <osg/Geometry>
 #include <osg/LineStipple>
@@ -24,6 +28,10 @@ public:
         osg::ref_ptr<osg::Group> root = new osg::Group;
         root->addChild(surface.get());
         root->addChild(lines_.get());
+        root->addChild(marker_.get());
+        marker_->setAutoRotateMode(osg::AutoTransform::ROTATE_TO_SCREEN);
+        marker_->setAutoScaleToScreen(true);
+        marker_->setCullingActive(false);
         viewer_.setThreadingModel(osgViewer::Viewer::SingleThreaded);
         viewer_.setSceneData(root.get());
         viewer_.getCamera()->setClearColor({0.025f,0.04f,0.07f,1});
@@ -106,6 +114,34 @@ private:
         lines_->addDrawable(geometry.get());
     }
 
+    void draw_vehicle(const OverlayPrimitive& p) {
+        if (!texture_) {
+            osg::ref_ptr<osg::Image> image = new osg::Image;
+            image->allocateImage(vehicle_icon_size_px, vehicle_icon_size_px, 1,
+                                 GL_RGBA, GL_UNSIGNED_BYTE);
+            const auto& pixels = vehicle_pixels();
+            std::copy(pixels.begin(), pixels.end(), image->data());
+            image->flipVertical();
+            texture_ = new osg::Texture2D(image.get());
+            texture_->setFilter(osg::Texture::MIN_FILTER, osg::Texture::LINEAR);
+        }
+        marker_->setPosition(project_(p.vertices.front(), 5));
+        const double rotation = pose_.bearing_rad - *p.vehicle_heading_rad;
+        const float x = static_cast<float>(p.size_px*std::cos(rotation));
+        const float y = static_cast<float>(p.size_px*std::sin(rotation));
+        const osg::Vec3 right(x,y,0), up(-y,x,0);
+        osg::ref_ptr<osg::Geode> icon = new osg::Geode;
+        icon->addDrawable(osg::createTexturedQuadGeometry((right+up)*-0.5f, right, up));
+        auto* state = icon->getOrCreateStateSet();
+        state->setMode(GL_LIGHTING, osg::StateAttribute::OFF);
+        state->setTextureAttributeAndModes(0, texture_.get(), osg::StateAttribute::ON);
+        state->setAttributeAndModes(new osg::BlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA),
+                                    osg::StateAttribute::ON);
+        state->setAttributeAndModes(new osg::Depth(osg::Depth::LEQUAL, 0, 1, false));
+        state->setRenderBinDetails(10 + static_cast<int>(lines_->getNumDrawables()), "RenderBin");
+        marker_->addChild(icon.get());
+    }
+
     bool submit_frame(Viewport size, const BoundarySnapshot* boundaries,
                       std::span<const OverlayPrimitive> primitives) override {
         if (size.width_px > 16384 || size.height_px > 16384 || viewer_.done()) return false;
@@ -120,8 +156,11 @@ private:
         lines_->removeDrawables(0, lines_->getNumDrawables());
         if (boundaries) for (const auto& region : boundaries->regions)
             draw(boundary_style(region.kind, region.emphasized), region.paths);
-        for (const auto& p : primitives)
-            draw({p.rgb, p.opacity, p.size_px, 0, 0xffff}, {}, p.vertices);
+        marker_->removeChildren(0, marker_->getNumChildren());
+        for (const auto& p : primitives) {
+            if (p.vehicle_heading_rad) draw_vehicle(p);
+            else draw({p.rgb, p.opacity, p.size_px, 0, 0xffff}, {}, p.vertices);
+        }
         credit_(boundaries ? std::string_view(boundaries->attribution) : std::string_view{});
         viewer_.frame();
         return true;
@@ -132,6 +171,8 @@ private:
     MapCamera pose_{{}, 1, 0, 0};
     Viewport size_{};
     osg::ref_ptr<osg::Geode> lines_ = new osg::Geode;
+    osg::ref_ptr<osg::AutoTransform> marker_ = new osg::AutoTransform;
+    osg::ref_ptr<osg::Texture2D> texture_;
     osgViewer::Viewer viewer_;
 };
 }

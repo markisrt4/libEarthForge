@@ -103,7 +103,7 @@ int main() {
     Overlays overlays;
     OverlaySnapshot scene;
     scene.route.points = {{0,0},{1,1}};
-    scene.vehicle = VehicleFrame{{0,0}, {}};
+    scene.vehicle = VehicleFrame{{0,0}, 0.0};
     overlays.replace(scene);
     if (limited.render(size, nullptr, &overlays) || limited.frames != 1) return 9;
     if (!renderer.render(size, &layer, &overlays) || backend.primitive_count != 3) return 10;

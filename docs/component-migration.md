@@ -94,3 +94,12 @@ single optional trail per ICAO are supported. The adapter converts legacy
 heading and altitude fields immediately and leaves the altitude reference
 unknown when the wire format does not specify a datum. Route planning
 summaries remain with the host. Unrecognized geometry returns false.
+
+## Vehicle marker
+
+The supersampled 64×64 split-tail marker comes from ORC vehicle_marker.hpp
+at the master revision above. The shared geometry and pixel regression cases
+retain the upstream MIT attribution. MapLibre applies map-relative symbol
+rotation. The globe viewers rotate a camera-facing quad relative to the
+current bearing. Zero heading means north. Absent heading selects the
+outlined position dot from vehicle_style.hpp.

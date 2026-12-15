@@ -51,9 +51,9 @@ without a claim of pixel parity.
 Pass an Overlays object as the third argument to RendererIf::render. The core
 resolves route casing, route color, destination and maneuver points, POI hover,
 aircraft trails, altitude-scaled aircraft markers and the sampled vehicle.
-Each renderer consumes these borrowed primitives in draw order. Markers use
+Each renderer consumes these borrowed primitives in draw order. Vehicle headings use the shared ORC chevron raster with a two-tone dot for missing heading. Other markers use
 MapLibre circles or OpenGL points. They represent ground positions and omit
-rotated icons, text labels, aircraft height placement and native hit queries.
+aircraft icons, text labels, aircraft height placement and native hit queries.
 MapLibre regenerates style JSON on scene changes. The globe path rebuilds
 geometry per frame. Both paths need profiling before production use.
 

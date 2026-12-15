@@ -21,7 +21,16 @@ std::vector<OverlayPrimitive> overlay_primitives(const Overlays& overlays) {
         if (!plane.trail.empty()) result.push_back({plane.trail, 0xffca55, 2, 0.75});
         marker(plane.position, plane.selected ? 0xffca55 : 0xffffff, 24*aircraft_scale(plane));
     }
-    if (scene.vehicle) marker(scene.vehicle->position, 0x168bd1, 18);
+    if (scene.vehicle) {
+        const auto& vehicle = *scene.vehicle;
+        if (vehicle.heading_rad) {
+            marker(vehicle.position, 0x168bd1, 32);
+            result.back().vehicle_heading_rad = vehicle.heading_rad;
+        } else {
+            marker(vehicle.position, 0xffffff, 18);
+            marker(vehicle.position, 0x168bd1, 14);
+        }
+    }
     return result;
 }
 }
