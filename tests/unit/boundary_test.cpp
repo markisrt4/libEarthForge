@@ -1,0 +1,28 @@
+#include "earthforge/layers/boundary_geometry_builder.hpp"
+#include "earthforge/layers/boundary_layer.hpp"
+#include <limits>
+#include <stdexcept>
+using namespace earthforge;
+int main() {
+    const GeographicPoint a{0,0}, b{0.1,0}, c{0.1,0.1}, d{0,0.1},
+        e{0.2,0}, f{0.2,0.1};
+    const BoundaryRings left{{a,b,c,d,a}}, right{{b,e,f,c,b}};
+    const auto shared = build_boundary_paths({left,right}, BoundaryEdges::shared);
+    if (shared != std::vector<Polyline>{{b,c}}) return 1;
+    if (!build_boundary_paths({left,left}, BoundaryEdges::shared).size()) return 2;
+    if (!build_boundary_paths({BoundaryRings{left.front(),left.front()}}, BoundaryEdges::shared).empty()) return 3;
+    const auto cycle = build_boundary_paths({left}, BoundaryEdges::all);
+    if (cycle.size()!=1 || cycle.front().size()!=5 || cycle.front().front()!=cycle.front().back()) return 4;
+    BoundaryLayer layer;
+    layer.replace({{{"state",BoundaryKind::state,false,shared}},"fixture"});
+    try {
+        layer.replace({{{"bad",BoundaryKind::state,false,{{a,{0,std::numeric_limits<double>::infinity()}}}}},"fixture"});
+        return 5;
+    } catch (const std::invalid_argument&) {}
+    if (layer.snapshot().regions.front().name != "state") return 6;
+    try {
+        build_boundary_paths({BoundaryRings{{a,b,c,d}}},BoundaryEdges::all);
+        return 7;
+    } catch (const std::invalid_argument&) {}
+    return 0;
+}
