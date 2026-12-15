@@ -45,5 +45,19 @@ requests, viewport validation, capability rejection, stroke and credit delivery,
 and clearing. It requires no native graphics libraries. No backend or transport
 has been connected. Maintainer execution is pending.
 
-Next, review libNavigationForge motion primitives before porting ORC vehicle
-interpolation and follow behavior.
+## Vehicle presentation
+
+Ported ORC vehicle_motion.hpp, vehicle_follow.hpp and component cases at the
+revision above. The caller supplies monotonic seconds and SI telemetry.
+Smoothing uses a 0.25 s time constant, predicts for up to 1.5 s at speeds
+of at least 1.5 m/s and snaps at 75 m. Heading loss clears orientation.
+Following changes only the center. Gestures and manual commands suspend it
+until explicit resumption. No authoritative navigation state is written.
+
+The optional Python bridge uses libNavigationForge geospatial.py at
+`4d72114cda3f6f62634d88a32cb40a79f6fc68a0`. Rescaling distances by the
+ratio between its mean radius and ORC's 6378137 m visual radius preserves
+ORC arc lengths on screen. The host owns interpreter startup and shutdown
+and must allow the rendering thread to acquire the GIL. Python errors
+propagate to the host. The default test uses a synthetic equatorial double.
+The optional test exercises the actual provider in an embedded interpreter.

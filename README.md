@@ -64,3 +64,11 @@ See [architecture](docs/architecture.md), [SI policy](docs/units.md), [ORC sourc
 6. Integrate common routes, vehicles, aircraft, terrain, imagery and buildings incrementally.
 
 The library has an MIT license; upstream libraries and redistributed map data retain their own licenses and attribution requirements.
+
+## Vehicle presentation
+
+`VehicleMotion` and `VehicleFollow` are part of the core. Pass navigation
+operations from the host or enable `EARTHFORGE_ENABLE_NAVIGATION` and link
+`earthforge_navigation` for `navigation_math()`. This requires pybind11,
+Python development headers and an initialized interpreter with
+`navigationforge.geospatial` importable. See [motion details](docs/component-migration.md).
