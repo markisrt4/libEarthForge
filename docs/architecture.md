@@ -18,7 +18,7 @@ OpenRoadCode and other consumers
 
 The common core must not link against MapLibre, osgEarth, Cesium Native, GLFW, ZeroMQ, or application-specific frameworks. Optional backends may own graphics contexts and native resources according to their engine's requirements.
 
-The optional `earthforge_geojson` adapter owns input documents and privately uses nlohmann/json. It normalizes WGS84 positions before shared topology processing. The adapter and `BoundaryLayer` call the same snapshot validator. Renderers will consume validated paths and resolve `boundary_style(kind, emphasized)` without parsing datasets. The fake renderer and backend conformance suite remain planned.
+The optional `earthforge_geojson` adapter owns input documents and privately uses nlohmann/json. It normalizes WGS84 positions before shared topology processing. The adapter and `BoundaryLayer` call the same snapshot validator. Renderers will consume validated paths and resolve `boundary_style(kind, emphasized)` without parsing datasets. The offline renderer contract test uses a fake backend to exercise these paths.
 
 The existing ORC MapLibre executable is production-adjacent functionality: extract it incrementally while retaining its current host lifetime, message replay, event semantics, deployed styles and tile formats. ZeroMQ belongs in an optional transport adapter. Do not remove ORC's implementation before acceptance.
 
@@ -49,3 +49,25 @@ Each backend advertises supported geometry, layer types, camera modes, offscreen
 4. Adapt MapLibre without changing ORC protocol/behavior; obtain maintainer-run validation.
 5. Prototype osgEarth and Cesium Native, benchmark equivalent workloads.
 6. Migrate and de-duplicate only when maintainer accepts behavior and performance.
+
+## Frame and camera ownership
+
+A host creates a ready `RendererIf` on its rendering thread. The concrete backend
+owns its context-specific resources and drains pending work before destruction.
+A successful `render` acknowledges submission only. It gives no guarantee about
+GPU completion or delivery of a legacy ORC command. Frame inputs expire on
+return. A backend retaining data must copy it. Null and empty layers clear both
+geometry and attribution. Unsupported styled boundaries reject the whole request.
+
+`camera()` exposes an optional borrowed `CameraIf`. Its first supported mode is a
+surface-centered map view with a dimensionless zoom level referenced to a
+512-pixel Web Mercator world at level zero. Bearing is clockwise from local
+true north and pitch increases from nadir toward the horizon. Angles are radians.
+The common contract accepts finite bearings including negative values. Backends
+may reject unsupported zoom, center or pitch without changing the current view.
+Read the actual view after gestures. Reading never sends a new request.
+
+The host retains follow policy and transport scheduling. A future ORC adapter
+must preserve the explicit-command startup gate, latest-view replay, feedback
+interval of 0.05 s and suppression of feedback loops. Globe flight poses,
+interpolation and legacy degree conversion remain separate migration work.

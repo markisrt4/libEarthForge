@@ -33,4 +33,17 @@ layer.replace(provider.load());
 - Invalid input raises `std::invalid_argument` before layer replacement. Use trusted offline assets sized for memory. Parsing materializes JSON before applying presentation limits.
 - Backends should display the snapshot credit and apply ground clamping, sRGB color, opacity, pixel width and dash mask from the common style. Emphasis retains category-specific dashes.
 
-Synthetic cases cover the ordered groups, conversion, shared edges, emphasis, invalid input and stroke values. Maintainer validation with original assets remains pending, including ORC's 17 Canadian paths and geographic extent checks. No data redistribution rights are assumed. RendererIf and CameraIf are next.
+Synthetic cases cover the ordered groups, conversion, shared edges, emphasis, invalid input and stroke values. Maintainer validation with original assets remains pending, including ORC's 17 Canadian paths and geographic extent checks. No data redistribution rights are assumed.
+
+## Renderer and camera contracts
+
+Reviewed `protocols/map_renderer/README.md` at the same OpenRoadCode master
+revision. The core now separates immediate map view requests, actual view
+readback and frame submission. See [ownership and units](architecture.md#frame-and-camera-ownership).
+The offline `renderer_contract` fixture covers invalid and unsupported camera
+requests, viewport validation, capability rejection, stroke and credit delivery,
+and clearing. It requires no native graphics libraries. No backend or transport
+has been connected. Maintainer execution is pending.
+
+Next, review libNavigationForge motion primitives before porting ORC vehicle
+interpolation and follow behavior.

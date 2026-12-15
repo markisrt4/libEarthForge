@@ -1,0 +1,99 @@
+#include "earthforge/interfaces/renderer_if.hpp"
+#include "earthforge/layers/boundary_style.hpp"
+#include <limits>
+#include <numbers>
+#include <stdexcept>
+
+using namespace earthforge;
+
+namespace {
+class FakeRenderer final : public RendererIf, public CameraIf {
+public:
+    explicit FakeRenderer(bool enabled) : enabled_(enabled) {}
+
+    RendererCapabilities capabilities() const noexcept override {
+        return {.styled_boundaries = enabled_, .offscreen = true, .headless = true};
+    }
+    CameraIf* camera() noexcept override { return enabled_ ? this : nullptr; }
+    MapCamera view() const override { return current_; }
+
+    unsigned frames = 0;
+    Viewport size{};
+    std::string credit;
+    std::vector<BoundaryStyle> strokes;
+
+private:
+    bool apply_view(const MapCamera& request) override {
+        if (request.zoom_level > 20) return false;
+        current_ = request;
+        return true;
+    }
+    bool submit_frame(Viewport viewport, const BoundarySnapshot* snapshot) override {
+        ++frames;
+        size = viewport;
+        strokes.clear();
+        credit.clear();
+        if (snapshot) {
+            credit = snapshot->attribution;
+            for (const auto& region : snapshot->regions)
+                for (std::size_t i = 0; i < region.paths.size(); ++i)
+                    strokes.push_back(boundary_style(region.kind, region.emphasized));
+        }
+        return true;
+    }
+    bool enabled_;
+    MapCamera current_{};
+};
+
+bool invalid(const auto& operation) {
+    try {
+        operation();
+    } catch (const std::invalid_argument&) {
+        return true;
+    }
+    return false;
+}
+
+bool camera_contract(CameraIf& camera) {
+    constexpr double pi = std::numbers::pi;
+    constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+    constexpr double inf = std::numeric_limits<double>::infinity();
+    const MapCamera pose{{-1, 0.5}, 14, -pi/4, pi/6};
+    if (!camera.set_view(pose) || camera.view() != pose) return false;
+    for (const MapCamera bad : {
+            MapCamera{{pi+1, 0}, 0, 0, 0}, MapCamera{{0, -pi}, 0, 0, 0},
+            MapCamera{{nan, 0}, 0, 0, 0}, MapCamera{{}, inf, 0, 0},
+            MapCamera{{}, 0, nan, 0}, MapCamera{{}, 0, 0, inf},
+            MapCamera{{}, 0, 0, -0.1}, MapCamera{{}, 0, 0, pi}}) {
+        if (!invalid([&] { camera.set_view(bad); }) || camera.view() != pose) return false;
+    }
+    return true;
+}
+}
+
+int main() {
+    FakeRenderer backend(true);
+    RendererIf& renderer = backend;
+    auto* camera = renderer.camera();
+    if (!camera || !camera_contract(*camera)) return 1;
+    const auto before = camera->view();
+    if (camera->set_view({{}, 21, 0, 0}) || camera->view() != before) return 2;
+    if (!invalid([&] { renderer.render({0, 720}); }) ||
+        !invalid([&] { renderer.render({1280, 0}); }) || backend.frames) return 3;
+
+    constexpr Viewport size{1280, 720};
+    BoundaryLayer layer;
+    layer.replace({{{"Outline", BoundaryKind::state, true, {{{0,0}, {1,1}}}}}, "Credit"});
+    FakeRenderer limited(false);
+    if (limited.camera() || limited.render(size, &layer) || limited.frames) return 4;
+    if (!limited.render(size) || limited.frames != 1) return 5;
+    if (!renderer.render(size, &layer) || backend.frames != 1 ||
+        backend.size.width_px != 1280 || backend.size.height_px != 720 ||
+        backend.credit != "Credit" || backend.strokes.size() != 1 ||
+        backend.strokes.front() != boundary_style(BoundaryKind::state, true)) return 6;
+    BoundaryLayer empty;
+    if (!renderer.render(size, &empty) || !backend.credit.empty() ||
+        !backend.strokes.empty() || camera->view() != before) return 7;
+    if (!renderer.render(size, &layer) || !renderer.render(size) ||
+        !backend.credit.empty() || !backend.strokes.empty()) return 8;
+}

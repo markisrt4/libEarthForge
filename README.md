@@ -4,11 +4,11 @@ Native, offline-first geospatial rendering for embedded Linux and desktop system
 
 ## Status
 
-The C++20 static core provides WGS84 polylines, boundary topology, validated layers and common styling. An optional offline GeoJSON adapter reads the OpenRoadCode boundary schema. Renderers, benchmarks and Python bindings remain planned.
+The C++20 static core provides WGS84 polylines, boundary topology, validated layers and common styling. `RendererIf` and `CameraIf` define frame submission and map camera control. An optional offline GeoJSON adapter reads the OpenRoadCode boundary schema. Native backends, benchmarks and Python bindings remain planned.
 
 ## Build requirements
 
-The default `earthforge` target requires CMake 3.20+ and a C++20 compiler. For `earthforge_geojson`, provide the nlohmann_json 3.10+ CMake package (Debian or Ubuntu package `nlohmann-json3-dev`) and configure with `-DEARTHFORGE_ENABLE_GEOJSON=ON`. CMake downloads nothing. With `BUILD_TESTING=ON`, this adds `geojson_boundary` alongside `boundary_geometry`. See [boundary migration](docs/component-migration.md) for the input contract.
+The default `earthforge` target requires CMake 3.20+ and a C++20 compiler. For `earthforge_geojson`, provide the nlohmann_json 3.10+ CMake package (Debian or Ubuntu package `nlohmann-json3-dev`) and configure with `-DEARTHFORGE_ENABLE_GEOJSON=ON`. CMake downloads nothing. With `BUILD_TESTING=ON`, this adds `geojson_boundary` alongside `boundary_geometry` and `renderer_contract`. See [boundary migration](docs/component-migration.md) for the input contract.
 
 ## Purpose
 
