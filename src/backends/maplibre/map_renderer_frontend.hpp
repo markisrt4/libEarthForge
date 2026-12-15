@@ -48,26 +48,26 @@ public:
     /** @brief Release the owned renderer. */
     void reset() override;
 
-    /** @brief Install the observer that receives renderer events. */
+    /** @brief Install the renderer observer. @param observer Borrowed receiver. */
     void setObserver(
         mbgl::RendererObserver& observer
     ) override;
 
-    /** @brief Store a MapLibre update and schedule a frame. */
+    /** @brief Schedule the latest frame. @param params Shared map update. */
     void update(
         std::shared_ptr<
             mbgl::UpdateParameters
-        > updateParameters
+        > params
     ) override;
 
-    /** @brief Return the scheduler owned by the view's renderer backend. */
+    /** @brief Access scheduling. @return Scheduler borrowed from the backend. */
     const mbgl::TaggedScheduler&
     getThreadPool() const override;
 
     /** @brief Render the most recently submitted update, when one exists. */
     void render();
 
-    /** @brief Return the owned renderer, or `nullptr` after reset(). */
+    /** @brief Access the live renderer before reset. @return Borrowed renderer. */
     mbgl::Renderer* getRenderer();
 
 private:

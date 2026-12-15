@@ -5,10 +5,10 @@
 namespace earthforge {
 /** @brief One marker (one vertex) or solid line, in draw order. */
 struct OverlayPrimitive {
-    std::span<const GeographicPoint> vertices;
-    std::uint32_t rgb;
-    double size_px;
-    double opacity;
+    std::span<const GeographicPoint> vertices; ///< Borrowed WGS84 point or line in radians.
+    std::uint32_t rgb; ///< Packed sRGB color.
+    double size_px; ///< Diameter or line width in pixels.
+    double opacity; ///< Coverage multiplier from zero to one.
     /** @brief Vehicle chevron rotation clockwise from north, absent for ordinary primitives. */
     std::optional<double> vehicle_heading_rad = std::nullopt;
 };

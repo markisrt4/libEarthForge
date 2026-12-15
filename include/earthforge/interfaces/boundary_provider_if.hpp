@@ -6,15 +6,15 @@ namespace earthforge {
 enum class BoundaryKind { country, state, disputed };
 /** @brief Named boundary geometry in WGS84 radians. */
 struct BoundaryRegion {
-    std::string name;
-    BoundaryKind kind;
-    bool emphasized;
-    std::vector<Polyline> paths;
+    std::string name; ///< Display label.
+    BoundaryKind kind; ///< Political classification used for style resolution.
+    bool emphasized; ///< Draw with highlighted color and width.
+    std::vector<Polyline> paths; ///< WGS84 longitude-first lines in radians.
 };
 /** @brief Attributed boundary snapshot. */
 struct BoundarySnapshot {
-    std::vector<BoundaryRegion> regions;
-    std::string attribution;
+    std::vector<BoundaryRegion> regions; ///< Ordered drawing groups.
+    std::string attribution; ///< Credit displayed with these groups.
 };
 /** @brief Backend-independent source of political boundary geometry. */
 class BoundaryProviderIf {

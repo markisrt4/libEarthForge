@@ -5,13 +5,14 @@
 #include <vector>
 
 namespace earthforge {
+/** @brief Offline content category. */
 enum class DatasetKind { boundaries, imagery, terrain, buildings, style };
 /** @brief One local asset with provenance and relative path under a trusted root. */
 struct Dataset {
-    std::string id, attribution;
-    DatasetKind kind;
-    std::filesystem::path path;
-    int priority = 0;
+    std::string id, attribution; ///< Stable catalog key and required display credit.
+    DatasetKind kind; ///< Type of local content.
+    std::filesystem::path path; ///< Relative input path, resolved to an absolute path on lookup.
+    int priority = 0; ///< Higher values take precedence.
 };
 
 /** @brief Offline file catalog. The host owns the stable, trusted filesystem tree. */

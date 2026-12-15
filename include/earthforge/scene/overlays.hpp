@@ -7,39 +7,44 @@
 #include <string_view>
 
 namespace earthforge {
+/** @brief Icon family for an aircraft. */
 enum class AircraftKind { standard, light, rotor };
+/** @brief Reference used by the source altitude. */
 enum class AltitudeReference { ellipsoid, mean_sea_level, pressure, unknown };
+/** @brief Reported height with explicit datum. */
 struct AircraftAltitude {
-    double altitude_m;
-    AltitudeReference reference;
+    double altitude_m; ///< Height in metres relative to the declared datum.
+    AltitudeReference reference; ///< Altitude datum or explicit unknown.
 };
 /** @brief WGS84 track with optional true heading clockwise from north. */
 struct Aircraft {
-    std::string icao, callsign;
-    GeographicPoint position;
-    AircraftKind kind = AircraftKind::standard;
-    std::optional<AircraftAltitude> altitude;
-    std::optional<double> heading_rad;
-    Polyline trail;
-    bool selected = false;
+    std::string icao, callsign; ///< Stable transponder identity and display label.
+    GeographicPoint position; ///< Current WGS84 surface location.
+    AircraftKind kind = AircraftKind::standard; ///< Aircraft display category.
+    std::optional<AircraftAltitude> altitude; ///< Optional reported altitude.
+    std::optional<double> heading_rad; ///< Clockwise angle from north when known.
+    Polyline trail; ///< Prior track in time order.
+    bool selected = false; ///< Whether to highlight the aircraft.
 };
 /** @brief Active ground route in WGS84 radians. Empty geometry clears the line. */
 struct Route {
-    Polyline points;
-    std::optional<GeographicPoint> destination, maneuver;
-    std::string instruction;
-    bool off_route = false, complete = false;
+    Polyline points; ///< Route shape in travel order.
+    std::optional<GeographicPoint> destination, maneuver; ///< Optional destination and next instruction anchors.
+    std::string instruction; ///< Maneuver label supplied by navigation.
+    bool off_route = false; ///< Whether the vehicle deviates from the route.
+    bool complete = false; ///< Suppress next maneuver after arrival.
 };
 /** @brief Visible search result at a WGS84 ground position. */
 struct Poi {
-    std::string id, label, category;
-    GeographicPoint position;
+    std::string id, label, category; ///< Stable search key, display label and style key.
+    GeographicPoint position; ///< Current WGS84 surface location.
 };
+/** @brief Independent layers published as a single update. */
 struct OverlaySnapshot {
-    std::vector<Aircraft> aircraft;
-    Route route;
-    std::vector<Poi> pois;
-    std::optional<VehicleFrame> vehicle;
+    std::vector<Aircraft> aircraft; ///< Visible tracks keyed by ICAO.
+    Route route; ///< Current navigation presentation.
+    std::vector<Poi> pois; ///< Currently visible search results.
+    std::optional<VehicleFrame> vehicle; ///< Interpolated vehicle state when available.
 };
 
 /** @brief Single-threaded, owned presentation state. */

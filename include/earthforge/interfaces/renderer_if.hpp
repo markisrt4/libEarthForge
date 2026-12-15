@@ -7,18 +7,18 @@
 namespace earthforge {
 /** @brief Output dimensions in framebuffer pixels. */
 struct Viewport {
-    std::uint32_t width_px;
-    std::uint32_t height_px;
+    std::uint32_t width_px; ///< Framebuffer width.
+    std::uint32_t height_px; ///< Framebuffer height.
 };
 
 /** @brief Supported presentation features and graphics context families. */
 struct RendererCapabilities {
-    bool styled_boundaries = false;
-    bool offscreen = false;
-    bool headless = false;
-    bool desktop_gl = false;
-    bool open_gl_es = false;
-    bool overlay_primitives = false;
+    bool styled_boundaries = false; ///< Can draw attributed paths with semantic strokes.
+    bool offscreen = false; ///< Can render outside a visible window.
+    bool headless = false; ///< Can run without a host window.
+    bool desktop_gl = false; ///< Supports desktop OpenGL.
+    bool open_gl_es = false; ///< Supports OpenGL ES.
+    bool overlay_primitives = false; ///< Supports dynamic lines and markers.
 };
 
 /** @brief Synchronous frame submission on the renderer's owning thread.

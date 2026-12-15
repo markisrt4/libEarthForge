@@ -8,11 +8,15 @@ namespace earthforge {
  * 512-pixel-wide Web Mercator world at level zero and doubling per level.
  */
 struct MapCamera {
-    GeographicPoint center;
-    double zoom_level;
-    double bearing_rad;
-    double pitch_rad;
-    bool operator==(const MapCamera&) const = default;
+    GeographicPoint center; ///< Surface target in WGS84 radians.
+    double zoom_level; ///< Dimensionless map level.
+    double bearing_rad; ///< Clockwise rotation from true north.
+    double pitch_rad; ///< Angle from nadir toward the horizon.
+    /** @brief Compare stored values exactly.
+     * @param other Value in the same representation.
+     * @return True if all fields match.
+     */
+    bool operator==(const MapCamera& other) const = default;
 };
 
 /** @brief Immediate map camera control on the owning renderer thread.

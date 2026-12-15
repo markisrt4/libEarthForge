@@ -4,9 +4,11 @@ Native, offline-first geospatial rendering for embedded Linux and desktop system
 
 ## Status
 
-The C++20 static core provides WGS84 polylines, boundary topology, validated layers and common styling. `RendererIf` and `CameraIf` define frame submission and map camera control. An optional offline GeoJSON adapter reads the OpenRoadCode boundary schema. Optional native boundary prototypes await maintainer validation. Python bindings remain planned.
+The C++20 static core provides scene management, orbit, tilt, screen-relative ground pan, vehicle and aircraft tracking, heading-aware marker geometry, WGS84 polylines, boundary topology, validated layers and common styling. `RendererIf` and `CameraIf` define frame submission and map camera control. An optional offline GeoJSON adapter reads the OpenRoadCode boundary schema. Optional native boundary prototypes await maintainer validation. Python bindings remain planned.
 
 ## Build requirements
+
+See [maintainer validation](docs/validation.md) for the core, extended and navigation presets, optional dependencies, Doxygen and Forge CI.
 
 The default `earthforge` target requires CMake 3.20+ and a C++20 compiler. For `earthforge_geojson`, provide the nlohmann_json 3.10+ CMake package (Debian or Ubuntu package `nlohmann-json3-dev`) and configure with `-DEARTHFORGE_ENABLE_GEOJSON=ON`. CMake downloads nothing. With `BUILD_TESTING=ON`, this adds `geojson_boundary` alongside `boundary_geometry` and `renderer_contract`. See [boundary migration](docs/component-migration.md) for the input contract.
 
@@ -70,7 +72,7 @@ The library has an MIT license; upstream libraries and redistributed map data re
 `VehicleMotion` and `VehicleFollow` are part of the core. Pass navigation
 operations from the host or enable `EARTHFORGE_ENABLE_NAVIGATION` and link
 `earthforge_navigation` for `navigation_math()`. This requires pybind11,
-Python development headers and an initialized interpreter with
+Python 3.12+ development headers and an initialized interpreter with
 `navigationforge.geospatial` importable. See [motion details](docs/component-migration.md).
 
 The core also provides `Overlays` for aircraft, routes and POI hit state and

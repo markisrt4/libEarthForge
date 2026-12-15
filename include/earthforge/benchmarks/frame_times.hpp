@@ -4,7 +4,7 @@
 namespace earthforge {
 /** @brief Host frame wall times in seconds, nearest-rank percentiles. */
 struct FrameTimes {
-    double median_s, p95_s, p99_s, worst_s;
+    double median_s, p95_s, p99_s, worst_s; ///< Median, upper percentiles and maximum in seconds.
 };
 /** @brief Summarize measured frames without mutating source order.
  * @param samples_s Finite nonnegative wall times, excluding startup and warmup.

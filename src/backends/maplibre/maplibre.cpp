@@ -77,6 +77,7 @@ std::string style_json(const BoundarySnapshot* snapshot,
     return style.dump();
 }
 
+/** @brief Headless MapLibre renderer delivering premultiplied RGBA frames. */
 class MapLibreRenderer final : public RendererIf, public CameraIf {
 public:
     MapLibreRenderer(CreditSink credit, ImageSink image)

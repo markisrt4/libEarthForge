@@ -1,0 +1,45 @@
+{
+  "version": 2,
+  "configurePresets": [
+    {
+      "name": "core",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "BUILD_TESTING": "ON",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "EARTHFORGE_ENABLE_GEOJSON": "OFF",
+        "EARTHFORGE_ENABLE_ORC": "OFF",
+        "EARTHFORGE_ENABLE_NAVIGATION": "OFF",
+        "EARTHFORGE_ENABLE_MAPLIBRE": "OFF",
+        "EARTHFORGE_ENABLE_OSGEARTH": "OFF",
+        "EARTHFORGE_ENABLE_CESIUM": "OFF",
+        "EARTHFORGE_BUILD_BENCHMARKS": "OFF"
+      }
+    },
+    {
+      "name": "extended",
+      "inherits": "core",
+      "cacheVariables": {
+        "EARTHFORGE_ENABLE_GEOJSON": "ON",
+        "EARTHFORGE_ENABLE_ORC": "ON"
+      }
+    },
+    {
+      "name": "navigation",
+      "inherits": "extended",
+      "cacheVariables": { "EARTHFORGE_ENABLE_NAVIGATION": "ON" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "core", "configurePreset": "core", "jobs": 2 },
+    { "name": "extended", "configurePreset": "extended", "jobs": 2 },
+    { "name": "navigation", "configurePreset": "navigation", "jobs": 2 }
+  ],
+  "testPresets": [
+    { "name": "core", "configurePreset": "core", "output": { "outputOnFailure": true } },
+    { "name": "extended", "configurePreset": "extended", "output": { "outputOnFailure": true } },
+    { "name": "navigation", "configurePreset": "navigation", "output": { "outputOnFailure": true } }
+  ]
+}

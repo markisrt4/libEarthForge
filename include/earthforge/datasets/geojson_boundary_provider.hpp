@@ -6,17 +6,17 @@
 namespace earthforge {
 /** @brief Census state selected for an additional complete outline. */
 struct StateEmphasis {
-    std::string geoid;
-    std::string name;
+    std::string geoid; ///< Two-character Census state identifier.
+    std::string name; ///< Display name for the outline.
 };
 
 /** @brief Owned UTF-8 GeoJSON collections in the OpenRoadCode boundary schema. */
 struct BoundaryDocuments {
-    std::string states;
-    std::string countries;
-    std::string provinces;
-    std::string attribution;
-    std::optional<StateEmphasis> emphasis;
+    std::string states; ///< Census FeatureCollection of state polygons.
+    std::string countries; ///< World line features classified by FEATURECLA.
+    std::string provinces; ///< Canadian line features.
+    std::string attribution; ///< Complete source credits for display.
+    std::optional<StateEmphasis> emphasis; ///< Additional state outline if requested.
 };
 
 /** @brief Read local boundary files and combine their unique attribution in input order.
@@ -32,7 +32,7 @@ struct BoundaryDocuments {
  */
 BoundaryDocuments read_boundary_documents(const Catalog& catalog, const std::string& states,
     const std::string& countries, const std::string& provinces,
-    std::optional<StateEmphasis> emphasis = std::nullopt);
+    std::optional<StateEmphasis> emphasis = std::nullopt); ///< Additional state outline if requested.
 
 /** @brief Synchronous, read-only adapter for WGS84 longitude-first assets.
  * No file access, background workers or retained caller references.

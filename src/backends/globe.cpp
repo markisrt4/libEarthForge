@@ -20,6 +20,7 @@
 namespace earthforge::detail {
 namespace {
 constexpr double pi = std::numbers::pi;
+/** @brief Windowed globe viewer with a backend-supplied ground projection. */
 class Globe final : public RendererIf, public CameraIf {
 public:
     Globe(CreditSink credit, osg::ref_ptr<osg::Node> surface, Project project)

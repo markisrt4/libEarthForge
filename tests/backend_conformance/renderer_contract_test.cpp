@@ -7,6 +7,7 @@
 using namespace earthforge;
 
 namespace {
+/** @brief Records submissions without a graphics context. */
 class FakeRenderer final : public RendererIf, public CameraIf {
 public:
     explicit FakeRenderer(bool enabled) : enabled_(enabled) {}

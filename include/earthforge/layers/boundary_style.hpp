@@ -6,14 +6,18 @@
 namespace earthforge {
 /** @brief Ground-clamped stroke with packed sRGB 0xRRGGBB and a repeating 16-bit mask. */
 struct BoundaryStyle {
-    std::uint32_t rgb;
-    double opacity;
-    double width_px;
-    double dash_length_px;
-    std::uint16_t dash_pattern;
-    bool clamp_to_ground = true;
+    std::uint32_t rgb; ///< Packed sRGB triplet.
+    double opacity; ///< Coverage multiplier from zero to one.
+    double width_px; ///< Stroke width in pixels.
+    double dash_length_px; ///< Full dash cycle length in pixels.
+    std::uint16_t dash_pattern; ///< Repeating coverage bits.
+    bool clamp_to_ground = true; ///< Request draping onto the ground surface.
 
-    bool operator==(const BoundaryStyle&) const = default;
+    /** @brief Compare stored values exactly.
+     * @param other Value in the same representation.
+     * @return True if all fields match.
+     */
+    bool operator==(const BoundaryStyle& other) const = default;
 };
 
 /** @brief Resolve the common political boundary stroke.

@@ -5,14 +5,20 @@
 namespace earthforge {
 /** @brief Visual WGS84 fix. Angles are clockwise from true north. */
 struct VehicleFrame {
-    GeographicPoint position;
-    std::optional<double> heading_rad;
-    bool operator==(const VehicleFrame&) const = default;
+    GeographicPoint position; ///< Displayed WGS84 location.
+    std::optional<double> heading_rad; ///< True heading in radians or unknown.
+    /** @brief Compare stored values exactly.
+     * @param other Value in the same representation.
+     * @return True if all fields match.
+     */
+    bool operator==(const VehicleFrame& other) const = default;
 };
 
 /** @brief Non-owning navigation operations using ORC's visual sphere. */
 struct MotionMath {
+    /** @brief Surface separation in metres between two WGS84 points. */
     double (*distance_m)(GeographicPoint, GeographicPoint);
+    /** @brief Project from WGS84 position along a true bearing by a ground distance. */
     GeographicPoint (*destination)(GeographicPoint, double bearing_rad, double distance_m);
 };
 

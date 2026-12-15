@@ -2,6 +2,7 @@
 #include <numbers>
 using namespace earthforge;
 namespace {
+/** @brief In-memory camera for legacy payload round trips. */
 struct Camera final : CameraIf {
     MapCamera pose{};
     MapCamera view() const override { return pose; }
