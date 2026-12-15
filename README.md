@@ -72,3 +72,6 @@ operations from the host or enable `EARTHFORGE_ENABLE_NAVIGATION` and link
 `earthforge_navigation` for `navigation_math()`. This requires pybind11,
 Python development headers and an initialized interpreter with
 `navigationforge.geospatial` importable. See [motion details](docs/component-migration.md).
+
+The core also provides `Overlays` for aircraft, routes and POI hit state and
+`Catalog` for offline dataset selection. Neither requires additional packages.

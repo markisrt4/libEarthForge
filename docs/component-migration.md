@@ -61,3 +61,14 @@ ORC arc lengths on screen. The host owns interpreter startup and shutdown
 and must allow the rendering thread to acquire the GIL. Python errors
 propagate to the host. The default test uses a synthetic equatorial double.
 The optional test exercises the actual provider in an embedded interpreter.
+
+## Overlays and offline assets
+
+Shared state draws on ORC aircraft_style.hpp, poi_hover_hit.hpp, route_overlay.js
+and poi_overlay.js. Replace complete WGS84 snapshots on the owner thread.
+A completed route suppresses maneuver display. POI hits resolve only against
+current full IDs. Aircraft scale stops are stored in metres with altitude
+reference kept explicit. UI labels, vendor images and terrain sampling remain
+host or backend work. Catalog resolves regular files in a stable, trusted local
+tree. Higher priority wins within a kind, then ascending ID. The catalog
+does not download, decode or redistribute imagery, terrain or buildings.
