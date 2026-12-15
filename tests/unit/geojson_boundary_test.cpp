@@ -1,6 +1,7 @@
 #include "earthforge/datasets/geojson_boundary_provider.hpp"
 #include "earthforge/layers/boundary_layer.hpp"
 #include <numbers>
+#include <fstream>
 #include <stdexcept>
 #include <utility>
 
@@ -85,4 +86,28 @@ int main() {
     data = fixture();
     data.states.replace(data.states.find("Polygon"), 7, "Point");
     if (!rejected(data)) return 13;
+    data = fixture();
+    data.countries.insert(1, R"("crs":{"properties":{"name":"EPSG:3857"}},)");
+    if (!rejected(data)) return 14;
+    data = fixture();
+    data.states.replace(data.states.find("[0,0]]"), 6, "[0,1]]");
+    if (!rejected(data)) return 15;
+    data = fixture();
+    data.attribution.assign(241, 'X');
+    if (!rejected(data)) return 16;
+    data = fixture();
+    const auto root = std::filesystem::path(EARTHFORGE_FIXTURE_DIR);
+    std::filesystem::create_directories(root);
+    std::ofstream(root/"states.json") << data.states;
+    std::ofstream(root/"countries.json") << data.countries;
+    std::ofstream(root/"provinces.json") << data.provinces;
+    Catalog catalog(root, {{"us","Census",DatasetKind::boundaries,"states.json"},
+        {"world","Natural Earth",DatasetKind::boundaries,"countries.json"},
+        {"ca","Natural Earth",DatasetKind::boundaries,"provinces.json"},
+        {"style","Example",DatasetKind::style,"states.json"}});
+    GeoJsonBoundaryProvider local(read_boundary_documents(catalog, "us", "world", "ca", data.emphasis));
+    const auto snapshot = local.load();
+    if (snapshot.attribution != "Census · Natural Earth" || snapshot.regions.size() != 5) return 17;
+    try { read_boundary_documents(catalog, "style", "world", "ca"); return 18; }
+    catch (const std::invalid_argument&) {}
 }

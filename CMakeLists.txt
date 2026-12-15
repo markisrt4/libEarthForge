@@ -22,6 +22,8 @@ if(EARTHFORGE_ENABLE_GEOJSON)
   if(BUILD_TESTING)
     add_executable(geojson_boundary_test tests/unit/geojson_boundary_test.cpp)
     target_link_libraries(geojson_boundary_test PRIVATE earthforge_geojson)
+    target_compile_definitions(geojson_boundary_test PRIVATE
+      EARTHFORGE_FIXTURE_DIR="${CMAKE_CURRENT_BINARY_DIR}/fixtures/geojson")
     add_test(NAME geojson_boundary COMMAND geojson_boundary_test)
   endif()
 endif()

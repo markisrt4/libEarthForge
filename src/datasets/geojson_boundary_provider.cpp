@@ -4,6 +4,8 @@
 #include "earthforge/layers/boundary_layer.hpp"
 #include <nlohmann/json.hpp>
 #include "geojson_coordinates.hpp"
+#include <fstream>
+#include <sstream>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -84,6 +86,28 @@ void append_states(const BoundaryDocuments& documents, BoundarySnapshot& snapsho
         snapshot.regions.push_back({documents.emphasis->name, BoundaryKind::state, true,
                                     std::move(outline)});
 }
+}
+
+BoundaryDocuments read_boundary_documents(const Catalog& catalog, const std::string& states,
+    const std::string& countries, const std::string& provinces,
+    std::optional<StateEmphasis> emphasis) {
+    std::set<std::string> seen;
+    std::string credit;
+    auto read = [&](const std::string& id) {
+        const auto& file = catalog.at(id);
+        if (file.kind != DatasetKind::boundaries)
+            throw std::invalid_argument("Expected a boundary dataset");
+        std::ifstream input(file.path, std::ios::binary);
+        std::ostringstream content;
+        if (!input || !(content << input.rdbuf()) || input.bad())
+            throw std::runtime_error("Unable to read boundary dataset");
+        if (seen.insert(file.attribution).second) {
+            if (!credit.empty()) credit += " · ";
+            credit += file.attribution;
+        }
+        return content.str();
+    };
+    return {read(states), read(countries), read(provinces), std::move(credit), std::move(emphasis)};
 }
 
 GeoJsonBoundaryProvider::GeoJsonBoundaryProvider(BoundaryDocuments documents)

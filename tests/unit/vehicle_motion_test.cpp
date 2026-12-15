@@ -10,6 +10,7 @@
 
 using namespace earthforge;
 namespace {
+/** @brief In-memory map camera for follow regression cases. */
 struct Camera final : CameraIf {
     MapCamera pose{{}, 14, 1, 0.5};
     MapCamera view() const override { return pose; }
@@ -70,4 +71,18 @@ int main() {
     follow.camera_update(false);
     follow.camera_update(true);
     if (follow.enabled()) return 12;
+    VehicleMotion slow(math);
+    slow.update({{}, {}}, pi/2, 1.499, true, 0);
+    if (slow.sample(1)->position != GeographicPoint{}) return 13;
+    slow.update({{}, {}}, pi/2, 1.5, true, 1);
+    if (slow.sample(2)->position.longitude_rad <= 0) return 14;
+    VehicleMotion threshold({[](GeographicPoint, GeographicPoint) { return 75.0; },
+                             math.destination});
+    threshold.update({{}, {}}, {}, {}, true, 0);
+    threshold.update({{0.1,0}, {}}, {}, {}, true, 1);
+    if (threshold.sample(1)->position.longitude_rad != 0.1) return 15;
+    try { threshold.sample(0); return 16; } catch (const std::invalid_argument&) {}
+    const auto east = math.destination({}, pi/2, 100);
+    if (std::abs(east.longitude_rad - 100.0/6378137.0) > 1e-12 ||
+        std::abs(math.distance_m({}, east) - 100) > 1e-6) return 17;
 }

@@ -1,5 +1,6 @@
 #pragma once
 #include "earthforge/interfaces/boundary_provider_if.hpp"
+#include "earthforge/datasets/catalog.hpp"
 #include <optional>
 
 namespace earthforge {
@@ -17,6 +18,21 @@ struct BoundaryDocuments {
     std::string attribution;
     std::optional<StateEmphasis> emphasis;
 };
+
+/** @brief Read local boundary files and combine their unique attribution in input order.
+ * @param catalog Trusted offline dataset index.
+ * @param states Census polygon dataset ID.
+ * @param countries Country line dataset ID.
+ * @param provinces Canadian line dataset ID.
+ * @param emphasis Optional state outline.
+ * @return Owned documents independent of the catalog.
+ * @throws std::out_of_range Missing ID.
+ * @throws std::invalid_argument Incorrect dataset kind.
+ * @throws std::runtime_error Unreadable or empty asset.
+ */
+BoundaryDocuments read_boundary_documents(const Catalog& catalog, const std::string& states,
+    const std::string& countries, const std::string& provinces,
+    std::optional<StateEmphasis> emphasis = std::nullopt);
 
 /** @brief Synchronous, read-only adapter for WGS84 longitude-first assets.
  * No file access, background workers or retained caller references.

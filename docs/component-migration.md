@@ -103,3 +103,10 @@ retain the upstream MIT attribution. MapLibre applies map-relative symbol
 rotation. The globe viewers rotate a camera-facing quad relative to the
 current bearing. Zero heading means north. Absent heading selects the
 outlined position dot from vehicle_style.hpp.
+
+### Catalog-backed boundary input
+
+Use read_boundary_documents with the three local catalog IDs and optional
+state emphasis to load UTF-8 assets. Credits are joined once each in input
+order. The provider enforces the presentation credit limit without truncation.
+The synthetic CTest fixture writes only to its designated build-tree directory.
