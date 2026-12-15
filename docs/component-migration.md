@@ -85,3 +85,12 @@ map.camera.changed. No feedback is produced before a camera command. The
 latest actual view is sampled at most once per 0.05 s after a publication.
 Delivery, replay, shutdown and other commands remain with ORC. No ORC files
 or live endpoints are used by the synthetic integration fixture.
+
+Use `apply_orc_overlay` for set_route, set_aircraft and set_poi_results.
+A Feature or FeatureCollection updates just that layer. Empty collections
+clear it. This follows ORC route_geojson_mapper.py and aircraft_overlay.py.
+One route LineString, POI points with string IDs, aircraft points and a
+single optional trail per ICAO are supported. The adapter converts legacy
+heading and altitude fields immediately and leaves the altitude reference
+unknown when the wire format does not specify a datum. Route planning
+summaries remain with the host. Unrecognized geometry returns false.

@@ -3,7 +3,7 @@
 #include "earthforge/layers/boundary_geometry_builder.hpp"
 #include "earthforge/layers/boundary_layer.hpp"
 #include <nlohmann/json.hpp>
-#include <numbers>
+#include "geojson_coordinates.hpp"
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -22,9 +22,7 @@ void visit_features(const std::string& text, const auto& visit) {
     const auto root = Json::parse(text);
     if (root.at("type") != "FeatureCollection")
         throw std::invalid_argument("Expected boundary FeatureCollection");
-    if (root.contains("crs") &&
-        root.at("crs").at("properties").at("name") != "urn:ogc:def:crs:OGC:1.3:CRS84")
-        throw std::invalid_argument("Expected WGS84 longitude-first coordinates");
+    detail::check_crs(root);
     for (const auto& feature : nonempty_array(root.at("features"))) {
         if (feature.at("type") != "Feature")
             throw std::invalid_argument("Expected boundary Feature");
@@ -32,21 +30,6 @@ void visit_features(const std::string& text, const auto& visit) {
         visit(feature, geometry.at("type").get<std::string>(),
               nonempty_array(geometry.at("coordinates")));
     }
-}
-
-Polyline read_path(const Json& coordinates) {
-    constexpr double radians_per_degree = std::numbers::pi / 180.0;
-    Polyline result;
-    for (const auto& position : nonempty_array(coordinates)) {
-        if (!position.is_array() || position.size() < 2 ||
-            !position[0].is_number() || !position[1].is_number())
-            throw std::invalid_argument("Expected numeric longitude and latitude");
-        GeographicPoint point{position[0].get<double>() * radians_per_degree,
-                              position[1].get<double>() * radians_per_degree};
-        if (!valid_point(point)) throw std::invalid_argument("Invalid boundary position");
-        result.push_back(point);
-    }
-    return result;
 }
 
 void read_lines(const std::string& text, BoundaryRegion& regular,
@@ -58,9 +41,9 @@ void read_lines(const std::string& text, BoundaryRegion& regular,
             feature.at("properties").at("FEATURECLA") != "International boundary (verify)"))
             target = disputed;
         if (type == "LineString") {
-            target->paths.push_back(read_path(coords));
+            target->paths.push_back(detail::read_path(coords));
         } else if (type == "MultiLineString") {
-            for (const auto& line : coords) target->paths.push_back(read_path(line));
+            for (const auto& line : coords) target->paths.push_back(detail::read_path(line));
         } else {
             throw std::invalid_argument("Expected boundary line geometry");
         }
@@ -83,7 +66,7 @@ void append_states(const BoundaryDocuments& documents, BoundarySnapshot& snapsho
         auto& rings = states.emplace_back();
         auto polygon = [&](const Json& polygon_coords) {
             for (const auto& ring : nonempty_array(polygon_coords))
-                rings.push_back(read_path(ring));
+                rings.push_back(detail::read_path(ring));
         };
         if (type == "Polygon") polygon(coords);
         else if (type == "MultiPolygon") {

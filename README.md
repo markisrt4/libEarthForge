@@ -79,6 +79,6 @@ The core also provides `Overlays` for aircraft, routes and POI hit state and
 See [native backend setup and limitations](docs/native-backends.md) for the
 optional offline boundary and overlay prototypes and host graphics requirements.
 
-The optional `EARTHFORGE_ENABLE_ORC` JSON adapter accepts camera and vehicle
+The optional `EARTHFORGE_ENABLE_ORC` JSON adapter accepts camera, vehicle and GeoJSON overlay
 commands without a broker. `EARTHFORGE_BUILD_BENCHMARKS` adds a Linux
 measurement executable per enabled backend. See the [measurement protocol](docs/native-backends.md#linux-measurement-protocol).

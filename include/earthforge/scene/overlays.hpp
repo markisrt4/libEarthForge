@@ -8,7 +8,7 @@
 
 namespace earthforge {
 enum class AircraftKind { standard, light, rotor };
-enum class AltitudeReference { ellipsoid, mean_sea_level, pressure };
+enum class AltitudeReference { ellipsoid, mean_sea_level, pressure, unknown };
 struct AircraftAltitude {
     double altitude_m;
     AltitudeReference reference;

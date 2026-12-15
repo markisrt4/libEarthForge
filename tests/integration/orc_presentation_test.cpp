@@ -28,4 +28,24 @@ int main() {
     if (camera.pose.center != GeographicPoint{1,1}) return 7;
     if (adapter.command(R"({"command":"set_center","latitude":91,"longitude":0})",
                         camera, 3) || adapter.command("{}", camera, 3)) return 8;
+    Overlays overlays;
+    if (!apply_orc_overlay(R"({"command":"set_route","geojson":{"type":"Feature",
+        "properties":{},"geometry":{"type":"LineString","coordinates":[[0,0],[90,45]]}}})",
+        overlays)) return 9;
+    if (!apply_orc_overlay(R"({"command":"set_poi_results","geojson":{"type":"FeatureCollection",
+        "features":[{"type":"Feature","properties":{"id":"fuel1","category":"fuel"},
+        "geometry":{"type":"Point","coordinates":[1,1]}}]}})", overlays) ||
+        !overlays.hover("fuel1")) return 10;
+    if (!apply_orc_overlay(R"({"command":"set_aircraft","geojson":{"type":"FeatureCollection",
+        "features":[{"type":"Feature","properties":{"icao":"ABC123","altitude_ft":5000,
+        "heading_deg":90},"geometry":{"type":"Point","coordinates":[90,45]}}]}})",
+        overlays)) return 11;
+    const auto& plane = overlays.snapshot().aircraft.at(0);
+    if (overlays.hovered() != "fuel1" || plane.position != overlays.snapshot().route.points.back() ||
+        plane.altitude->altitude_m != 1524 || plane.heading_rad != std::numbers::pi/2) return 12;
+    if (apply_orc_overlay(R"({"command":"set_aircraft","geojson":{"type":"Point"}})", overlays)
+        || overlays.snapshot().aircraft.size() != 1) return 13;
+    if (!apply_orc_overlay(R"({"command":"set_route","geojson":{"type":"FeatureCollection",
+        "features":[]}})", overlays) || !overlays.snapshot().route.points.empty() ||
+        overlays.snapshot().aircraft.size() != 1) return 14;
 }

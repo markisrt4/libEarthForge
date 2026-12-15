@@ -1,9 +1,17 @@
 #pragma once
 #include "earthforge/scene/vehicle_motion.hpp"
+#include "earthforge/scene/overlays.hpp"
 #include <string>
 #include <string_view>
 
 namespace earthforge {
+/** @brief Replace a single ORC GeoJSON overlay while preserving other layers.
+ * @param payload Borrowed set_route, set_aircraft or set_poi_results JSON.
+ * @param overlays Presentation state on the owner thread.
+ * @return False on malformed or unsupported input, leaving state unchanged.
+ */
+bool apply_orc_overlay(std::string_view payload, Overlays& overlays);
+
 /** @brief Single-threaded ORC map.command payload adapter. The host owns transport. */
 class OrcPresentation {
 public:
