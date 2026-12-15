@@ -84,3 +84,7 @@ optional offline boundary and overlay prototypes and host graphics requirements.
 The optional `EARTHFORGE_ENABLE_ORC` JSON adapter accepts camera, vehicle and GeoJSON overlay
 commands without a broker. `EARTHFORGE_BUILD_BENCHMARKS` adds a Linux
 measurement executable per enabled backend. See the [measurement protocol](docs/native-backends.md#linux-measurement-protocol).
+
+## Host dependencies
+
+Run `scripts/setup_host.sh` on Ubuntu before building. See [host setup](docs/host-setup.md) for optional profiles and SDK requirements.
