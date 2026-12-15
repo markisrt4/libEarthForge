@@ -97,3 +97,9 @@ screen-relative displacement by the bearing and uses the supplied NavigationForg
 destination operation. A successful pan suspends tracking. Aircraft tracking
 locks onto a WGS84 ground position by ICAO and holds the last view while the
 target is absent. This is a map view, without a free-flight altitude model.
+
+Use RendererIf::capabilities to discover layer support and output modes.
+A non-null camera exposes CameraIf::limits for inclusive zoom, absolute latitude
+and tilt ranges. Finite requests outside those ranges return false before
+the backend mutates its view. CameraControls clamps tilt to the lower of the
+host and camera limits. Orbit and pan preserve the remaining pose fields.

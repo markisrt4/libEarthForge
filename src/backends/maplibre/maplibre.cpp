@@ -87,6 +87,9 @@ public:
     RendererCapabilities capabilities() const noexcept override {
         return {.styled_boundaries=true, .offscreen=true, .headless=true, .desktop_gl=true, .overlay_primitives=true};
     }
+    CameraLimits limits() const noexcept override {
+        return {0, 20, 1.4844222297453324, std::numbers::pi/3};
+    }
     CameraIf* camera() noexcept override { return this; }
     MapCamera view() const override {
         const auto pose = map_.getCameraOptions();
@@ -95,9 +98,6 @@ public:
     }
 private:
     bool apply_view(const MapCamera& pose) override {
-        if (std::abs(pose.center.latitude_rad) > 1.4844222297453324 ||
-            pose.zoom_level < 0 || pose.zoom_level > 20 || pose.pitch_rad > std::numbers::pi/3)
-            return false;
         map_.jumpTo(mbgl::CameraOptions()
             .withCenter(mbgl::LatLng(pose.center.latitude_rad/radians,
                                      pose.center.longitude_rad/radians))

@@ -17,6 +17,7 @@ public:
                 .overlay_primitives = enabled_};
     }
     CameraIf* camera() noexcept override { return enabled_ ? this : nullptr; }
+    CameraLimits limits() const noexcept override { return {0, 20, 1.48, 1.1}; }
     MapCamera view() const override { return current_; }
 
     unsigned frames = 0;
@@ -27,7 +28,6 @@ public:
 
 private:
     bool apply_view(const MapCamera& request) override {
-        if (request.zoom_level > 20) return false;
         current_ = request;
         return true;
     }
@@ -86,6 +86,9 @@ int main() {
     if (!invalid([&] { renderer.render({0, 720}); }) ||
         !invalid([&] { renderer.render({1280, 0}); }) || backend.frames) return 3;
 
+    const auto limits = camera->limits();
+    if (limits.maximum_zoom_level != 20 || camera->set_view({{0,1.49}, 8, 0, 0}) ||
+        camera->set_view({{}, 8, 0, 1.2}) || camera->view() != before) return 12;
     constexpr Viewport size{1280, 720};
     BoundaryLayer layer;
     layer.replace({{{"Outline", BoundaryKind::state, true, {{{0,0}, {1,1}}}}}, "Credit"});

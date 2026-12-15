@@ -1,5 +1,7 @@
 #pragma once
 #include "earthforge/geometry/polyline_geometry.hpp"
+#include <limits>
+#include <numbers>
 
 namespace earthforge {
 /** @brief WGS84 surface target and map orientation in the local tangent frame.
@@ -19,6 +21,14 @@ struct MapCamera {
     bool operator==(const MapCamera& other) const = default;
 };
 
+/** @brief Inclusive operating range of a surface-target camera. */
+struct CameraLimits {
+    double minimum_zoom_level = std::numeric_limits<double>::lowest(); ///< Lowest map level.
+    double maximum_zoom_level = std::numeric_limits<double>::max(); ///< Highest map level.
+    double maximum_latitude_rad = std::numbers::pi/2; ///< Absolute latitude limit.
+    double maximum_tilt_rad = std::numbers::pi/2; ///< Maximum angle from nadir.
+};
+
 /** @brief Immediate map camera control on the owning renderer thread.
  * The implementation retains no references to requests. No asynchronous
  * operations or cancellation are exposed through this interface.
@@ -27,6 +37,11 @@ class CameraIf {
 public:
     /** @brief Release camera resources on the owning thread. */
     virtual ~CameraIf();
+
+    /** @brief Query the range accepted by this camera.
+     * @return Inclusive bounds before backend-specific availability checks.
+     */
+    virtual CameraLimits limits() const noexcept { return {}; }
 
     /** @brief Request an immediate view change.
      * @param view Finite map pose with pitch in [0, pi/2] radians.

@@ -12,6 +12,7 @@ CameraControls::CameraControls(CameraIf& camera, MotionMath math, double maximum
     if (!math.destination || !std::isfinite(maximum_tilt_rad) ||
         maximum_tilt_rad < 0 || maximum_tilt_rad > std::numbers::pi/2)
         throw std::invalid_argument("Invalid camera control settings");
+    maximum_tilt_rad_ = std::min(maximum_tilt_rad_, camera.limits().maximum_tilt_rad);
 }
 
 bool CameraControls::orbit(double delta_rad) {

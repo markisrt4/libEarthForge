@@ -40,12 +40,13 @@ public:
     RendererCapabilities capabilities() const noexcept override {
         return {.styled_boundaries=true, .desktop_gl=true, .overlay_primitives=true};
     }
+    CameraLimits limits() const noexcept override {
+        return {0, 15, 1.4844222297453324, std::numbers::pi/3};
+    }
     CameraIf* camera() noexcept override { return this; }
     MapCamera view() const override { return pose_; }
 private:
     bool apply_view(const MapCamera& pose) override {
-        if (pose.zoom_level < 0 || pose.zoom_level > 15 || pose.pitch_rad > pi/3 ||
-            std::abs(pose.center.latitude_rad) > 1.4844222297453324) return false;
         pose_ = pose;
         return true;
     }
