@@ -50,3 +50,25 @@ first drawing contract.
 No third-party binaries or data are bundled. Preserve the selected distributions'
 notices, including MapLibre Native BSD, osgEarth LGPL, OpenSceneGraph Public
 License and Cesium Native Apache 2.0 obligations, before distribution.
+
+## Linux measurement protocol
+
+Enable EARTHFORGE_BUILD_BENCHMARKS and one or more native options. Each
+enabled backend produces a separate benchmark_maplibre, benchmark_osgearth
+or benchmark_cesium executable. Supply GPU and driver descriptions as two
+arguments. These labels are operator-provided. Record host, graphics profile,
+driver, swap interval, power mode and revision with each run.
+
+Every process draws the same synthetic grid at 1280×720. Startup includes
+backend construction and first frame. After 30 warmup frames, a deterministic
+360-frame movement varies position, zoom and bearing. Reported seconds cover
+camera update, submission and output callbacks. CPU time covers measured
+frames across process threads. Peak resident bytes cover the lifetime so far.
+Failed requests and missing credit abort the run. The fixture checks delivery,
+not image quality. The runs are manual, excluded from CTest.
+
+MapLibre includes pixel readback. Windowed OSG includes viewer traversal and
+swap behavior. Neither matches GPU timestamp queries. These measurements
+are useful for regressions within each mode. Before ranking engines, match
+output paths, base layers, visual quality, terrain and synchronization, inspect
+rendered frames and repeat stability runs on each target. There are no results yet.
