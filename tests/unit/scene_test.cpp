@@ -1,3 +1,4 @@
+#include "../failure.hpp"
 #include "earthforge/camera/camera_controls.hpp"
 #include "earthforge/scene/scene.hpp"
 #include <cmath>
@@ -9,8 +10,8 @@ using namespace earthforge;
 namespace {
 /** @brief Simulated camera with a controllable refusal. */
 struct TestCamera final : CameraIf {
-    MapCamera pose{{}, 8, 0, 0};
-    bool reject = false;
+    MapCamera pose{{}, 8, 0, 0}; ///< Last accepted camera pose.
+    bool reject = false; ///< Simulated backend rejection.
     MapCamera view() const override { return pose; }
     bool apply_view(const MapCamera& value) override {
         if (reject) return false;
@@ -20,7 +21,7 @@ struct TestCamera final : CameraIf {
 };
 /** @brief Synthetic provider supporting invalid replacement attempts. */
 struct Fixture final : BoundaryProviderIf {
-    std::string credit = "Synthetic attribution";
+    std::string credit = "Synthetic attribution"; ///< Test attribution.
     BoundarySnapshot load() override {
         return {{{"Line", BoundaryKind::state, false, {{{0,0},{1,1}}}}}, credit};
     }
@@ -31,11 +32,11 @@ int main() {
     Fixture fixture;
     scene.load_boundaries(fixture);
     fixture.credit.clear();
-    try { scene.load_boundaries(fixture); return 1; } catch (const std::invalid_argument&) {}
-    if (scene.boundaries().snapshot().attribution != "Synthetic attribution") return 2;
+    try { scene.load_boundaries(fixture); return earthforge::test_failure(1); } catch (const std::invalid_argument&) {}
+    if (scene.boundaries().snapshot().attribution != "Synthetic attribution") return earthforge::test_failure(2);
     scene.clear_boundaries();
     if (!scene.boundaries().snapshot().regions.empty() ||
-        !scene.boundaries().snapshot().attribution.empty()) return 3;
+        !scene.boundaries().snapshot().attribution.empty()) return earthforge::test_failure(3);
 
     constexpr double pi = std::numbers::pi;
     TestCamera camera;
@@ -52,22 +53,22 @@ int main() {
     state.aircraft.push_back(plane);
     controls.track_aircraft(plane.icao);
     controls.camera_update(true);
-    if (!controls.advance(state) || camera.pose.center != plane.position) return 4;
+    if (!controls.advance(state) || camera.pose.center != plane.position) return earthforge::test_failure(4);
     if (!controls.orbit(pi/2) || !controls.tilt(pi) || camera.pose.pitch_rad != pi/3 ||
-        camera.pose.center != plane.position || camera.pose.zoom_level != 8) return 5;
+        camera.pose.center != plane.position || camera.pose.zoom_level != 8) return earthforge::test_failure(5);
     state.aircraft.clear();
-    if (!controls.advance(state) || camera.pose.center != plane.position) return 6;
+    if (!controls.advance(state) || camera.pose.center != plane.position) return earthforge::test_failure(6);
     camera.reject = true;
-    if (controls.pan(0,25)) return 7;
+    if (controls.pan(0,25)) return earthforge::test_failure(7);
     camera.reject = false;
     plane.position = {-1,0};
     state.aircraft.push_back(plane);
-    if (!controls.advance(state) || camera.pose.center != plane.position) return 8;
-    if (!controls.pan(0,25)) return 9;
+    if (!controls.advance(state) || camera.pose.center != plane.position) return earthforge::test_failure(8);
+    if (!controls.pan(0,25)) return earthforge::test_failure(9);
     controls.camera_update(true);
-    if (!controls.advance(state) || camera.pose.center != GeographicPoint{0.5,0.5}) return 10;
+    if (!controls.advance(state) || camera.pose.center != GeographicPoint{0.5,0.5}) return earthforge::test_failure(10);
     controls.follow_vehicle();
-    if (!controls.advance(state) || camera.pose.center != state.vehicle->position) return 11;
-    try { controls.tilt(std::numeric_limits<double>::infinity()); return 12; }
+    if (!controls.advance(state) || camera.pose.center != state.vehicle->position) return earthforge::test_failure(11);
+    try { controls.tilt(std::numeric_limits<double>::infinity()); return earthforge::test_failure(12); }
     catch (const std::invalid_argument&) {}
 }

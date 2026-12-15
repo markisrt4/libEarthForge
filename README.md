@@ -6,6 +6,10 @@ Native, offline-first geospatial rendering for embedded Linux and desktop system
 
 The C++20 static core provides scene management, orbit, tilt, screen-relative ground pan, vehicle and aircraft tracking, heading-aware marker geometry, WGS84 polylines, boundary topology, validated layers and common styling. `RendererIf` and `CameraIf` define frame submission and map camera control. An optional offline GeoJSON adapter reads the OpenRoadCode boundary schema. Optional native boundary prototypes await maintainer validation. Python bindings remain planned.
 
+## Standalone viewer
+
+The [native viewer guide](docs/viewer.md) covers SDK setup, launch commands, keyboard and touch controls, and deterministic replay. The viewer uses SDL2 and the bundled [offline boundary datasets](data/boundaries/README.md). The three backends await maintainer build and display validation.
+
 ## Build requirements
 
 See [maintainer validation](docs/validation.md) for the core, extended and navigation presets, optional dependencies, Doxygen and Forge CI.
@@ -45,11 +49,11 @@ The initial migration must preserve ORC's existing MapLibre executable/protocol 
 include/earthforge/    Public contracts (interfaces, geometry, scene, layers, ...)
 src/                   Core and optional backend implementations
 src/backends/          maplibre/, osgearth/, cesium_native/
-apps/                  Viewer, isolated renderer, benchmark (planned)
+apps/                  Standalone viewer and benchmark
 bindings/python/       Optional bindings (planned)
 tests/                 Unit, integration, backend conformance, hardware
 benchmarks/            Reproducible comparison scenarios
-scripts/installers/    Explicit host dependency installers (planned)
+scripts/               Host, environment and native SDK installers
 development/           Developer-only tooling
 docs/                  Architecture, SI policy, ORC extraction audit
 ```

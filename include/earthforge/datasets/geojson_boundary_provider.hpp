@@ -32,7 +32,7 @@ struct BoundaryDocuments {
  */
 BoundaryDocuments read_boundary_documents(const Catalog& catalog, const std::string& states,
     const std::string& countries, const std::string& provinces,
-    std::optional<StateEmphasis> emphasis = std::nullopt); ///< Additional state outline if requested.
+    std::optional<StateEmphasis> emphasis = std::nullopt);
 
 /** @brief Synchronous, read-only adapter for WGS84 longitude-first assets.
  * No file access, background workers or retained caller references.

@@ -1,8 +1,8 @@
 PROJECT_NAME           = libEarthForge
 OUTPUT_DIRECTORY       = build/doxygen
-INPUT                  = include src/backends/maplibre/map_renderer_frontend.hpp
+INPUT                  = include src apps tests
 RECURSIVE              = YES
-FILE_PATTERNS          = *.hpp
+FILE_PATTERNS          = *.hpp *.cpp
 FULL_PATH_NAMES        = NO
 JAVADOC_AUTOBRIEF      = YES
 EXTRACT_ALL            = NO

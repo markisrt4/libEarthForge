@@ -3,6 +3,15 @@
 #include <osg/Group>
 
 namespace earthforge::detail {
+/** @brief Convert geodetic coordinates and ellipsoid height to Earth-centered metres. */
 using Project = osg::Vec3d (*)(GeographicPoint, double height_m);
-std::unique_ptr<RendererIf> globe(CreditSink, osg::ref_ptr<osg::Node>, Project);
+/** @brief Construct the shared globe renderer.
+ * @param credit Attribution receiver.
+ * @param surface Retained globe node.
+ * @param project Backend projection.
+ * @param embedded Host owns the current graphics context and swaps frames.
+ * @return A renderer owned by the calling thread.
+ */
+std::unique_ptr<RendererIf> globe(CreditSink credit, osg::ref_ptr<osg::Node> surface,
+                                  Project project, bool embedded);
 }

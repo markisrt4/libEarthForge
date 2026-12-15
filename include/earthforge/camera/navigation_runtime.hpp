@@ -15,8 +15,15 @@ public:
     static std::unique_ptr<NavigationRuntime> start(std::string& error);
     /** @brief Release owned Python resources on the creating thread. */
     ~NavigationRuntime();
-    NavigationRuntime(const NavigationRuntime&) = delete;
-    NavigationRuntime& operator=(const NavigationRuntime&) = delete;
+    /** @brief Interpreter ownership cannot be copied.
+     * @param other Existing runtime.
+     */
+    NavigationRuntime(const NavigationRuntime& other) = delete;
+    /** @brief Interpreter ownership cannot be reassigned.
+     * @param other Existing runtime.
+     * @return Unavailable because assignment is deleted.
+     */
+    NavigationRuntime& operator=(const NavigationRuntime& other) = delete;
 private:
     NavigationRuntime() = default;
     bool owned_ = false;

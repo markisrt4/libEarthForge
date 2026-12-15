@@ -19,12 +19,14 @@ using ImageSink = std::function<void(Viewport, std::span<const unsigned char>)>;
 std::unique_ptr<RendererIf> make_maplibre(CreditSink credit, ImageSink image);
 /** @brief Create an osgEarth window on the calling thread.
  * @param credit Required host attribution display.
+ * @param embedded Use a current host GL context. Host presents each frame and outlives the renderer.
  * @return Renderer owning its viewer and map node.
  */
-std::unique_ptr<RendererIf> make_osgearth(CreditSink credit);
+std::unique_ptr<RendererIf> make_osgearth(CreditSink credit, bool embedded = false);
 /** @brief Create a Cesium Native WGS84 globe with OpenSceneGraph drawing.
  * @param credit Required host attribution display.
+ * @param embedded Use a current host GL context. Host presents each frame and outlives the renderer.
  * @return Renderer owning its viewer and ellipsoid mesh.
  */
-std::unique_ptr<RendererIf> make_cesium_native(CreditSink credit);
+std::unique_ptr<RendererIf> make_cesium_native(CreditSink credit, bool embedded = false);
 }

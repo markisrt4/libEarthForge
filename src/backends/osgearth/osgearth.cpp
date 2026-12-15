@@ -17,10 +17,10 @@ osg::Vec3d world(GeographicPoint point, double height_m) {
     return result;
 }
 }
-std::unique_ptr<RendererIf> make_osgearth(CreditSink credit) {
+std::unique_ptr<RendererIf> make_osgearth(CreditSink credit, bool embedded) {
     osgEarth::initialize();
     osg::ref_ptr<osgEarth::MapNode> map = new osgEarth::MapNode;
     if (!map->open()) throw std::runtime_error("osgEarth map failed to open");
-    return detail::globe(std::move(credit), map.get(), world);
+    return detail::globe(std::move(credit), map.get(), world, embedded);
 }
 }

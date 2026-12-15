@@ -5,11 +5,13 @@
 #include <stdexcept>
 
 namespace earthforge::detail {
+/** @brief Reject unsupported coordinate systems. @param root GeoJSON document. */
 inline void check_crs(const nlohmann::json& root) {
     if (root.contains("crs") &&
         root.at("crs").at("properties").at("name") != "urn:ogc:def:crs:OGC:1.3:CRS84")
         throw std::invalid_argument("Expected WGS84 longitude-first coordinates");
 }
+/** @brief Decode longitude first. @param position GeoJSON coordinates. @return WGS84 point in radians. */
 inline GeographicPoint read_point(const nlohmann::json& position) {
     constexpr double radians_per_degree = std::numbers::pi / 180.0;
     if (!position.is_array() || position.size() < 2 ||
@@ -20,6 +22,7 @@ inline GeographicPoint read_point(const nlohmann::json& position) {
     if (!valid_point(point)) throw std::invalid_argument("Invalid GeoJSON position");
     return point;
 }
+/** @brief Decode a line. @param coordinates GeoJSON positions. @return Ordered path in radians. */
 inline Polyline read_path(const nlohmann::json& coordinates) {
     if (!coordinates.is_array() || coordinates.size() < 2)
         throw std::invalid_argument("Expected a GeoJSON line");

@@ -15,9 +15,9 @@ The default host selection includes C++ tools, JSON, navigation and quality.
 Use `--core` for a minimal installation. Combine `--extended`, `--navigation`,
 `--maplibre`, `--osgearth`, `--cesium` and `--quality` as needed. Use
 `--all --print` to inspect all groups. Only host installation invokes sudo.
-The graphics groups supply OS prerequisites. Supply engine SDKs from the
-revisions in [dependencies.env](../dependencies.env) separately. The SDKs
-have platform-specific build options and are never fetched during configuration.
+The graphics groups supply SDL2 and OS prerequisites. The [viewer guide](viewer.md)
+covers SDK provisioning at the revisions in [dependencies.env](../dependencies.env).
+Application configuration never fetches an SDK.
 The JSON and OpenSceneGraph pins record reference versions. Apt resolves
 distribution security revisions and CMake accepts compatible packages.
 
@@ -26,14 +26,17 @@ distribution security revisions and CMake accepts compatible packages.
 Set PYTHON to the path of a Python 3.12+ interpreter with corresponding
 development headers. The setup script creates .venv, or EARTHFORGE_VENV
 when set, and installs pinned pybind11 and libNavigationForge. Use a dedicated
-environment. The script reuses an existing venv and does not remove packages.
+environment. The script reuses an existing venv and refreshes the pinned navigation package even if its release number is unchanged.
 
 Navigation configuration selects an explicit Python3_EXECUTABLE, then
 EARTHFORGE_VENV, the repository .venv, the active environment, or CMake's
 interpreter search. The selected interpreter must import all required functions
 in isolated mode. A PYTHONPATH-only installation is insufficient. After moving
 an environment reconfigure with the new Python3_EXECUTABLE. CMake embeds that
-absolute executable path without resolving the venv symlink.
+absolute executable path without resolving the venv symlink. An explicit cached
+override takes precedence until cleared with `-UPython3_EXECUTABLE`. Changing
+the selection invalidates internal interpreter and pybind11 discovery results.
+Use `cmake --fresh --preset navigation` for a rebuilt interpreter at the same path.
 
 Initialize NavigationRuntime on the host main thread. Check its returned
 pointer and diagnostic before enabling navigation. One owner must outlive
@@ -46,7 +49,7 @@ unchanged. An unavailable flight projection returns navigation_unavailable.
 
 ## Quality environment
 
-The independent .venv-quality uses Forge CI 0.10.4. Its installer follows the
+The independent .venv-quality (override with EARTHFORGE_QUALITY_VENV) uses Forge CI 0.10.4. Its installer follows the
 Forge distribution convention, checks the wheel against the release SHA256SUMS
 and the repository pin, and installs the native CLI directly. The upstream
 bootstrap requires pyproject.toml and invokes Python setup-tools, which do not

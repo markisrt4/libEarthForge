@@ -1,5 +1,6 @@
 // Adapted from OpenRoadCode apps/launchers/state_boundary_overlay.py (MIT).
 #include "earthforge/layers/boundary_geometry_builder.hpp"
+#include "earthforge/geometry/antimeridian.hpp"
 #include <algorithm>
 #include <map>
 #include <set>
@@ -19,11 +20,12 @@ std::vector<Polyline> build_boundary_paths(const std::vector<BoundaryRings>& reg
         std::set<Edge> unique;
         for (const auto& ring : region) {
             if (ring.size() < 4 || !std::all_of(ring.begin(), ring.end(), valid_point)
-                || ring.front() != ring.back()) {
+                || topology_point(ring.front()) != topology_point(ring.back())) {
                 throw std::invalid_argument("Invalid boundary ring");
             }
             for (std::size_t i = 1; i < ring.size(); ++i) {
-                if (ring[i-1] != ring[i]) unique.insert(edge(ring[i-1], ring[i]));
+                const auto a = topology_point(ring[i-1]), b = topology_point(ring[i]);
+                if (a != b) unique.insert(edge(a,b));
             }
         }
         for (const auto& e : unique) ++counts[e];

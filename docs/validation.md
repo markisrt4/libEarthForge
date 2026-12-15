@@ -24,16 +24,16 @@ configuration time. No packages are installed or downloaded by these options.
 
 | Preset | Enabled adapter options | Additional requirements | Registered tests |
 |---|---|---|---|
-| core | None | None | 8 |
-| extended | EARTHFORGE_ENABLE_GEOJSON, EARTHFORGE_ENABLE_ORC | nlohmann_json 3.10+ CMake package | 10 |
-| navigation | extended plus EARTHFORGE_ENABLE_NAVIGATION | Python 3.12+ interpreter and development files, pybind11 CMake package, importable navigationforge.geospatial and navigationforge.camera | 12 |
+| core | None | None | 10 |
+| extended | EARTHFORGE_ENABLE_GEOJSON, EARTHFORGE_ENABLE_ORC | nlohmann_json 3.10+ CMake package | 12 |
+| navigation | extended plus EARTHFORGE_ENABLE_NAVIGATION | Python 3.12+ interpreter and development files, pybind11 CMake package, importable navigationforge.geospatial and navigationforge.camera | 14 |
 
 Additional presets use the same configure, build and test names. release builds
 the core in Release. geojson and orc select single adapters. maplibre, osgearth
 and cesium enable each native SDK and its benchmark in Release. all combines
-the three SDKs, navigation, both JSON adapters and benchmarks. For MapLibre
-supply a trusted EARTHFORGE_MAPLIBRE_CONFIG CMake file defining the SDK target
-or use a parent project. Use CMAKE_PREFIX_PATH for installed globe SDKs.
+the three SDKs, navigation, both JSON adapters and benchmarks. The [viewer presets](viewer.md) select the interactive executable.
+The asan and ubsan presets instrument the extended configuration separately
+with frame pointers and fatal sanitizer findings. Both run in the PR workflow.
 
 For each installed configuration, set the preset name in the first line.
 
@@ -44,10 +44,10 @@ cmake --build --preset "$preset" &&
 ctest --preset "$preset" --no-tests=error
 ```
 
-To include the thirteenth test, point the navigation preset at an existing
+To include the additional parity test, point the navigation preset at an existing
 read-only OpenRoadCode checkout at 122937cd44fd3a5790bb4cb313849ae3f0bcd5c8.
 The motion fixture compares both implementations at identical frame times,
-including the dateline, heading wrap, snap, prediction cutoff and cached fixes.
+including the dateline, heading wrap and loss, high latitude, retargeting, snap, prediction cutoff and cached fixes.
 
 ```bash
 cmake --preset navigation -DEARTHFORGE_ORC_SOURCE="$ORC_SOURCE" &&
@@ -68,11 +68,13 @@ clang-tidy, CTest and Doxygen. The configuration uses separate Debug builds
 under build/forge-ci. Formatting covers tracked C++ sources in include, src,
 apps and tests. Analysis uses the compilation database for this build.
 The pull-request and manual Forge workflow also exercises navigation with the
-pinned ORC reference. It uses read-only repository permissions. Optional
-graphics builds and hardware validation remain separate.
+pinned ORC reference. It uses read-only repository permissions. The optional native workflow dispatch input also provisions each SDK
+in its own job and runs Forge CI with that adapter, benchmark and viewer.
+Hardware and on-screen validation remain manual.
 
 ```bash
 source .venv-quality/bin/activate
+export EARTHFORGE_CI_OPTIONAL=1 EARTHFORGE_VENV="$PWD/.venv"
 forge-ci doctor
 forge-ci test
 forge-ci docs

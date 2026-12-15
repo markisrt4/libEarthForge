@@ -22,6 +22,12 @@ struct MapCamera {
     bool operator==(const MapCamera& other) const = default;
 };
 
+/** @brief Resolve the local Web Mercator scale shared by gestures and globe range.
+ * @param view Valid map view within native zoom and latitude limits.
+ * @return Ground metres per framebuffer pixel at the target.
+ */
+double ground_metres_per_pixel(const MapCamera& view) noexcept;
+
 /** @brief WGS84 eye and active forward/right/down orientation in local north/east/down. */
 struct FlightView {
     GeographicPoint eye; ///< Geodetic eye position in radians.

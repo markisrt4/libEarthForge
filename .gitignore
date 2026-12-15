@@ -70,3 +70,4 @@ Testing/
 .venv/
 .venv-quality/
 CMakeUserPresets.json
+/.sdk/

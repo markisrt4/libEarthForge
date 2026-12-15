@@ -15,7 +15,9 @@
         "EARTHFORGE_ENABLE_MAPLIBRE": "OFF",
         "EARTHFORGE_ENABLE_OSGEARTH": "OFF",
         "EARTHFORGE_ENABLE_CESIUM": "OFF",
-        "EARTHFORGE_BUILD_BENCHMARKS": "OFF"
+        "EARTHFORGE_BUILD_BENCHMARKS": "OFF",
+        "EARTHFORGE_BUILD_VIEWER": "OFF",
+        "EARTHFORGE_SANITIZER": "none"
       }
     },
     {
@@ -88,6 +90,60 @@
         "EARTHFORGE_ENABLE_CESIUM": "ON",
         "EARTHFORGE_BUILD_BENCHMARKS": "ON"
       }
+    },
+    {
+      "name": "asan",
+      "inherits": "extended",
+      "cacheVariables": {
+        "EARTHFORGE_SANITIZER": "address"
+      }
+    },
+    {
+      "name": "ubsan",
+      "inherits": "extended",
+      "cacheVariables": {
+        "EARTHFORGE_SANITIZER": "undefined"
+      }
+    },
+    {
+      "name": "viewer-maplibre",
+      "inherits": "maplibre",
+      "cacheVariables": {
+        "EARTHFORGE_BUILD_VIEWER": "ON",
+        "EARTHFORGE_ENABLE_NAVIGATION": "ON",
+        "EARTHFORGE_ENABLE_GEOJSON": "ON",
+        "EARTHFORGE_BUILD_BENCHMARKS": "OFF"
+      }
+    },
+    {
+      "name": "viewer-osgearth",
+      "inherits": "osgearth",
+      "cacheVariables": {
+        "EARTHFORGE_BUILD_VIEWER": "ON",
+        "EARTHFORGE_ENABLE_NAVIGATION": "ON",
+        "EARTHFORGE_ENABLE_GEOJSON": "ON",
+        "EARTHFORGE_BUILD_BENCHMARKS": "OFF"
+      }
+    },
+    {
+      "name": "viewer-cesium",
+      "inherits": "cesium",
+      "cacheVariables": {
+        "EARTHFORGE_BUILD_VIEWER": "ON",
+        "EARTHFORGE_ENABLE_NAVIGATION": "ON",
+        "EARTHFORGE_ENABLE_GEOJSON": "ON",
+        "EARTHFORGE_BUILD_BENCHMARKS": "OFF"
+      }
+    },
+    {
+      "name": "viewer-all",
+      "inherits": "all",
+      "cacheVariables": {
+        "EARTHFORGE_BUILD_VIEWER": "ON",
+        "EARTHFORGE_ENABLE_NAVIGATION": "ON",
+        "EARTHFORGE_ENABLE_GEOJSON": "ON",
+        "EARTHFORGE_BUILD_BENCHMARKS": "OFF"
+      }
     }
   ],
   "buildPresets": [
@@ -140,6 +196,30 @@
       "name": "all",
       "configurePreset": "all",
       "jobs": 2
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan"
+    },
+    {
+      "name": "ubsan",
+      "configurePreset": "ubsan"
+    },
+    {
+      "name": "viewer-maplibre",
+      "configurePreset": "viewer-maplibre"
+    },
+    {
+      "name": "viewer-osgearth",
+      "configurePreset": "viewer-osgearth"
+    },
+    {
+      "name": "viewer-cesium",
+      "configurePreset": "viewer-cesium"
+    },
+    {
+      "name": "viewer-all",
+      "configurePreset": "viewer-all"
     }
   ],
   "testPresets": [
@@ -209,6 +289,48 @@
     {
       "name": "all",
       "configurePreset": "all",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "ubsan",
+      "configurePreset": "ubsan",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "viewer-maplibre",
+      "configurePreset": "viewer-maplibre",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "viewer-osgearth",
+      "configurePreset": "viewer-osgearth",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "viewer-cesium",
+      "configurePreset": "viewer-cesium",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "viewer-all",
+      "configurePreset": "viewer-all",
       "output": {
         "outputOnFailure": true
       }

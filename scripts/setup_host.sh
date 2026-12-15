@@ -24,15 +24,15 @@ for arg in "$@"; do
 done
 if (( extended )); then packages+=(nlohmann-json3-dev); fi
 if (( navigation )); then packages+=(python3-dev python3-venv nlohmann-json3-dev); fi
-if (( quality )); then packages+=(doxygen graphviz clang clang-format clang-tidy python3-venv); fi
+if (( quality )); then packages+=(doxygen graphviz clang clang-format clang-tidy libclang-rt-dev python3-venv); fi
 if (( maplibre || globe )); then
-    packages+=(libgl-dev libegl-dev libx11-dev libgles-dev libgl1-mesa-dri mesa-utils ninja-build)
+    packages+=(libsdl2-dev libopengl-dev libglx-dev libgl-dev libegl-dev libx11-dev libgles-dev libgl1-mesa-dri mesa-utils ninja-build)
 fi
 if (( maplibre )); then
-    packages+=(ninja-build libglfw3-dev libcurl4-openssl-dev libpng-dev libjpeg-dev libwebp-dev libicu-dev libuv1-dev libsqlite3-dev zlib1g-dev libfreetype-dev libharfbuzz-dev libxrandr-dev libxi-dev libxinerama-dev libxcursor-dev libwayland-dev libxkbcommon-dev)
+    packages+=(ccache clang ninja-build libglfw3-dev libcurl4-openssl-dev libpng-dev libjpeg-dev libwebp-dev libicu-dev libuv1-dev libsqlite3-dev zlib1g-dev libfreetype-dev libharfbuzz-dev libxrandr-dev libxi-dev libxinerama-dev libxcursor-dev libwayland-dev libxkbcommon-dev)
 fi
 if (( globe )); then
-    packages+=(libopenscenegraph-dev libgdal-dev libproj-dev libcurl4-openssl-dev libsqlite3-dev libgeos-dev libglm-dev libssl-dev libpng-dev libjpeg-dev zlib1g-dev libtiff-dev libxml2-dev libprotobuf-dev protobuf-compiler unzip zip tar)
+    packages+=(libzip-dev libfontconfig1-dev autoconf autoconf-archive automake libtool nasm bison flex python3 python3-jinja2 libopenscenegraph-dev libgdal-dev libproj-dev libcurl4-openssl-dev libsqlite3-dev libgeos-dev libglm-dev libssl-dev libpng-dev libjpeg-dev zlib1g-dev libtiff-dev libxml2-dev libprotobuf-dev protobuf-compiler unzip zip tar)
 fi
 mapfile -t packages < <(printf '%s\n' "${packages[@]}" | sort -u)
 printf 'Host packages:\n'
@@ -54,9 +54,10 @@ if (( navigation )); then
     printf 'Run scripts/setup_venv.sh for isolated NavigationForge dependencies.\n'
 fi
 if (( maplibre )); then
-    printf 'MapLibre requires a parent project providing the mbgl-core target.\n'
+    printf 'Use scripts/install_maplibre.sh to select a compatible build or provision one.\n'
 fi
-if (( globe )); then
-    printf 'Supply compatible osgEarth or Cesium Native SDKs separately via CMAKE_PREFIX_PATH.\n'
-fi
+for package in "${packages[@]}"; do
+    [[ "$(dpkg-query -W -f='${Status}' "$package")" == "install ok installed" ]] ||
+        { echo "Host dependency missing: $package" >&2; exit 1; }
+done
 printf 'Host package setup complete.\n'

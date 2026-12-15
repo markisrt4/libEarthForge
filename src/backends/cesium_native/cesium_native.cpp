@@ -14,7 +14,7 @@ osg::Vec3d world(GeographicPoint point, double height_m) {
     return {result.x, result.y, result.z};
 }
 }
-std::unique_ptr<RendererIf> make_cesium_native(CreditSink credit) {
+std::unique_ptr<RendererIf> make_cesium_native(CreditSink credit, bool embedded) {
     osg::ref_ptr<osg::Geode> surface = new osg::Geode;
     osg::ref_ptr<osg::Geometry> mesh = new osg::Geometry;
     auto* vertices = new osg::Vec3Array;
@@ -36,6 +36,6 @@ std::unique_ptr<RendererIf> make_cesium_native(CreditSink credit) {
     mesh->setColorArray(colors, osg::Array::BIND_OVERALL);
     mesh->getOrCreateStateSet()->setMode(GL_LIGHTING, osg::StateAttribute::OFF);
     surface->addDrawable(mesh.get());
-    return detail::globe(std::move(credit), surface.get(), world);
+    return detail::globe(std::move(credit), surface.get(), world, embedded);
 }
 }

@@ -1,0 +1,45 @@
+cmake_minimum_required(VERSION 3.24)
+project(EarthForgeSDKProbe LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+include("${CMAKE_CURRENT_LIST_DIR}/../NativeSDK.cmake")
+include(CheckCXXSourceCompiles)
+if(BACKEND STREQUAL "maplibre")
+  earthforge_maplibre_sdk()
+  set(CMAKE_REQUIRED_LIBRARIES mbgl-core)
+  set(CMAKE_REQUIRED_FLAGS "-fno-rtti")
+  check_cxx_source_compiles([=[
+    #include <mbgl/gfx/headless_frontend.hpp>
+    #include <mbgl/map/map.hpp>
+    int main() {
+      mbgl::HeadlessFrontend frontend(mbgl::Size{64, 64}, 1.0f);
+      mbgl::Map map(frontend, mbgl::MapObserver::nullObserver(),
+                    mbgl::MapOptions(), mbgl::ResourceOptions());
+      return frontend.render(map).image.bytes() == 0;
+    }
+  ]=] linked)
+elseif(BACKEND STREQUAL "osgearth")
+  earthforge_osgearth_sdk()
+  find_package(OpenSceneGraph 3.6 REQUIRED COMPONENTS osg osgViewer)
+  set(CMAKE_REQUIRED_LIBRARIES osgEarth::osgEarth ${OPENSCENEGRAPH_LIBRARIES})
+  check_cxx_source_compiles([=[
+    #include <osgEarth/MapNode>
+    int main() {
+      osg::ref_ptr<osgEarth::MapNode> node = new osgEarth::MapNode;
+      return !node->open();
+    }
+  ]=] linked)
+elseif(BACKEND STREQUAL "cesium")
+  earthforge_cesium_sdk()
+  set(CMAKE_REQUIRED_LIBRARIES CesiumGeospatial)
+  check_cxx_source_compiles([=[
+    #include <CesiumGeospatial/Cartographic.h>
+    #include <CesiumGeospatial/Ellipsoid.h>
+    int main() {
+      return CesiumGeospatial::Ellipsoid::WGS84.cartographicToCartesian(
+        CesiumGeospatial::Cartographic(0, 0, 0)).x == 0;
+    }
+  ]=] linked)
+endif()
+if(NOT linked)
+  message(FATAL_ERROR "Cannot link ${BACKEND} SDK. Inspect ${CMAKE_BINARY_DIR}/CMakeFiles for compiler diagnostics.")
+endif()

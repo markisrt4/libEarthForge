@@ -34,6 +34,10 @@ bool RendererIf::render(Viewport viewport, const BoundaryLayer* boundaries,
         if (snapshot) for (const auto& region : snapshot->regions)
             for (const auto& path : region.paths) stats.vertices += path.size();
 
+        if (!overlays || overlays->snapshot().route.points.empty()) {
+            route_.clear();
+            route_segments_.clear();
+        }
         std::vector<OverlayPrimitive> primitives;
         std::vector<Polyline> storage;
         std::size_t slot = 0;
@@ -42,6 +46,18 @@ bool RendererIf::render(Viewport viewport, const BoundaryLayer* boundaries,
             if (p.vertices.size() == 1) {
                 primitives.push_back(p);
                 ++stats.vertices;
+            } else if (p.layer == Layer::route) {
+                const auto& points = overlays->snapshot().route.points;
+                if (route_ != points) {
+                    auto segments = split_antimeridian(points);
+                    route_ = points;
+                    route_segments_ = std::move(segments);
+                }
+                for (const auto& segment : route_segments_) {
+                    p.vertices = segment;
+                    stats.vertices += segment.size();
+                    primitives.push_back(p);
+                }
             } else {
                 for (auto& line : split_antimeridian(p.vertices)) {
                     storage.push_back(std::move(line));

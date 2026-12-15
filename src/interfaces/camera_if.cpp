@@ -4,6 +4,12 @@
 #include <stdexcept>
 
 namespace earthforge {
+double ground_metres_per_pixel(const MapCamera& view) noexcept {
+    constexpr double radius_m = 6378137.0;
+    return 2 * std::numbers::pi * radius_m * std::cos(view.center.latitude_rad) /
+           (512 * std::exp2(view.zoom_level));
+}
+
 CameraIf::~CameraIf() = default;
 
 bool CameraIf::set_flight_view(const FlightView& pose) {

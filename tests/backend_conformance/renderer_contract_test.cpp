@@ -1,3 +1,4 @@
+#include "../failure.hpp"
 #include "earthforge/interfaces/renderer_if.hpp"
 #include "earthforge/layers/boundary_style.hpp"
 #include <limits>
@@ -10,6 +11,7 @@ namespace {
 /** @brief Records submissions without a graphics context. */
 class FakeRenderer final : public RendererIf, public CameraIf {
 public:
+    /** @brief Construct the recording backend. @param enabled Enable the camera and drawing. */
     explicit FakeRenderer(bool enabled) : enabled_(enabled) {}
 
     RendererCapabilities capabilities() const noexcept override {
@@ -20,12 +22,12 @@ public:
     CameraLimits limits() const noexcept override { return {0, 20, 1.48, 1.1}; }
     MapCamera view() const override { return current_; }
 
-    std::size_t boundary_slot = 0;
-    unsigned frames = 0;
-    std::size_t primitive_count = 0;
-    Viewport size{};
-    std::string credit;
-    std::vector<BoundaryStyle> strokes;
+    std::size_t boundary_slot = 0; ///< Number of preceding overlay primitives.
+    unsigned frames = 0; ///< Total submissions.
+    std::size_t primitive_count = 0; ///< Overlay primitives submitted.
+    Viewport size{}; ///< Last submitted viewport.
+    std::string credit; ///< Captured attribution.
+    std::vector<BoundaryStyle> strokes; ///< Recorded styles.
 
 private:
     bool apply_view(const MapCamera& request) override {
@@ -82,46 +84,58 @@ int main() {
     FakeRenderer backend(true);
     RendererIf& renderer = backend;
     auto* camera = renderer.camera();
-    if (!camera || !camera_contract(*camera)) return 1;
+    if (!camera || !camera_contract(*camera)) return earthforge::test_failure(1);
     const auto before = camera->view();
-    if (camera->set_view({{}, 21, 0, 0}) || camera->view() != before) return 2;
+    if (camera->set_view({{}, 21, 0, 0}) || camera->view() != before) return earthforge::test_failure(2);
     if (!invalid([&] { renderer.render({0, 720}); }) ||
-        !invalid([&] { renderer.render({1280, 0}); }) || backend.frames) return 3;
+        !invalid([&] { renderer.render({1280, 0}); }) || backend.frames) return earthforge::test_failure(3);
 
     const auto limits = camera->limits();
     if (limits.maximum_zoom_level != 20 || camera->set_view({{0,1.49}, 8, 0, 0}) ||
-        camera->set_view({{}, 8, 0, 1.2}) || camera->view() != before) return 12;
+        camera->set_view({{}, 8, 0, 1.2}) || camera->view() != before) return earthforge::test_failure(12);
     constexpr Viewport size{1280, 720};
     BoundaryLayer layer;
     layer.replace({{{"Outline", BoundaryKind::state, true, {{{0,0}, {1,1}}}}}, "Credit"});
     FakeRenderer limited(false);
-    if (limited.camera() || limited.render(size, &layer) || limited.frames) return 4;
-    if (!limited.render(size) || limited.frames != 1) return 5;
+    if (limited.camera() || limited.render(size, &layer) || limited.frames) return earthforge::test_failure(4);
+    if (!limited.render(size) || limited.frames != 1) return earthforge::test_failure(5);
     if (!renderer.render(size, &layer) || backend.frames != 1 ||
         backend.size.width_px != 1280 || backend.size.height_px != 720 ||
         backend.credit != "Credit" || backend.strokes.size() != 1 ||
-        backend.strokes.front() != boundary_style(BoundaryKind::state, true)) return 6;
+        backend.strokes.front() != boundary_style(BoundaryKind::state, true)) return earthforge::test_failure(6);
     BoundaryLayer empty;
     if (!renderer.render(size, &empty) || !backend.credit.empty() ||
-        !backend.strokes.empty() || camera->view() != before) return 7;
+        !backend.strokes.empty() || camera->view() != before) return earthforge::test_failure(7);
     if (!renderer.render(size, &layer) || !renderer.render(size) ||
-        !backend.credit.empty() || !backend.strokes.empty()) return 8;
+        !backend.credit.empty() || !backend.strokes.empty()) return earthforge::test_failure(8);
     Overlays overlays;
     OverlaySnapshot scene;
     scene.route.points = {{0,0},{1,1}};
     scene.vehicle = VehicleFrame{{0,0}, 0.0};
     overlays.replace(scene);
-    if (limited.render(size, nullptr, &overlays) || limited.frames != 1) return 9;
-    if (!renderer.render(size, &layer, &overlays) || backend.primitive_count != 3) return 10;
-    if (!renderer.render(size) || backend.primitive_count) return 11;
+    if (limited.render(size, nullptr, &overlays) || limited.frames != 1) return earthforge::test_failure(9);
+    if (!renderer.render(size, &layer, &overlays) || backend.primitive_count != 3) return earthforge::test_failure(10);
+    if (!renderer.render(size) || backend.primitive_count) return earthforge::test_failure(11);
     LayerLayout layout;
     layout.reorder({Layer::route,Layer::boundaries,Layer::vehicle,Layer::aircraft,Layer::pois});
-    if (!renderer.render(size,&layer,&overlays,layout) || backend.boundary_slot != 2) return 13;
+    if (!renderer.render(size,&layer,&overlays,layout) || backend.boundary_slot != 2) return earthforge::test_failure(13);
     const auto stats = renderer.statistics();
     if (stats.health != RenderHealth::submitted || stats.vertices != 7 ||
         stats.geometry_bytes != 7*sizeof(GeographicPoint) || stats.failed != 2 ||
         stats.submitted != backend.frames || limited.statistics().rejected != 2 ||
-        stats.longest_frame_s < stats.last_frame_s) return 14;
+        stats.longest_frame_s < stats.last_frame_s) return earthforge::test_failure(14);
     layout.show(Layer::boundaries,false);
-    if (!renderer.render(size,&layer,&overlays,layout) || !backend.credit.empty()) return 15;
+    if (!renderer.render(size,&layer,&overlays,layout) || !backend.credit.empty()) return earthforge::test_failure(15);
+    scene.route.points = {{3,0},{-3,0}};
+    overlays.replace(scene);
+    for (int repeat = 0; repeat < 2; ++repeat) {
+        if (!renderer.render(size, nullptr, &overlays) || backend.primitive_count != 5 ||
+            renderer.statistics().vertices != 9) return earthforge::test_failure(16);
+    }
+    scene.route.points = {{0,0},{1,0}};
+    overlays.replace(scene);
+    if (!renderer.render(size, nullptr, &overlays) || backend.primitive_count != 3 ||
+        renderer.statistics().vertices != 5) return earthforge::test_failure(17);
+    if (ground_metres_per_pixel({{},1,0,0}) != ground_metres_per_pixel({{},0,0,0})/2)
+        return earthforge::test_failure(18);
 }

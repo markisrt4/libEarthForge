@@ -55,6 +55,8 @@ Adapted from mature OpenRoadCode, libSDRForge, libMusicForge and libNetworkForge
 
 ## Build, documentation, quality
 
+- Provision host dependencies through scripts/setup_host.sh before configuring a fresh machine. Keep its profiles, pinned dependency manifest and setup documentation synchronized with every new build requirement. Use scripts/setup_native.sh for selected SDKs, scripts/setup_venv.sh for navigation and scripts/install_forge_ci.sh for quality tooling. Reuse verified installations. Never silently install dependencies during application configuration or bypass the execution policy below.
+
 - C++20 + CMake are proposed. Keep per-backend dependencies optional and pinned; record third-party and data attribution. Provide host dependency installers once build targets exist.
 - Add deterministic, offline core tests and common backend-conformance tests with explicit capability expectations.
 - Keep physical hardware tests separate from portable tests; prefer GitHub Actions Ubuntu runners for automated quality validation.

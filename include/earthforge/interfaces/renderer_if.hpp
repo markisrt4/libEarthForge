@@ -58,6 +58,10 @@ public:
 
 private:
     RenderStatistics statistics_;
+    // Owned by this renderer only. Retain one route across frames and share its
+    // split geometry between the outline and fill without borrowing scene memory.
+    Polyline route_;
+    std::vector<Polyline> route_segments_;
     /** @brief Submit a supported frame with common strokes and visible attribution.
      * @param viewport Validated output size.
      * @param boundaries Nonempty snapshot borrowed for this call, or null to clear.

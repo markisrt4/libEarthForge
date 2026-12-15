@@ -85,6 +85,10 @@ std::string style_json(const BoundarySnapshot* snapshot,
 /** @brief Headless MapLibre renderer delivering premultiplied RGBA frames. */
 class MapLibreRenderer final : public RendererIf, public CameraIf {
 public:
+    /** @brief Bind synchronous output callbacks.
+     * @param credit Attribution receiver.
+     * @param image Receiver of borrowed premultiplied frames.
+     */
     MapLibreRenderer(CreditSink credit, ImageSink image)
         : credit_(std::move(credit)), image_(std::move(image)) {
         if (!credit_ || !image_) throw std::invalid_argument("Missing MapLibre output sink");

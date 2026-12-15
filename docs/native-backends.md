@@ -17,7 +17,8 @@ the renderer on its owning thread while host resources remain available.
 
 ## MapLibre
 
-A parent CMake project or trusted EARTHFORGE_MAPLIBRE_CONFIG file must provide EARTHFORGE_MAPLIBRE_TARGET (default
+The [SDK installer](viewer.md) supplies the imported target. Alternatively,
+a parent project or trusted EARTHFORGE_MAPLIBRE_CONFIG file can provide EARTHFORGE_MAPLIBRE_TARGET (default
 mbgl-core) exporting the matching mbgl headers, platform/default includes,
 backend definitions, headless implementation and transitive link dependencies.
 The headless factory owns its run loop. Use a dedicated thread without another

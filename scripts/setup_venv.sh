@@ -17,7 +17,8 @@ python_bin="$venv/bin/python"
 export PIP_REQUIRE_VIRTUALENV=1
 "$python_bin" -I -m pip install "setuptools==$SETUPTOOLS_VERSION" "wheel==$WHEEL_VERSION" \
     "packaging==$PACKAGING_VERSION" "pybind11==$PYBIND11_VERSION"
-"$python_bin" -I -m pip install --no-build-isolation --no-deps \
+"$python_bin" -I -m pip install --force-reinstall --no-build-isolation --no-deps \
     "libNavigationForge @ git+https://github.com/markisrt4/libNavigationForge.git@$NAVIGATION_REV"
 "$python_bin" -I -c 'import navigationforge.camera, navigationforge.geospatial, pybind11'
+"$python_bin" -I -m pip check
 echo "Navigation environment ready. Select it with EARTHFORGE_VENV or activate it before configuration."

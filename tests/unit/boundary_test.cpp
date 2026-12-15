@@ -1,3 +1,4 @@
+#include "../failure.hpp"
 #include "earthforge/layers/boundary_style.hpp"
 #include "earthforge/layers/boundary_geometry_builder.hpp"
 #include "earthforge/layers/boundary_layer.hpp"
@@ -17,21 +18,21 @@ int main() {
         e{0.2,0}, f{0.2,0.1};
     const BoundaryRings left{{a,b,c,d,a}}, right{{b,e,f,c,b}};
     const auto shared = build_boundary_paths({left,right}, BoundaryEdges::shared);
-    if (shared != std::vector<Polyline>{{b,c}}) return 1;
-    if (!build_boundary_paths({left,left}, BoundaryEdges::shared).size()) return 2;
-    if (!build_boundary_paths({BoundaryRings{left.front(),left.front()}}, BoundaryEdges::shared).empty()) return 3;
+    if (shared != std::vector<Polyline>{{b,c}}) return earthforge::test_failure(1);
+    if (!build_boundary_paths({left,left}, BoundaryEdges::shared).size()) return earthforge::test_failure(2);
+    if (!build_boundary_paths({BoundaryRings{left.front(),left.front()}}, BoundaryEdges::shared).empty()) return earthforge::test_failure(3);
     const auto cycle = build_boundary_paths({left}, BoundaryEdges::all);
-    if (cycle.size()!=1 || cycle.front().size()!=5 || cycle.front().front()!=cycle.front().back()) return 4;
+    if (cycle.size()!=1 || cycle.front().size()!=5 || cycle.front().front()!=cycle.front().back()) return earthforge::test_failure(4);
     BoundaryLayer layer;
     layer.replace({{{"state",BoundaryKind::state,false,shared}},"fixture"});
     try {
         layer.replace({{{"bad",BoundaryKind::state,false,{{a,{0,std::numeric_limits<double>::infinity()}}}}},"fixture"});
-        return 5;
+        return earthforge::test_failure(5);
     } catch (const std::invalid_argument&) {}
-    if (layer.snapshot().regions.front().name != "state") return 6;
+    if (layer.snapshot().regions.front().name != "state") return earthforge::test_failure(6);
     try {
         build_boundary_paths({BoundaryRings{{a,b,c,d}}},BoundaryEdges::all);
-        return 7;
+        return earthforge::test_failure(7);
     } catch (const std::invalid_argument&) {}
     return 0;
 }

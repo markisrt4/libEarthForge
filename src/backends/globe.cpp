@@ -25,8 +25,14 @@ constexpr double pi = std::numbers::pi;
 /** @brief Windowed globe viewer with a backend-supplied ground projection. */
 class Globe final : public RendererIf, public CameraIf {
 public:
-    Globe(CreditSink credit, osg::ref_ptr<osg::Node> surface, Project project)
-        : credit_(std::move(credit)), project_(project) {
+    /** @brief Bind a globe scene to a single-threaded viewer.
+     * @param credit Host attribution callback.
+     * @param surface Retained backend node.
+     * @param project WGS84 to Earth-centered metres.
+     * @param embedded Use the current external context instead of opening a window.
+     */
+    Globe(CreditSink credit, osg::ref_ptr<osg::Node> surface, Project project, bool embedded)
+        : credit_(std::move(credit)), project_(project), embedded_(embedded) {
         if (!credit_) throw std::invalid_argument("Missing globe credit sink");
         osg::ref_ptr<osg::Group> root = new osg::Group;
         root->addChild(surface.get());
@@ -103,8 +109,7 @@ private:
         const auto north = up ^ east;
         const auto forward = north * std::cos(pose_.bearing_rad) + east * std::sin(pose_.bearing_rad);
         const double pitch = pose_.pitch_rad;
-        const double metres_per_px = 2*pi*6378137.0*std::cos(pose_.center.latitude_rad)
-                                   / (512*std::exp2(pose_.zoom_level));
+        const double metres_per_px = ground_metres_per_pixel(pose_);
         const double range_m = size.height_px * metres_per_px / (2*std::tan(pi/8));
         const auto eye = center + (up*std::cos(pitch) - forward*std::sin(pitch))*range_m;
         auto* camera = viewer_.getCamera();
@@ -212,7 +217,8 @@ private:
                       std::span<const OverlayPrimitive> primitives, std::size_t boundary_index) override {
         if (size.width_px > 16384 || size.height_px > 16384 || viewer_.done()) return false;
         if (!viewer_.isRealized()) {
-            viewer_.setUpViewInWindow(0, 0, size.width_px, size.height_px);
+            if (embedded_) viewer_.setUpViewerAsEmbeddedInWindow(0, 0, size.width_px, size.height_px);
+            else viewer_.setUpViewInWindow(0, 0, size.width_px, size.height_px);
             viewer_.realize();
             if (!viewer_.isRealized()) return false;
             size_ = size;
@@ -240,6 +246,7 @@ private:
     int next_bin_ = 10;
     CreditSink credit_;
     Project project_;
+    bool embedded_;
     std::optional<FlightView> flight_;
     MapCamera pose_{{}, 1, 0, 0};
     Viewport size_{};
@@ -249,7 +256,7 @@ private:
     osgViewer::Viewer viewer_;
 };
 }
-std::unique_ptr<RendererIf> globe(CreditSink credit, osg::ref_ptr<osg::Node> surface, Project project) {
-    return std::make_unique<Globe>(std::move(credit), surface, project);
+std::unique_ptr<RendererIf> globe(CreditSink credit, osg::ref_ptr<osg::Node> surface, Project project, bool embedded) {
+    return std::make_unique<Globe>(std::move(credit), surface, project, embedded);
 }
 }

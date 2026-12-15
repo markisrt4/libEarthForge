@@ -136,3 +136,26 @@ TerrainProviderIf, ImageryProviderIf and BuildingProviderIf return independently
 owned attributed XYZ tiles with a shared WGS84 extent and cooperative cancellation.
 Coverage may cross the antimeridian. Format decoders, caching and engine-specific
 tile streaming remain outside these contracts.
+
+## Shared viewer and graphics ownership
+
+The ORC review found reusable controller behavior, MapLibre build settings and
+boundary data. Its GLFW application, command server and window lifetime belong
+to ORC. EarthForge uses a single SDL2 event thread and one backend per process.
+The host handles keyboard, mouse and touch input, advances a fixed-step scene
+and presents the current frame. A slow frame delays playback. It never skips a
+recorded sample. Continuous movement invalidates the view on every tick.
+
+| Existing owner | Viewer use and lifetime |
+|---|---|
+| Catalog, GeoJsonBoundaryProvider, BoundaryLayer | Resolve local data and credits, normalize once, retain split paths for the scene lifetime |
+| Scene and Overlays | Maintain a route, a bounded aircraft trail and a vehicle across ticks |
+| CameraControls and CameraIf | Apply screen-relative movement and tracking with one zoom scale and backend limits |
+| RendererIf and RenderStatistics | Cache one route by value across submissions, count both strokes and report submission health |
+| MapLibre | Own the offscreen context and run loop. The host copies borrowed RGBA into one reusable SDL texture |
+| Globe adapters | Use an OSG embedded graphics window in a current host GL context, or open their own window for benchmarks |
+
+Only CPU geometry crosses the shared interface. The viewer releases renderers
+and textures before their contexts, the window and SDL. The navigation runtime
+outlives the loop. GPU handles stay within one compatible context. Screen-space
+dash distances depend on the camera and are recomputed by the globe renderer.

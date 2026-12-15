@@ -18,12 +18,13 @@ done
     cd "$artifact_dir"
     grep -Fx "$FORGE_CI_SHA256  $wheel" SHA256SUMS | sha256sum -c -
 )
-if [[ -L .venv-quality || ( -e .venv-quality && ! -f .venv-quality/pyvenv.cfg ) ]]; then
+quality="${EARTHFORGE_QUALITY_VENV:-$PWD/.venv-quality}"
+if [[ -L "$quality" || ( -e "$quality" && ! -f "$quality"/pyvenv.cfg ) ]]; then
     echo "Invalid quality environment" >&2
     exit 2
 fi
-if [[ ! -e .venv-quality ]]; then "${PYTHON:-python3}" -m venv .venv-quality; fi
-.venv-quality/bin/python -I -m pip install --require-virtualenv --no-deps \
+if [[ ! -e "$quality" ]]; then "${PYTHON:-python3}" -m venv "$quality"; fi
+"$quality"/bin/python -I -m pip install --require-virtualenv --no-deps \
     "packaging==$PACKAGING_VERSION" "$artifact_dir/$wheel"
-.venv-quality/bin/python -I -c 'from forge_ci.cli import main'
-echo "Activate with source .venv-quality/bin/activate"
+"$quality"/bin/python -I -c 'from forge_ci.cli import main'
+echo "Activate with source $quality/bin/activate"
