@@ -1,0 +1,32 @@
+name: Forge native quality
+on:
+  workflow_dispatch:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Read ORC motion reference
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: markisrt4/OpenRoadCode
+          ref: 122937cd44fd3a5790bb4cb313849ae3f0bcd5c8
+          path: build/orc-reference
+          sparse-checkout: apps/map_renderer/src
+          persist-credentials: false
+      - run: scripts/setup_host.sh --quality --extended --navigation
+      - run: scripts/install_forge_ci.sh
+      - run: scripts/setup_venv.sh
+      - run: .venv-quality/bin/forge-ci validate
+      - name: Exercise optional navigation and JSON adapters
+        if: success() || failure()
+        run: |
+          cmake --preset navigation -DEARTHFORGE_ORC_SOURCE="$GITHUB_WORKSPACE/build/orc-reference"
+          cmake --build --preset navigation
+          ctest --preset navigation --no-tests=error

@@ -1,9 +1,54 @@
 # Host setup
 
-On Ubuntu 24.04, run `scripts/setup_host.sh` to install core, JSON, navigation and documentation system packages. Use `--core` for a minimal runner; combine `--extended --navigation --quality` as needed. Optional `--maplibre`, `--osgearth`, `--cesium` install baseline system prerequisites; `--all` selects all package groups. Add `--print` to inspect a selection without installing (use explicit profiles). The script uses apt-get and sudo only when needed. Native Termux is not supported by this installer.
+Ubuntu 24.04 is the baseline. The scripts support apt-based Debian and Ubuntu
+hosts with matching tool versions. Native Termux is outside this installer.
+Run from the repository root. Review the package list before provisioning.
 
-Navigation requires Python 3.12+ with matching development headers, pybind11 and libNavigationForge installed in the selected interpreter environment. Use the existing libNavigationForge installation workflow; the host script does not alter Python environments. Debian releases with older default Python need a separately provisioned compatible interpreter.
+```bash
+scripts/setup_host.sh --print
+scripts/setup_host.sh
+scripts/setup_venv.sh
+scripts/install_forge_ci.sh
+```
 
-MapLibre requires a parent CMake project supplying the configured MapLibre target. osgEarth and Cesium Native require compatible SDKs discoverable by CMake; the script does not download or build these engines. Backend package lists are preliminary until native builds are validated.
+The default host selection includes C++ tools, JSON, navigation and quality.
+Use `--core` for a minimal installation. Combine `--extended`, `--navigation`,
+`--maplibre`, `--osgearth`, `--cesium` and `--quality` as needed. Use
+`--all --print` to inspect all groups. Only host installation invokes sudo.
+The graphics groups supply OS prerequisites. Supply engine SDKs from the
+revisions in [dependencies.env](../dependencies.env) separately. The SDKs
+have platform-specific build options and are never fetched during configuration.
+The JSON and OpenSceneGraph pins record reference versions. Apt resolves
+distribution security revisions and CMake accepts compatible packages.
 
-Forge CI installation remains separate from OS package setup. No engine versions or external source builds are selected implicitly. Host setup is repeatable via apt; package versions follow the host distribution. The installer has not yet been executed on a target host.
+## Navigation environment
+
+Set PYTHON to the path of a Python 3.12+ interpreter with corresponding
+development headers. The setup script creates .venv, or EARTHFORGE_VENV
+when set, and installs pinned pybind11 and libNavigationForge. Use a dedicated
+environment. The script reuses an existing venv and does not remove packages.
+
+Navigation configuration selects an explicit Python3_EXECUTABLE, then
+EARTHFORGE_VENV, the repository .venv, the active environment, or CMake's
+interpreter search. The selected interpreter must import all required functions
+in isolated mode. A PYTHONPATH-only installation is insufficient. After moving
+an environment reconfigure with the new Python3_EXECUTABLE. CMake embeds that
+absolute executable path without resolving the venv symlink.
+
+Initialize NavigationRuntime on the host main thread. Check its returned
+pointer and diagnostic before enabling navigation. One owner must outlive
+all callers. The owner releases the GIL after startup and reacquires it at
+shutdown on the creating thread. Stop all callers before shutdown. If Python
+is already running the bridge borrows it and the host manages its GIL and
+shutdown. Python failures become C++ diagnostics. A failed prediction holds
+the latest fix and sets VehicleMotion::degraded. A failed pan leaves the view
+unchanged. An unavailable flight projection returns navigation_unavailable.
+
+## Quality environment
+
+The independent .venv-quality uses Forge CI 0.10.4. Its installer follows the
+Forge distribution convention, checks the wheel against the release SHA256SUMS
+and the repository pin, and installs the native CLI directly. The upstream
+bootstrap requires pyproject.toml and invokes Python setup-tools, which do not
+apply to this native repository. No user-wide command registration occurs.
+Use `source .venv-quality/bin/activate` for the [validation steps](validation.md).

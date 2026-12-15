@@ -2,7 +2,9 @@
 #include "earthforge/scene/overlays.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <iterator>
+#include <numbers>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -12,8 +14,7 @@ namespace {
 bool valid_line(const Polyline& line) {
     return line.size() != 1 && std::all_of(line.begin(), line.end(), valid_point);
 }
-}
-void Overlays::replace(OverlaySnapshot next) {
+void validate(OverlaySnapshot& next) {
     if (next.vehicle && (!valid_point(next.vehicle->position) ||
         !std::isfinite(next.vehicle->heading_rad.value_or(0))))
         throw std::invalid_argument("Invalid vehicle marker");
@@ -26,6 +27,8 @@ void Overlays::replace(OverlaySnapshot next) {
     for (const auto& item : next.aircraft) {
         if (item.icao.empty() || !ids.insert(item.icao).second || !valid_point(item.position) ||
             !valid_line(item.trail) || !std::isfinite(item.heading_rad.value_or(0)) ||
+            !std::isfinite(item.course_rad.value_or(0)) || !std::isfinite(item.roll_rad.value_or(0)) ||
+            !(std::abs(item.pitch_rad.value_or(0)) <= std::numbers::pi/2) ||
             (item.altitude && !std::isfinite(item.altitude->altitude_m)))
             throw std::invalid_argument("Invalid aircraft");
     }
@@ -33,6 +36,55 @@ void Overlays::replace(OverlaySnapshot next) {
     for (const auto& poi : next.pois)
         if (poi.id.empty() || !ids.insert(poi.id).second || !valid_point(poi.position))
             throw std::invalid_argument("Invalid POI");
+}
+}
+void Overlays::update_pois(std::vector<Poi> pois) {
+    OverlaySnapshot next;
+    next.pois = std::move(pois);
+    validate(next);
+    state_.pois = std::move(next.pois);
+    hovered_.clear();
+}
+void Overlays::update_route(Route route) {
+    OverlaySnapshot next;
+    next.route = std::move(route);
+    validate(next);
+    state_.route = std::move(next.route);
+}
+void Overlays::update_aircraft(std::vector<Aircraft> aircraft) {
+    OverlaySnapshot next;
+    next.aircraft = std::move(aircraft);
+    validate(next);
+    state_.aircraft = std::move(next.aircraft);
+}
+void Overlays::update_vehicle(std::optional<VehicleFrame> vehicle) {
+    OverlaySnapshot next;
+    next.vehicle = vehicle;
+    validate(next);
+    state_.vehicle = vehicle;
+}
+void Overlays::update_track(Aircraft plane, std::size_t limit) {
+    if (limit < 2) throw std::invalid_argument("Insufficient trail capacity");
+    auto& tracks = state_.aircraft;
+    auto it = std::find_if(tracks.begin(), tracks.end(),
+                           [&](const auto& track) { return track.icao == plane.icao; });
+    if (plane.trail.empty() && it != tracks.end()) {
+        plane.trail = it->trail;
+        if (plane.trail.empty() || plane.trail.back() != it->position)
+            plane.trail.push_back(it->position);
+        if (plane.trail.back() != plane.position) plane.trail.push_back(plane.position);
+        if (plane.trail.size() == 1) plane.trail.clear();
+    }
+    if (plane.trail.size() > limit)
+        plane.trail.erase(plane.trail.begin(), plane.trail.end()-static_cast<std::ptrdiff_t>(limit));
+    OverlaySnapshot next;
+    next.aircraft.push_back(std::move(plane));
+    validate(next);
+    if (it == tracks.end()) tracks.push_back(std::move(next.aircraft.front()));
+    else *it = std::move(next.aircraft.front());
+}
+void Overlays::replace(OverlaySnapshot next) {
+    validate(next);
     state_ = std::move(next);
     hovered_.clear();
 }

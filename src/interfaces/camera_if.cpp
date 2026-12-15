@@ -6,6 +6,12 @@
 namespace earthforge {
 CameraIf::~CameraIf() = default;
 
+bool CameraIf::set_flight_view(const FlightView& pose) {
+    return limits().flight && valid_point(pose.eye) && std::isfinite(pose.altitude_m) &&
+        std::isfinite(pose.heading_rad) && std::isfinite(pose.roll_rad) &&
+        std::abs(pose.pitch_rad) <= std::numbers::pi/2 && apply_flight(pose);
+}
+
 bool CameraIf::set_view(const MapCamera& view) {
     if (!valid_point(view.center) || !std::isfinite(view.zoom_level) ||
         !std::isfinite(view.bearing_rad) || !std::isfinite(view.pitch_rad) ||

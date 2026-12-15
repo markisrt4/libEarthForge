@@ -26,8 +26,15 @@ void VehicleMotion::update(VehicleFrame fix, std::optional<double> course_rad,
         throw std::invalid_argument("Invalid vehicle fix");
     if (fix.heading_rad) fix.heading_rad = positive(*fix.heading_rad);
     sample(now_s);
-    if (!display_ || !smooth || math_.distance_m(display_->position, fix.position) >= 75)
+    degraded_ = false;
+    try {
+        if (!display_ || !smooth || math_.distance_m(display_->position, fix.position) >= 75)
+            display_ = fix;
+    } catch (const std::runtime_error&) {
+        degraded_ = true;
+        smooth = false;
         display_ = fix;
+    }
     if (!fix.heading_rad || !display_->heading_rad) display_->heading_rad = fix.heading_rad;
     fix_ = fix;
     fix_s_ = now_s;
@@ -45,8 +52,15 @@ std::optional<VehicleFrame> VehicleMotion::sample(double now_s) {
     const double age_s = std::min(now_s - fix_s_, 1.5);
     if (age_s <= age_s_) return display_;
     auto target = fix_.position;
-    if (course_rad_ && speed_m_s_.value_or(0) >= 1.5)
-        target = math_.destination(target, *course_rad_, *speed_m_s_ * age_s);
+    try {
+        if (course_rad_ && speed_m_s_.value_or(0) >= 1.5)
+            target = math_.destination(target, *course_rad_, *speed_m_s_ * age_s);
+    } catch (const std::runtime_error&) {
+        degraded_ = true;
+        smooth_ = false;
+        display_ = fix_;
+        return display_;
+    }
     if (!valid_point(target)) throw std::domain_error("Invalid predicted point");
     const double alpha = -std::expm1(-(age_s - age_s_) / 0.25);
     auto& point = display_->position;

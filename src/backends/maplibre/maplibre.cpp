@@ -21,12 +21,13 @@ constexpr double radians = std::numbers::pi / 180;
 using Json = nlohmann::json;
 
 std::string style_json(const BoundarySnapshot* snapshot,
-                       std::span<const OverlayPrimitive> primitives) {
+                       std::span<const OverlayPrimitive> primitives, std::size_t boundary_index) {
     Json style = {{"version", 8}, {"sources", Json::object()}, {"layers", Json::array()}};
     style["layers"].push_back({{"id","base"}, {"type","background"},
                                 {"paint", {{"background-color","#172838"}}}});
 
     unsigned index = 0;
+    auto boundaries = [&] {
     if (snapshot) for (const auto& region : snapshot->regions) {
         const auto stroke = boundary_style(region.kind, region.emphasized);
         auto lines = Json::array();
@@ -41,14 +42,18 @@ std::string style_json(const BoundarySnapshot* snapshot,
             {"type","MultiLineString"}, {"coordinates",std::move(lines)}}}};
         char color[8];
         std::snprintf(color, sizeof color, "#%06x", static_cast<unsigned>(stroke.rgb));
-        const double fraction = std::popcount(stroke.dash_pattern) / 16.0;
+        const double fraction = stroke.visible_px()/stroke.dash_length_px;
         const double period = stroke.dash_length_px / stroke.width_px;
         style["layers"].push_back({{"id",id}, {"type","line"}, {"source",id},
             {"paint", {{"line-color",std::string(color)}, {"line-opacity",stroke.opacity},
                        {"line-width",stroke.width_px},
                        {"line-dasharray",{period*fraction,period*(1-fraction)}}}}});
     }
-    for (const auto& primitive : primitives) {
+    };
+    for (std::size_t i = 0; i <= primitives.size(); ++i) {
+        if (i == boundary_index) boundaries();
+        if (i == primitives.size()) break;
+        const auto& primitive = primitives[i];
         const bool marker = primitive.vertices.size() == 1;
         const auto id = "overlay-" + std::to_string(index++);
         auto coords = Json::array();
@@ -106,14 +111,14 @@ private:
         return true;
     }
     bool submit_frame(Viewport viewport, const BoundarySnapshot* snapshot,
-                      std::span<const OverlayPrimitive> primitives) override {
+                      std::span<const OverlayPrimitive> primitives, std::size_t boundary_index) override {
         if (viewport.width_px > 16384 || viewport.height_px > 16384) return false;
         const mbgl::Size size{viewport.width_px, viewport.height_px};
         if (frontend_.getSize() != size) {
             frontend_.setSize(size);
             map_.setSize(size);
         }
-        auto style = style_json(snapshot, primitives);
+        auto style = style_json(snapshot, primitives, boundary_index);
         if (style != style_) {
             map_.getStyle().loadJSON(style);
             if (std::any_of(primitives.begin(), primitives.end(),

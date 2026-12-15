@@ -88,3 +88,12 @@ measurement executable per enabled backend. See the [measurement protocol](docs/
 ## Host dependencies
 
 Run `scripts/setup_host.sh` on Ubuntu before building. See [host setup](docs/host-setup.md) for optional profiles and SDK requirements.
+
+## Optional flight and scene services
+
+The navigation target adds a checked embedded Python runtime and NavigationForge
+chase, cockpit and orbit poses for the globe viewers. The common scene supports
+ordered, independently visible layers, incremental track updates, projection-based
+picking, attributed tile contracts and renderer statistics. See the
+[architecture](docs/architecture.md#flight-and-scene-extensions) and
+[host setup](docs/host-setup.md) for dependencies and unsupported operations.

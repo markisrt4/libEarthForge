@@ -18,16 +18,31 @@ Aircraft read_aircraft(const Json& props, const Json& coords) {
     const auto kind = props.value("aircraft_kind", "");
     if (kind == "light") plane.kind = AircraftKind::light;
     if (kind == "rotor") plane.kind = AircraftKind::rotor;
-    if (props.contains("altitude_ft")) {
-        const auto& altitude = props.at("altitude_ft");
-        if (!altitude.is_number()) throw std::invalid_argument("Invalid aircraft altitude");
-        plane.altitude = AircraftAltitude{altitude.get<double>() * 0.3048, AltitudeReference::unknown};
+    if (props.contains("altitude_m") || props.contains("altitude_ft")) {
+        const bool metric = props.contains("altitude_m");
+        const auto& altitude = props.at(metric ? "altitude_m" : "altitude_ft");
+        if ((metric && props.contains("altitude_ft")) || !altitude.is_number())
+            throw std::invalid_argument("Ambiguous altitude");
+        const auto datum = props.value("altitude_reference", "unknown");
+        auto ref = AltitudeReference::unknown;
+        if (datum == "ellipsoid") ref = AltitudeReference::ellipsoid;
+        else if (datum == "mean_sea_level") ref = AltitudeReference::mean_sea_level;
+        else if (datum == "pressure") ref = AltitudeReference::pressure;
+        else if (datum != "unknown") throw std::invalid_argument("Invalid altitude reference");
+        plane.altitude = AircraftAltitude{altitude.get<double>() * (metric ? 1.0 : 0.3048), ref};
     }
-    if (props.contains("heading_deg")) {
-        const auto& heading = props.at("heading_deg");
-        if (!heading.is_number()) throw std::invalid_argument("Invalid aircraft heading");
-        plane.heading_rad = heading.get<double>() * (std::numbers::pi/180);
-    }
+    auto angle = [&](std::string key) -> std::optional<double> {
+        const auto rad = key+"_rad", deg = key+"_deg";
+        if (props.contains(rad) && props.contains(deg)) throw std::invalid_argument("Ambiguous angle");
+        if (!props.contains(rad) && !props.contains(deg)) return {};
+        const auto& value = props.at(props.contains(rad) ? rad : deg);
+        if (!value.is_number()) throw std::invalid_argument("Invalid aircraft attitude");
+        return value.get<double>() * (props.contains(rad) ? 1.0 : std::numbers::pi/180);
+    };
+    plane.heading_rad = angle("heading");
+    plane.pitch_rad = angle("pitch");
+    plane.roll_rad = angle("roll");
+    plane.course_rad = angle("course");
     return plane;
 }
 }
@@ -38,11 +53,8 @@ bool apply_orc_overlay(std::string_view payload, Overlays& overlays) {
         const auto name = command.at("command").get<std::string>();
         const auto& root = command.at("geojson");
         detail::check_crs(root);
-        auto next = overlays.snapshot();
-        if (name == "set_route") next.route = {};
-        else if (name == "set_aircraft") next.aircraft.clear();
-        else if (name == "set_poi_results") next.pois.clear();
-        else return false;
+        if (name != "set_route" && name != "set_aircraft" && name != "set_poi_results") return false;
+        OverlaySnapshot next;
         std::map<std::string, Polyline> trails;
         auto visit = [&](const Json& feature) {
             if (feature.at("type") != "Feature") throw std::invalid_argument("Expected feature");
@@ -75,9 +87,9 @@ bool apply_orc_overlay(std::string_view payload, Overlays& overlays) {
             if (auto node = trails.extract(plane.icao)) plane.trail = std::move(node.mapped());
         }
         if (!trails.empty()) return false;
-        const std::string hovered(overlays.hovered());
-        overlays.replace(std::move(next));
-        if (name != "set_poi_results" && !hovered.empty()) overlays.hover(hovered);
+        if (name == "set_route") overlays.update_route(std::move(next.route));
+        else if (name == "set_aircraft") overlays.update_aircraft(std::move(next.aircraft));
+        else overlays.update_pois(std::move(next.pois));
         return true;
     } catch (const Json::exception&) {
         return false;

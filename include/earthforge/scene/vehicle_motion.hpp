@@ -32,6 +32,10 @@ class VehicleMotion {
 public:
     /** @brief Bind navigation operations. @param math Both functions are required. */
     explicit VehicleMotion(MotionMath math);
+    /** @brief Inspect navigation fallback.
+     * @return True if an operation failed and motion fell back to the last received fix.
+     */
+    bool degraded() const noexcept { return degraded_; }
     /** @brief Retarget the visual marker without changing telemetry.
      * @param fix Finite WGS84 pose.
      * @param course_rad Optional true course.
@@ -55,6 +59,7 @@ private:
     std::optional<double> course_rad_, speed_m_s_, clock_s_;
     double fix_s_ = 0, age_s_ = 0;
     bool smooth_ = false;
+    bool degraded_ = false;
 };
 
 /** @brief Gesture suspension persists until explicit recenter. */

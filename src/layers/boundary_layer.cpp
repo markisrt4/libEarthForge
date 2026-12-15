@@ -1,5 +1,6 @@
 #include "earthforge/layers/boundary_layer.hpp"
 #include <algorithm>
+#include "earthforge/geometry/antimeridian.hpp"
 #include <stdexcept>
 #include <utility>
 namespace earthforge {
@@ -27,6 +28,13 @@ void validate_boundary_snapshot(const BoundarySnapshot& snapshot) {
     }
 }
 void BoundaryLayer::replace(BoundarySnapshot snapshot) {
+    validate_boundary_snapshot(snapshot);
+    for (auto& region : snapshot.regions) {
+        std::vector<Polyline> paths;
+        for (const auto& path : region.paths)
+            for (auto& piece : split_antimeridian(path)) paths.push_back(std::move(piece));
+        region.paths = std::move(paths);
+    }
     validate_boundary_snapshot(snapshot);
     snapshot_ = std::move(snapshot);
 }

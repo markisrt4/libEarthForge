@@ -2,6 +2,7 @@
 #pragma once
 #include "earthforge/interfaces/boundary_provider_if.hpp"
 #include <cstdint>
+#include <bit>
 
 namespace earthforge {
 /** @brief Ground-clamped stroke with packed sRGB 0xRRGGBB and a repeating 16-bit mask. */
@@ -12,6 +13,13 @@ struct BoundaryStyle {
     double dash_length_px; ///< Full dash cycle length in pixels.
     std::uint16_t dash_pattern; ///< Repeating coverage bits.
     bool clamp_to_ground = true; ///< Request draping onto the ground surface.
+
+    /** @brief Resolve the contiguous on-bits of the ORC mask.
+     * @return Length of the visible portion of one cycle in pixels.
+     */
+    constexpr double visible_px() const noexcept {
+        return dash_length_px * std::popcount(dash_pattern) / 16.0;
+    }
 
     /** @brief Compare stored values exactly.
      * @param other Value in the same representation.

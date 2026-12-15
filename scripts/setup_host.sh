@@ -5,9 +5,9 @@ set -euo pipefail
 usage() {
     printf '%s\n' 'Usage: scripts/setup_host.sh [--core] [--extended] [--navigation] [--maplibre] [--osgearth] [--cesium] [--quality] [--all] [--print]'
 }
-packages=(build-essential cmake git pkg-config)
+packages=(build-essential cmake git pkg-config ca-certificates curl)
 extended=0 navigation=0 maplibre=0 globe=0 quality=0 print_only=0
-if (( $# == 0 )); then extended=1; navigation=1; quality=1; fi
+if (( $# == 0 )) || [[ $# == 1 && $1 == --print ]]; then extended=1; navigation=1; quality=1; fi
 for arg in "$@"; do
     case "$arg" in
         --core) ;;
@@ -23,16 +23,16 @@ for arg in "$@"; do
     esac
 done
 if (( extended )); then packages+=(nlohmann-json3-dev); fi
-if (( navigation )); then packages+=(python3-dev python3-venv pybind11-dev); fi
-if (( quality )); then packages+=(doxygen graphviz); fi
+if (( navigation )); then packages+=(python3-dev python3-venv nlohmann-json3-dev); fi
+if (( quality )); then packages+=(doxygen graphviz clang clang-format clang-tidy python3-venv); fi
 if (( maplibre || globe )); then
-    packages+=(libgl1-mesa-dev libegl1-mesa-dev libx11-dev)
+    packages+=(libgl-dev libegl-dev libx11-dev libgles-dev libgl1-mesa-dri mesa-utils ninja-build)
 fi
 if (( maplibre )); then
-    packages+=(ninja-build libglfw3-dev libcurl4-openssl-dev libpng-dev libjpeg-dev)
+    packages+=(ninja-build libglfw3-dev libcurl4-openssl-dev libpng-dev libjpeg-dev libwebp-dev libicu-dev libuv1-dev libsqlite3-dev zlib1g-dev libfreetype-dev libharfbuzz-dev libxrandr-dev libxi-dev libxinerama-dev libxcursor-dev libwayland-dev libxkbcommon-dev)
 fi
 if (( globe )); then
-    packages+=(libopenscenegraph-dev libgdal-dev libproj-dev libcurl4-openssl-dev)
+    packages+=(libopenscenegraph-dev libgdal-dev libproj-dev libcurl4-openssl-dev libsqlite3-dev libgeos-dev libglm-dev libssl-dev libpng-dev libjpeg-dev zlib1g-dev libtiff-dev libxml2-dev libprotobuf-dev protobuf-compiler unzip zip tar)
 fi
 mapfile -t packages < <(printf '%s\n' "${packages[@]}" | sort -u)
 printf 'Host packages:\n'
@@ -51,7 +51,7 @@ if (( navigation )); then
         printf 'Navigation requires Python 3.12+ and matching development headers.\n' >&2
         exit 1
     fi
-    printf 'Install libNavigationForge into the selected Python environment separately.\n'
+    printf 'Run scripts/setup_venv.sh for isolated NavigationForge dependencies.\n'
 fi
 if (( maplibre )); then
     printf 'MapLibre requires a parent project providing the mbgl-core target.\n'

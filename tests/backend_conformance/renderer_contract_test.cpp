@@ -20,6 +20,7 @@ public:
     CameraLimits limits() const noexcept override { return {0, 20, 1.48, 1.1}; }
     MapCamera view() const override { return current_; }
 
+    std::size_t boundary_slot = 0;
     unsigned frames = 0;
     std::size_t primitive_count = 0;
     Viewport size{};
@@ -32,8 +33,9 @@ private:
         return true;
     }
     bool submit_frame(Viewport viewport, const BoundarySnapshot* snapshot,
-                      std::span<const OverlayPrimitive> primitives) override {
+                      std::span<const OverlayPrimitive> primitives, std::size_t boundary_index) override {
         ++frames;
+        boundary_slot = boundary_index;
         primitive_count = primitives.size();
         size = viewport;
         strokes.clear();
@@ -112,4 +114,14 @@ int main() {
     if (limited.render(size, nullptr, &overlays) || limited.frames != 1) return 9;
     if (!renderer.render(size, &layer, &overlays) || backend.primitive_count != 3) return 10;
     if (!renderer.render(size) || backend.primitive_count) return 11;
+    LayerLayout layout;
+    layout.reorder({Layer::route,Layer::boundaries,Layer::vehicle,Layer::aircraft,Layer::pois});
+    if (!renderer.render(size,&layer,&overlays,layout) || backend.boundary_slot != 2) return 13;
+    const auto stats = renderer.statistics();
+    if (stats.health != RenderHealth::submitted || stats.vertices != 7 ||
+        stats.geometry_bytes != 7*sizeof(GeographicPoint) || stats.failed != 2 ||
+        stats.submitted != backend.frames || limited.statistics().rejected != 2 ||
+        stats.longest_frame_s < stats.last_frame_s) return 14;
+    layout.show(Layer::boundaries,false);
+    if (!renderer.render(size,&layer,&overlays,layout) || !backend.credit.empty()) return 15;
 }

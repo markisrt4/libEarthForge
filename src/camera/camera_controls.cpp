@@ -37,7 +37,11 @@ bool CameraControls::pan(double right_m, double up_m) {
     if (distance_m == 0) return false;
     auto pose = camera_.view();
     const double bearing_rad = pose.bearing_rad + std::atan2(right_m, up_m);
-    pose.center = math_.destination(pose.center, bearing_rad, distance_m);
+    try {
+        pose.center = math_.destination(pose.center, bearing_rad, distance_m);
+    } catch (const std::runtime_error&) {
+        return false;
+    }
     if (!camera_.set_view(pose)) return false;
     suspend();
     return true;

@@ -103,3 +103,36 @@ A non-null camera exposes CameraIf::limits for inclusive zoom, absolute latitude
 and tilt ranges. Finite requests outside those ranges return false before
 the backend mutates its view. CameraControls clamps tilt to the lower of the
 host and camera limits. Orbit and pan preserve the remaining pose fields.
+
+## Flight and scene extensions
+
+The flight adapter follows OpenRoadCode controllers/adsb/aircraft_camera_controller.py
+and frontends/web/cesium/aircraft_camera.js at fc93ea03a60c7770a8c8eb09a824b3df26c3c83e.
+Use track_flight once per frame with elapsed seconds since mode entry and
+navigation_flight_view. NavigationForge computes chase, orbit and cockpit poses.
+Orbit retains ORC's 430 m horizontal offset, 315 m rise and 32 s period. Chase
+uses NavigationForge's 180 m default range. True course falls back to heading.
+Cockpit requires heading, roll and pitch. Missing attitude is reported explicitly.
+Only ellipsoid heights can drive an eye pose. Terrain, mean sea level and
+pressure conversions require an authoritative provider upstream. Flight is
+available on both globe adapters. MapLibre returns unsupported. Restore the
+retained map pose with set_view(view()) when leaving flight.
+
+LayerLayout orders boundaries, routes, POIs, aircraft and the vehicle. Hidden
+layers retain state. Single-layer updates preserve unrelated storage. Track
+updates retain at most 256 ground positions by default. The ORC adapter accepts
+explicit altitude_m and altitude_reference, plus heading, course, pitch and
+roll with _rad or _deg suffixes. Ambiguous dual representations are rejected.
+Paired longitude seam vertices keep paths and picks local at the antimeridian.
+
+Scene::pick and hover use the host's projection into top-left framebuffer pixels.
+The host returns null for clipped or occluded points. Hit tests use screen-space
+centerlines and circular marker bounds, including gaps in a dashed stroke.
+The frontmost visible feature wins. The host controls camera projection and
+occlusion. Rendering counters measure host submission time and source vertex
+storage, excluding GPU memory, driver work and asynchronous completion.
+
+TerrainProviderIf, ImageryProviderIf and BuildingProviderIf return independently
+owned attributed XYZ tiles with a shared WGS84 extent and cooperative cancellation.
+Coverage may cross the antimeridian. Format decoders, caching and engine-specific
+tile streaming remain outside these contracts.

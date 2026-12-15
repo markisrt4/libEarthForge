@@ -9,6 +9,9 @@ static_assert(boundary_style(BoundaryKind::disputed, false) == BoundaryStyle{0xf
 static_assert(boundary_style(BoundaryKind::state, false) == BoundaryStyle{0xe7eff6, 0.45, 1.25, 12, 0x000f});
 static_assert(boundary_style(BoundaryKind::state, true) == BoundaryStyle{0x59d8ff, 0.9, 2.5, 12, 0x000f});
 static_assert(boundary_style(BoundaryKind::country, true).dash_pattern == 0x0fff);
+static_assert(boundary_style(BoundaryKind::country, false).visible_px() == 13.5);
+static_assert(boundary_style(BoundaryKind::state, true).visible_px() == 3);
+static_assert(boundary_style(BoundaryKind::disputed, false).visible_px() == 6);
 int main() {
     const GeographicPoint a{0,0}, b{0.1,0}, c{0.1,0.1}, d{0,0.1},
         e{0.2,0}, f{0.2,0.1};

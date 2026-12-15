@@ -17,7 +17,7 @@ the renderer on its owning thread while host resources remain available.
 
 ## MapLibre
 
-The parent CMake project must provide EARTHFORGE_MAPLIBRE_TARGET (default
+A parent CMake project or trusted EARTHFORGE_MAPLIBRE_CONFIG file must provide EARTHFORGE_MAPLIBRE_TARGET (default
 mbgl-core) exporting the matching mbgl headers, platform/default includes,
 backend definitions, headless implementation and transitive link dependencies.
 The headless factory owns its run loop. Use a dedicated thread without another
@@ -36,12 +36,13 @@ No ORC startup, window or transport code has been replaced.
 
 The viewers share desktop OpenGL compatibility-profile drawing, a fixed first
 viewport and a single-threaded event loop. Zoom range is 0 through 15. Both
-approximate local scale at the target. All three adapters limit pitch to
+approximate local scale at the target. In map mode all three adapters limit pitch to
 pi/3 and latitude to the Web Mercator range. The osgEarth path opens an empty
 MapNode. CesiumGeospatial supplies WGS84 Cartesian coordinates for a coarse
 ellipsoid drawn by OSG. No terrain packs, imagery or 3D Tiles are loaded.
-Lines use a 5 m ellipsoid offset and fixed-function stipple. Dash periods,
-wide-line support and ground contact are approximate. High zoom needs mesh
+Lines use a 5 m ellipsoid offset. The globe adapters use GLSL 1.30 compatibility
+shaders with screen-space arc length and the same dash lengths and duty cycles
+as MapLibre. Driver line-width support, antialiasing and terrain contact vary. High zoom needs mesh
 refinement and camera-relative vertices. Test GL profile and shader compatibility
 on the target machine. Styled boundaries here indicate semantic styling support,
 without a claim of pixel parity.
@@ -53,7 +54,9 @@ resolves route casing, route color, destination and maneuver points, POI hover,
 aircraft trails, altitude-scaled aircraft markers and the sampled vehicle.
 Each renderer consumes these borrowed primitives in draw order. Vehicle headings use the shared ORC chevron raster with a two-tone dot for missing heading. Other markers use
 MapLibre circles or OpenGL points. They represent ground positions and omit
-aircraft icons, text labels, aircraft height placement and native hit queries.
+aircraft icons, text labels and native hit queries. Globe markers use known
+ellipsoid heights. Tracks lacking a compatible datum and all map-mode MapLibre
+markers use surface placement. Trails are ground traces.
 MapLibre regenerates style JSON on scene changes. The globe path rebuilds
 geometry per frame. Both paths need profiling before production use.
 

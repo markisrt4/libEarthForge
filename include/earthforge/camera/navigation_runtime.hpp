@@ -1,0 +1,33 @@
+#pragma once
+#include "earthforge/camera/flight_camera.hpp"
+#include <memory>
+
+namespace earthforge {
+/** @brief Own the embedded interpreter or borrow a running one on the main thread.
+ * Keep one owner alive until all navigation clients and calling threads have stopped.
+ */
+class NavigationRuntime {
+public:
+    /** @brief Initialize and check NavigationForge imports.
+     * @param error Diagnostic on failure, cleared on success.
+     * @return Owner, or null if initialization or import failed.
+     */
+    static std::unique_ptr<NavigationRuntime> start(std::string& error);
+    /** @brief Release owned Python resources on the creating thread. */
+    ~NavigationRuntime();
+    NavigationRuntime(const NavigationRuntime&) = delete;
+    NavigationRuntime& operator=(const NavigationRuntime&) = delete;
+private:
+    NavigationRuntime() = default;
+    bool owned_ = false;
+    void* thread_state_ = nullptr;
+};
+/** @brief Project an ellipsoid-referenced aircraft using navigationforge.camera.
+ * @param plane Complete validated track.
+ * @param mode Chase, orbit or cockpit.
+ * @param elapsed_s Orbit phase time in seconds.
+ * @return Geodetic eye and NED attitude.
+ * @throws std::runtime_error Interpreter or projection unavailable.
+ */
+FlightView navigation_flight_view(const Aircraft& plane, FlightMode mode, double elapsed_s);
+}

@@ -6,7 +6,9 @@
 #include <osg/Texture2D>
 #include <osg/Geode>
 #include <osg/Geometry>
-#include <osg/LineStipple>
+#include <osg/Program>
+#include <osg/Shader>
+#include <osg/Uniform>
 #include <osg/LineWidth>
 #include <osg/Point>
 #include <osg/Depth>
@@ -33,6 +35,23 @@ public:
         marker_->setAutoRotateMode(osg::AutoTransform::ROTATE_TO_SCREEN);
         marker_->setAutoScaleToScreen(true);
         marker_->setCullingActive(false);
+        // Interpolate in window space so the dash period stays in framebuffer pixels.
+        dash_->addShader(new osg::Shader(osg::Shader::VERTEX, R"glsl(#version 130
+            noperspective out float arc;
+            void main() {
+                arc = gl_MultiTexCoord0.x;
+                gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;
+                gl_FrontColor = gl_Color;
+            }
+        )glsl"));
+        dash_->addShader(new osg::Shader(osg::Shader::FRAGMENT, R"glsl(#version 130
+            noperspective in float arc;
+            uniform vec2 dash;
+            void main() {
+                if (mod(arc, dash.x) >= dash.y) discard;
+                gl_FragColor = gl_Color;
+            }
+        )glsl"));
         viewer_.setThreadingModel(osgViewer::Viewer::SingleThreaded);
         viewer_.setSceneData(root.get());
         viewer_.getCamera()->setClearColor({0.025f,0.04f,0.07f,1});
@@ -41,17 +60,41 @@ public:
         return {.styled_boundaries=true, .desktop_gl=true, .overlay_primitives=true};
     }
     CameraLimits limits() const noexcept override {
-        return {0, 15, 1.4844222297453324, std::numbers::pi/3};
+        return {0, 15, 1.4844222297453324, std::numbers::pi/3, true};
     }
     CameraIf* camera() noexcept override { return this; }
+    std::optional<FlightView> flight_view() const override { return flight_; }
     MapCamera view() const override { return pose_; }
 private:
+    bool apply_flight(const FlightView& eye) override {
+        flight_ = eye;
+        return true;
+    }
     bool apply_view(const MapCamera& pose) override {
+        flight_.reset();
         pose_ = pose;
         return true;
     }
 
     void orient(Viewport size) {
+        if (flight_) {
+            const auto& f = *flight_;
+            const auto eye = project_(f.eye, f.altitude_m);
+            auto vertical = project_(f.eye, 100) - project_(f.eye, 0);
+            vertical.normalize();
+            const double lon = f.eye.longitude_rad;
+            const osg::Vec3d east(-std::sin(lon), std::cos(lon), 0);
+            const auto north = vertical ^ east;
+            const auto ahead = north*std::cos(f.heading_rad) + east*std::sin(f.heading_rad);
+            const auto direction = ahead*std::cos(f.pitch_rad) + vertical*std::sin(f.pitch_rad);
+            const auto right = ahead ^ vertical;
+            const auto up = (right ^ direction)*std::cos(f.roll_rad) + right*std::sin(f.roll_rad);
+            auto* camera = viewer_.getCamera();
+            camera->setViewMatrixAsLookAt(eye, eye+direction, up);
+            camera->setProjectionMatrixAsPerspective(60, double(size.width_px)/size.height_px,
+                                                     0.5, 20000000);
+            return;
+        }
         const auto center = project_(pose_.center, 0);
         auto up = project_(pose_.center, 100) - center;
         up.normalize();
@@ -71,16 +114,34 @@ private:
     }
 
     void draw(const BoundaryStyle& style, std::span<const Polyline> paths,
-              std::span<const GeographicPoint> overlay = {}) {
+              std::span<const GeographicPoint> overlay = {}, double height_m = 0) {
         osg::ref_ptr<osg::Geometry> geometry = new osg::Geometry;
         auto* vertices = new osg::Vec3Array;
         geometry->setVertexArray(vertices);
+        osg::ref_ptr<osg::Vec2Array> arcs = new osg::Vec2Array;
+        const auto* camera = viewer_.getCamera();
+        const auto clip = camera->getViewMatrix()*camera->getProjectionMatrix();
         auto add = [&](std::span<const GeographicPoint> path) {
+            std::optional<osg::Vec2d> last;
+            double arc_px = 0;
             const int first = static_cast<int>(vertices->size());
             // Subdivide long chords so the ellipsoid does not hide the stroke.
             auto append = [&](GeographicPoint point) {
-                const auto world = project_(point, 5);
+                const auto world = project_(point, height_m == 0 ? 5 : height_m);
                 vertices->push_back(osg::Vec3(world.x(), world.y(), world.z()));
+                if (overlay.empty()) {
+                    const auto pos = osg::Vec4d(world.x(),world.y(),world.z(),1)*clip;
+                    if (pos.w() > 0.001) {
+                        osg::Vec2d screen(pos.x()/pos.w()*size_.width_px/2,
+                                          pos.y()/pos.w()*size_.height_px/2);
+                        if (last) arc_px += (screen-*last).length();
+                        last = screen;
+                    } else {
+                        arc_px = 0;
+                        last.reset();
+                    }
+                    arcs->push_back(osg::Vec2(static_cast<float>(arc_px),0));
+                }
             };
             append(path.front());
             for (std::size_t i = 1; i < path.size(); ++i) {
@@ -108,11 +169,14 @@ private:
         state->setMode(GL_BLEND, osg::StateAttribute::ON);
         state->setRenderingHint(osg::StateSet::TRANSPARENT_BIN);
         state->setAttributeAndModes(new osg::Depth(osg::Depth::LEQUAL, 0, 1, false));
-        state->setRenderBinDetails(10 + static_cast<int>(lines_->getNumDrawables()), "RenderBin");
+        state->setRenderBinDetails(next_bin_++, "RenderBin");
         if (overlay.size() == 1) state->setAttributeAndModes(new osg::Point(style.width_px));
         else state->setAttributeAndModes(new osg::LineWidth(style.width_px));
-        if (overlay.empty())
-            state->setAttributeAndModes(new osg::LineStipple(1, style.dash_pattern));
+        if (overlay.empty()) {
+            geometry->setTexCoordArray(0, arcs.get());
+            state->setAttributeAndModes(dash_.get(), osg::StateAttribute::ON);
+            state->addUniform(new osg::Uniform("dash", osg::Vec2(style.dash_length_px,style.visible_px())));
+        }
         lines_->addDrawable(geometry.get());
     }
 
@@ -128,7 +192,7 @@ private:
             texture_->setFilter(osg::Texture::MIN_FILTER, osg::Texture::LINEAR);
         }
         marker_->setPosition(project_(p.vertices.front(), 5));
-        const double rotation = pose_.bearing_rad - *p.vehicle_heading_rad;
+        const double rotation = (flight_ ? flight_->heading_rad : pose_.bearing_rad) - *p.vehicle_heading_rad;
         const float x = static_cast<float>(p.size_px*std::cos(rotation));
         const float y = static_cast<float>(p.size_px*std::sin(rotation));
         const osg::Vec3 right(x,y,0), up(-y,x,0);
@@ -140,12 +204,12 @@ private:
         state->setAttributeAndModes(new osg::BlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA),
                                     osg::StateAttribute::ON);
         state->setAttributeAndModes(new osg::Depth(osg::Depth::LEQUAL, 0, 1, false));
-        state->setRenderBinDetails(10 + static_cast<int>(lines_->getNumDrawables()), "RenderBin");
+        state->setRenderBinDetails(next_bin_++, "RenderBin");
         marker_->addChild(icon.get());
     }
 
     bool submit_frame(Viewport size, const BoundarySnapshot* boundaries,
-                      std::span<const OverlayPrimitive> primitives) override {
+                      std::span<const OverlayPrimitive> primitives, std::size_t boundary_index) override {
         if (size.width_px > 16384 || size.height_px > 16384 || viewer_.done()) return false;
         if (!viewer_.isRealized()) {
             viewer_.setUpViewInWindow(0, 0, size.width_px, size.height_px);
@@ -156,20 +220,27 @@ private:
         if (size.width_px != size_.width_px || size.height_px != size_.height_px) return false;
         orient(size);
         lines_->removeDrawables(0, lines_->getNumDrawables());
-        if (boundaries) for (const auto& region : boundaries->regions)
-            draw(boundary_style(region.kind, region.emphasized), region.paths);
+        next_bin_ = 10;
         marker_->removeChildren(0, marker_->getNumChildren());
-        for (const auto& p : primitives) {
+        for (std::size_t i = 0; i <= primitives.size(); ++i) {
+            if (boundaries && i == boundary_index)
+                for (const auto& region : boundaries->regions)
+                    draw(boundary_style(region.kind, region.emphasized), region.paths);
+            if (i == primitives.size()) break;
+            const auto& p = primitives[i];
             if (p.vehicle_heading_rad) draw_vehicle(p);
-            else draw({p.rgb, p.opacity, p.size_px, 0, 0xffff}, {}, p.vertices);
+            else draw({p.rgb, p.opacity, p.size_px, 0, 0xffff}, {}, p.vertices, p.height_m);
         }
         credit_(boundaries ? std::string_view(boundaries->attribution) : std::string_view{});
         viewer_.frame();
         return true;
     }
 
+    osg::ref_ptr<osg::Program> dash_ = new osg::Program;
+    int next_bin_ = 10;
     CreditSink credit_;
     Project project_;
+    std::optional<FlightView> flight_;
     MapCamera pose_{{}, 1, 0, 0};
     Viewport size_{};
     osg::ref_ptr<osg::Geode> lines_ = new osg::Geode;

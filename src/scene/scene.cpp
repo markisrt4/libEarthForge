@@ -6,6 +6,6 @@ void Scene::load_boundaries(BoundaryProviderIf& provider) {
 }
 void Scene::clear_boundaries() { boundaries_ = {}; }
 bool Scene::render(RendererIf& renderer, Viewport viewport) const {
-    return renderer.render(viewport, &boundaries_, &overlays_);
+    return renderer.render(viewport, &boundaries_, &overlays_, layout_);
 }
 }

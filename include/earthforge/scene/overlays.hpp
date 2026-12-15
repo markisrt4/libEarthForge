@@ -24,6 +24,9 @@ struct Aircraft {
     std::optional<AircraftAltitude> altitude; ///< Optional reported altitude.
     std::optional<double> heading_rad; ///< Clockwise angle from north when known.
     Polyline trail; ///< Prior track in time order.
+    std::optional<double> course_rad; ///< True ground course clockwise from north.
+    std::optional<double> pitch_rad; ///< Body pitch above horizontal.
+    std::optional<double> roll_rad; ///< Right-wing-down body roll.
     bool selected = false; ///< Whether to highlight the aircraft.
 };
 /** @brief Active ground route in WGS84 radians. Empty geometry clears the line. */
@@ -55,6 +58,21 @@ public:
      * @throws std::invalid_argument Invalid geometry, duplicate or empty identity.
      */
     void replace(OverlaySnapshot next);
+    /** @brief Replace only visible search results and clear hover.
+     * @param pois New search results, validated before publication.
+     */
+    void update_pois(std::vector<Poi> pois);
+    /** @brief Replace only the active route. @param route New validated route. */
+    void update_route(Route route);
+    /** @brief Replace only traffic. @param aircraft Complete current traffic snapshot. */
+    void update_aircraft(std::vector<Aircraft> aircraft);
+    /** @brief Replace only the displayed vehicle. @param vehicle Pose or null to clear. */
+    void update_vehicle(std::optional<VehicleFrame> vehicle);
+    /** @brief Update one live track with bounded position history.
+     * @param plane Current report. Explicit trails replace prior history.
+     * @param limit Maximum retained positions, at least two.
+     */
+    void update_track(Aircraft plane, std::size_t limit = 256);
     /** @brief Resolve a native hit against current results.
      * @param id Full POI identity, empty to clear.
      * @return True if the hit is visible.

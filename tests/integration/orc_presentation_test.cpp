@@ -49,4 +49,15 @@ int main() {
     if (!apply_orc_overlay(R"({"command":"set_route","geojson":{"type":"FeatureCollection",
         "features":[]}})", overlays) || !overlays.snapshot().route.points.empty() ||
         overlays.snapshot().aircraft.size() != 1) return 14;
+    if (!apply_orc_overlay(R"({"command":"set_aircraft","geojson":{"type":"Feature",
+        "properties":{"icao":"ABC123","altitude_m":1200,"altitude_reference":"ellipsoid",
+        "heading_rad":1,"pitch_deg":45,"roll_deg":-90,"course_rad":0.2},
+        "geometry":{"type":"Point","coordinates":[1,2]}}})", overlays)) return 15;
+    const auto& track = overlays.snapshot().aircraft.at(0);
+    if (track.altitude->reference != AltitudeReference::ellipsoid ||
+        track.pitch_rad != std::numbers::pi/4 || track.roll_rad != -std::numbers::pi/2 ||
+        track.course_rad != 0.2) return 16;
+    if (apply_orc_overlay(R"({"command":"set_aircraft","geojson":{"type":"Feature",
+        "properties":{"icao":"ABC123","heading_rad":1,"heading_deg":90},
+        "geometry":{"type":"Point","coordinates":[1,2]}}})", overlays)) return 17;
 }

@@ -5,7 +5,8 @@
 #include <numbers>
 #include <stdexcept>
 #ifdef EARTHFORGE_NAVIGATION
-#include <pybind11/embed.h>
+#include "earthforge/camera/navigation_runtime.hpp"
+#include <iostream>
 #endif
 
 using namespace earthforge;
@@ -20,7 +21,19 @@ struct Camera final : CameraIf {
 int main() {
     constexpr double pi = std::numbers::pi;
 #ifdef EARTHFORGE_NAVIGATION
-    pybind11::scoped_interpreter interpreter;
+    std::string error;
+    auto runtime = NavigationRuntime::start(error);
+    if (!runtime) { std::cerr << error << std::endl; return 18; }
+    Aircraft plane{};
+    plane.altitude = AircraftAltitude{1000, AltitudeReference::ellipsoid};
+    plane.heading_rad = 0;
+    plane.pitch_rad = 0.1;
+    plane.roll_rad = 0.2;
+    const auto chase = navigation_flight_view(plane, FlightMode::chase, 0);
+    const auto orbit = navigation_flight_view(plane, FlightMode::orbit, 0);
+    const auto cockpit = navigation_flight_view(plane, FlightMode::cockpit, 0);
+    if (chase.eye.latitude_rad >= 0 || std::abs(orbit.altitude_m - 1315) > 1e-6 ||
+        std::abs(cockpit.roll_rad - 0.2) > 1e-9 || cockpit.eye != plane.position) return 19;
     auto math = navigation_math();
 #else
     // Equatorial eastbound test double only.
