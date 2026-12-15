@@ -72,3 +72,16 @@ reference kept explicit. UI labels, vendor images and terrain sampling remain
 host or backend work. Catalog resolves regular files in a stable, trusted local
 tree. Higher priority wins within a kind, then ascending ID. The catalog
 does not download, decode or redistribute imagery, terrain or buildings.
+
+## ORC host handoff
+
+`EARTHFORGE_ENABLE_ORC` adds `earthforge_orc` with nlohmann_json 3.10+.
+The host filters multipart framing and topic, then passes map.command JSON
+to OrcPresentation::command. Supported commands are set_camera, set_center,
+set_zoom, set_pitch, set_bearing, set_position and set_follow. Unsupported
+requests return false for host handling. Call gesture on direct input, advance
+once per frame and display its returned marker. Publish nonempty feedback on
+map.camera.changed. No feedback is produced before a camera command. The
+latest actual view is sampled at most once per 0.05 s after a publication.
+Delivery, replay, shutdown and other commands remain with ORC. No ORC files
+or live endpoints are used by the synthetic integration fixture.
