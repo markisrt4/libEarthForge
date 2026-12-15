@@ -2,6 +2,7 @@
 #include "earthforge/scene/overlays.hpp"
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -13,6 +14,9 @@ bool valid_line(const Polyline& line) {
 }
 }
 void Overlays::replace(OverlaySnapshot next) {
+    if (next.vehicle && (!valid_point(next.vehicle->position) ||
+        !std::isfinite(next.vehicle->heading_rad.value_or(0))))
+        throw std::invalid_argument("Invalid vehicle marker");
     auto& route = next.route;
     if (!valid_line(route.points) || (route.destination && !valid_point(*route.destination)) ||
         (route.maneuver && !valid_point(*route.maneuver)))

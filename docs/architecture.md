@@ -71,3 +71,12 @@ The host retains follow policy and transport scheduling. A future ORC adapter
 must preserve the explicit-command startup gate, latest-view replay, feedback
 interval of 0.05 s and suppression of feedback loops. Globe flight poses,
 interpolation and legacy degree conversion remain separate migration work.
+
+## Dynamic scene handoff
+
+A host combines the return value from OrcPresentation::advance with current
+aircraft, POIs and route state in an OverlaySnapshot. Overlays::replace checks
+the complete snapshot before committing. RendererIf::render borrows the
+validated layer and resolves it into ordered point and line primitives.
+A backend lacking overlay_primitives rejects nonempty overlay requests
+before submission. See [native capabilities](native-backends.md).

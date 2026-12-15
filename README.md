@@ -77,7 +77,7 @@ The core also provides `Overlays` for aircraft, routes and POI hit state and
 `Catalog` for offline dataset selection. Neither requires additional packages.
 
 See [native backend setup and limitations](docs/native-backends.md) for the
-optional offline boundary prototypes and host graphics requirements.
+optional offline boundary and overlay prototypes and host graphics requirements.
 
 The optional `EARTHFORGE_ENABLE_ORC` JSON adapter accepts camera and vehicle
 commands without a broker. `EARTHFORGE_BUILD_BENCHMARKS` adds a Linux

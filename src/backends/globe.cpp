@@ -4,6 +4,8 @@
 #include <osg/Geometry>
 #include <osg/LineStipple>
 #include <osg/LineWidth>
+#include <osg/Point>
+#include <osg/Depth>
 #include <osgViewer/Viewer>
 #include <algorithm>
 #include <cmath>
@@ -27,7 +29,7 @@ public:
         viewer_.getCamera()->setClearColor({0.025f,0.04f,0.07f,1});
     }
     RendererCapabilities capabilities() const noexcept override {
-        return {.styled_boundaries=true, .desktop_gl=true};
+        return {.styled_boundaries=true, .desktop_gl=true, .overlay_primitives=true};
     }
     CameraIf* camera() noexcept override { return this; }
     MapCamera view() const override { return pose_; }
@@ -58,12 +60,12 @@ private:
                                                   range_m/1000, range_m+14000000);
     }
 
-    void draw(const BoundaryRegion& region) {
-        auto style = boundary_style(region.kind, region.emphasized);
+    void draw(const BoundaryStyle& style, std::span<const Polyline> paths,
+              std::span<const GeographicPoint> overlay = {}) {
         osg::ref_ptr<osg::Geometry> geometry = new osg::Geometry;
         auto* vertices = new osg::Vec3Array;
         geometry->setVertexArray(vertices);
-        for (const auto& path : region.paths) {
+        auto add = [&](std::span<const GeographicPoint> path) {
             const int first = static_cast<int>(vertices->size());
             // Subdivide long chords so the ellipsoid does not hide the stroke.
             auto append = [&](GeographicPoint point) {
@@ -82,9 +84,11 @@ private:
                 }
                 append(b);
             }
-            geometry->addPrimitiveSet(new osg::DrawArrays(GL_LINE_STRIP, first,
-                static_cast<int>(vertices->size())-first));
-        }
+            geometry->addPrimitiveSet(new osg::DrawArrays(path.size() == 1 ? GL_POINTS : GL_LINE_STRIP,
+                first, static_cast<int>(vertices->size())-first));
+        };
+        for (const auto& path : paths) add(path);
+        if (!overlay.empty()) add(overlay);
         auto* colors = new osg::Vec4Array;
         colors->push_back(osg::Vec4((style.rgb>>16)/255.f, ((style.rgb>>8)&255)/255.f,
                                     (style.rgb&255)/255.f, style.opacity));
@@ -93,12 +97,17 @@ private:
         state->setMode(GL_LIGHTING, osg::StateAttribute::OFF);
         state->setMode(GL_BLEND, osg::StateAttribute::ON);
         state->setRenderingHint(osg::StateSet::TRANSPARENT_BIN);
-        state->setAttributeAndModes(new osg::LineWidth(style.width_px));
-        state->setAttributeAndModes(new osg::LineStipple(1, style.dash_pattern));
+        state->setAttributeAndModes(new osg::Depth(osg::Depth::LEQUAL, 0, 1, false));
+        state->setRenderBinDetails(10 + static_cast<int>(lines_->getNumDrawables()), "RenderBin");
+        if (overlay.size() == 1) state->setAttributeAndModes(new osg::Point(style.width_px));
+        else state->setAttributeAndModes(new osg::LineWidth(style.width_px));
+        if (overlay.empty())
+            state->setAttributeAndModes(new osg::LineStipple(1, style.dash_pattern));
         lines_->addDrawable(geometry.get());
     }
 
-    bool submit_frame(Viewport size, const BoundarySnapshot* boundaries) override {
+    bool submit_frame(Viewport size, const BoundarySnapshot* boundaries,
+                      std::span<const OverlayPrimitive> primitives) override {
         if (size.width_px > 16384 || size.height_px > 16384 || viewer_.done()) return false;
         if (!viewer_.isRealized()) {
             viewer_.setUpViewInWindow(0, 0, size.width_px, size.height_px);
@@ -109,7 +118,10 @@ private:
         if (size.width_px != size_.width_px || size.height_px != size_.height_px) return false;
         orient(size);
         lines_->removeDrawables(0, lines_->getNumDrawables());
-        if (boundaries) for (const auto& region : boundaries->regions) draw(region);
+        if (boundaries) for (const auto& region : boundaries->regions)
+            draw(boundary_style(region.kind, region.emphasized), region.paths);
+        for (const auto& p : primitives)
+            draw({p.rgb, p.opacity, p.size_px, 0, 0xffff}, {}, p.vertices);
         credit_(boundaries ? std::string_view(boundaries->attribution) : std::string_view{});
         viewer_.frame();
         return true;

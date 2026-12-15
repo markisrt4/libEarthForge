@@ -45,7 +45,7 @@ if(BUILD_TESTING)
   endif()
 endif()
 
-target_sources(earthforge PRIVATE src/scene/overlays.cpp src/datasets/catalog.cpp)
+target_sources(earthforge PRIVATE src/scene/overlays.cpp src/scene/overlay_primitives.cpp src/datasets/catalog.cpp)
 if(BUILD_TESTING)
   add_executable(overlays_test tests/unit/overlays_test.cpp)
   target_link_libraries(overlays_test PRIVATE earthforge)

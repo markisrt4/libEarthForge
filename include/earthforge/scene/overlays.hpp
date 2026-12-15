@@ -1,5 +1,6 @@
 #pragma once
 #include "earthforge/geometry/polyline_geometry.hpp"
+#include "earthforge/scene/vehicle_motion.hpp"
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -38,6 +39,7 @@ struct OverlaySnapshot {
     std::vector<Aircraft> aircraft;
     Route route;
     std::vector<Poi> pois;
+    std::optional<VehicleFrame> vehicle;
 };
 
 /** @brief Single-threaded, owned presentation state. */

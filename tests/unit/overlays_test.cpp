@@ -1,5 +1,6 @@
 #include "earthforge/datasets/catalog.hpp"
 #include "earthforge/scene/overlays.hpp"
+#include "earthforge/scene/overlay_primitives.hpp"
 #include <limits>
 #include <stdexcept>
 using namespace earthforge;
@@ -16,6 +17,10 @@ int main() {
     if (aircraft_scale(scene.aircraft.front()) != 0.583333 || poi_color("fuel") != 0xf15a16)
         return 2;
     layer.hover("A");
+    const auto primitives = overlay_primitives(layer);
+    if (primitives.size() != 4 || primitives[0].size_px != 9 ||
+        primitives[1].rgb != 0x35bfff || primitives[2].size_px != 25 ||
+        primitives[3].vertices.size() != 1) return 8;
     scene.aircraft.front().heading_rad = std::numeric_limits<double>::infinity();
     try { layer.replace(scene); return 3; } catch (const std::invalid_argument&) {}
     if (layer.hovered() != "A") return 4;

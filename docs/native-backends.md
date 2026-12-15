@@ -44,8 +44,18 @@ Lines use a 5 m ellipsoid offset and fixed-function stipple. Dash periods,
 wide-line support and ground contact are approximate. High zoom needs mesh
 refinement and camera-relative vertices. Test GL profile and shader compatibility
 on the target machine. Styled boundaries here indicate semantic styling support,
-without a claim of pixel parity. Dynamic overlay state is separate from this
-first drawing contract.
+without a claim of pixel parity.
+
+## Shared dynamic primitives
+
+Pass an Overlays object as the third argument to RendererIf::render. The core
+resolves route casing, route color, destination and maneuver points, POI hover,
+aircraft trails, altitude-scaled aircraft markers and the sampled vehicle.
+Each renderer consumes these borrowed primitives in draw order. Markers use
+MapLibre circles or OpenGL points. They represent ground positions and omit
+rotated icons, text labels, aircraft height placement and native hit queries.
+MapLibre regenerates style JSON on scene changes. The globe path rebuilds
+geometry per frame. Both paths need profiling before production use.
 
 No third-party binaries or data are bundled. Preserve the selected distributions'
 notices, including MapLibre Native BSD, osgEarth LGPL, OpenSceneGraph Public

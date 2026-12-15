@@ -17,13 +17,14 @@ namespace {
 constexpr double radians = std::numbers::pi / 180;
 using Json = nlohmann::json;
 
-std::string style_json(const BoundarySnapshot* snapshot) {
+std::string style_json(const BoundarySnapshot* snapshot,
+                       std::span<const OverlayPrimitive> primitives) {
     Json style = {{"version", 8}, {"sources", Json::object()}, {"layers", Json::array()}};
     style["layers"].push_back({{"id","base"}, {"type","background"},
                                 {"paint", {{"background-color","#172838"}}}});
-    if (!snapshot) return style.dump();
+
     unsigned index = 0;
-    for (const auto& region : snapshot->regions) {
+    if (snapshot) for (const auto& region : snapshot->regions) {
         const auto stroke = boundary_style(region.kind, region.emphasized);
         auto lines = Json::array();
         for (const auto& path : region.paths) {
@@ -44,6 +45,23 @@ std::string style_json(const BoundarySnapshot* snapshot) {
                        {"line-width",stroke.width_px},
                        {"line-dasharray",{period*fraction,period*(1-fraction)}}}}});
     }
+    for (const auto& primitive : primitives) {
+        const bool marker = primitive.vertices.size() == 1;
+        const auto id = "overlay-" + std::to_string(index++);
+        auto coords = Json::array();
+        for (const auto& p : primitive.vertices)
+            coords.push_back({p.longitude_rad/radians, p.latitude_rad/radians});
+        const Json geometry = {{"type",marker ? "Point" : "LineString"},
+                               {"coordinates",marker ? coords.at(0) : coords}};
+        style["sources"][id] = {{"type","geojson"}, {"data",geometry}};
+        char color[8];
+        std::snprintf(color, sizeof color, "#%06x", static_cast<unsigned>(primitive.rgb));
+        const std::string type = marker ? "circle" : "line";
+        Json paint = {{type+"-color",std::string(color)}, {type+"-opacity",primitive.opacity}};
+        if (marker) paint["circle-radius"] = primitive.size_px/2;
+        else paint["line-width"] = primitive.size_px;
+        style["layers"].push_back({{"id",id}, {"type",type}, {"source",id}, {"paint",paint}});
+    }
     return style.dump();
 }
 
@@ -54,7 +72,7 @@ public:
         if (!credit_ || !image_) throw std::invalid_argument("Missing MapLibre output sink");
     }
     RendererCapabilities capabilities() const noexcept override {
-        return {.styled_boundaries=true, .offscreen=true, .headless=true, .desktop_gl=true};
+        return {.styled_boundaries=true, .offscreen=true, .headless=true, .desktop_gl=true, .overlay_primitives=true};
     }
     CameraIf* camera() noexcept override { return this; }
     MapCamera view() const override {
@@ -74,14 +92,15 @@ private:
             .withBearing(std::remainder(pose.bearing_rad, 2*std::numbers::pi)/radians));
         return true;
     }
-    bool submit_frame(Viewport viewport, const BoundarySnapshot* snapshot) override {
+    bool submit_frame(Viewport viewport, const BoundarySnapshot* snapshot,
+                      std::span<const OverlayPrimitive> primitives) override {
         if (viewport.width_px > 16384 || viewport.height_px > 16384) return false;
         const mbgl::Size size{viewport.width_px, viewport.height_px};
         if (frontend_.getSize() != size) {
             frontend_.setSize(size);
             map_.setSize(size);
         }
-        auto style = style_json(snapshot);
+        auto style = style_json(snapshot, primitives);
         if (style != style_) {
             map_.getStyle().loadJSON(style);
             style_ = std::move(style);

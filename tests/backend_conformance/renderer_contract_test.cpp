@@ -12,12 +12,14 @@ public:
     explicit FakeRenderer(bool enabled) : enabled_(enabled) {}
 
     RendererCapabilities capabilities() const noexcept override {
-        return {.styled_boundaries = enabled_, .offscreen = true, .headless = true};
+        return {.styled_boundaries = enabled_, .offscreen = true, .headless = true,
+                .overlay_primitives = enabled_};
     }
     CameraIf* camera() noexcept override { return enabled_ ? this : nullptr; }
     MapCamera view() const override { return current_; }
 
     unsigned frames = 0;
+    std::size_t primitive_count = 0;
     Viewport size{};
     std::string credit;
     std::vector<BoundaryStyle> strokes;
@@ -28,8 +30,10 @@ private:
         current_ = request;
         return true;
     }
-    bool submit_frame(Viewport viewport, const BoundarySnapshot* snapshot) override {
+    bool submit_frame(Viewport viewport, const BoundarySnapshot* snapshot,
+                      std::span<const OverlayPrimitive> primitives) override {
         ++frames;
+        primitive_count = primitives.size();
         size = viewport;
         strokes.clear();
         credit.clear();
@@ -96,4 +100,12 @@ int main() {
         !backend.strokes.empty() || camera->view() != before) return 7;
     if (!renderer.render(size, &layer) || !renderer.render(size) ||
         !backend.credit.empty() || !backend.strokes.empty()) return 8;
+    Overlays overlays;
+    OverlaySnapshot scene;
+    scene.route.points = {{0,0},{1,1}};
+    scene.vehicle = VehicleFrame{{0,0}, {}};
+    overlays.replace(scene);
+    if (limited.render(size, nullptr, &overlays) || limited.frames != 1) return 9;
+    if (!renderer.render(size, &layer, &overlays) || backend.primitive_count != 3) return 10;
+    if (!renderer.render(size) || backend.primitive_count) return 11;
 }
