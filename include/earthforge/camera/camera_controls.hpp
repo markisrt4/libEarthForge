@@ -1,0 +1,58 @@
+#pragma once
+#include "earthforge/scene/overlays.hpp"
+
+namespace earthforge {
+/** @brief Ground-target camera controls on the renderer thread.
+ * The camera is borrowed for the lifetime of the controls. Tracking targets
+ * are resolved by identity on each frame, never by retained feature pointers.
+ */
+class CameraControls {
+public:
+    /** @brief Bind controls to a live map camera.
+     * @param camera Borrowed camera.
+     * @param math Navigation functions used for ground displacement.
+     * @param maximum_tilt_rad Largest allowed tilt from nadir in [0, pi/2].
+     * @throws std::invalid_argument Invalid tilt limit or missing projection.
+     */
+    CameraControls(CameraIf& camera, MotionMath math, double maximum_tilt_rad);
+    /** @brief Rotate about the current ground target.
+     * @param delta_rad Clockwise rotation.
+     * @return Whether accepted by the camera.
+     */
+    bool orbit(double delta_rad);
+    /** @brief Set absolute tilt while retaining ground target and zoom.
+     * @param tilt_rad Requested angle from nadir, clamped to the configured range.
+     * @return Whether accepted by the camera.
+     */
+    bool tilt(double tilt_rad);
+    /** @brief Pan relative to the view and suspend follow only on success.
+     * @param right_m Ground displacement to screen right in metres.
+     * @param up_m Ground displacement toward screen top in metres.
+     * @return Whether a displacement was applied.
+     */
+    bool pan(double right_m, double up_m);
+    /** @brief Explicitly resume vehicle tracking. */
+    void follow_vehicle();
+    /** @brief Select an aircraft by identity.
+     * @param icao Nonempty ICAO identity copied into the controller.
+     */
+    void track_aircraft(std::string icao);
+    /** @brief Suspend either follow mode after manual input. */
+    void suspend();
+    /** @brief Handle queued vehicle follow requests without undoing gestures.
+     * @param follow Whether the incoming camera command requests follow.
+     */
+    void camera_update(bool follow);
+    /** @brief Follow a current vehicle or aircraft, retaining orientation.
+     * @param state Validated current display snapshot.
+     * @return True when idle or applied. Missing targets hold the last camera position.
+     */
+    bool advance(const OverlaySnapshot& state);
+private:
+    CameraIf& camera_;
+    MotionMath math_;
+    double maximum_tilt_rad_;
+    VehicleFollow vehicle_;
+    std::string aircraft_;
+};
+}

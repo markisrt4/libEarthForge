@@ -1,0 +1,73 @@
+#include "earthforge/camera/camera_controls.hpp"
+#include "earthforge/scene/scene.hpp"
+#include <cmath>
+#include <limits>
+#include <numbers>
+#include <stdexcept>
+
+using namespace earthforge;
+namespace {
+/** @brief Simulated camera with a controllable refusal. */
+struct TestCamera final : CameraIf {
+    MapCamera pose{{}, 8, 0, 0};
+    bool reject = false;
+    MapCamera view() const override { return pose; }
+    bool apply_view(const MapCamera& value) override {
+        if (reject) return false;
+        pose = value;
+        return true;
+    }
+};
+/** @brief Synthetic provider supporting invalid replacement attempts. */
+struct Fixture final : BoundaryProviderIf {
+    std::string credit = "Synthetic attribution";
+    BoundarySnapshot load() override {
+        return {{{"Line", BoundaryKind::state, false, {{{0,0},{1,1}}}}}, credit};
+    }
+};
+}
+int main() {
+    Scene scene;
+    Fixture fixture;
+    scene.load_boundaries(fixture);
+    fixture.credit.clear();
+    try { scene.load_boundaries(fixture); return 1; } catch (const std::invalid_argument&) {}
+    if (scene.boundaries().snapshot().attribution != "Synthetic attribution") return 2;
+    scene.clear_boundaries();
+    if (!scene.boundaries().snapshot().regions.empty() ||
+        !scene.boundaries().snapshot().attribution.empty()) return 3;
+
+    constexpr double pi = std::numbers::pi;
+    TestCamera camera;
+    CameraControls controls(camera, {nullptr, [](GeographicPoint, double bearing, double range) {
+        if (std::abs(bearing - std::numbers::pi/2) > 1e-12 || range != 25)
+            throw std::logic_error("Wrong screen-relative pan");
+        return GeographicPoint{0.5,0.5};
+    }}, pi/3);
+    OverlaySnapshot state;
+    state.vehicle = VehicleFrame{{0.2,0.1}, {}};
+    Aircraft plane{};
+    plane.icao = "ABC123";
+    plane.position = {1,0};
+    state.aircraft.push_back(plane);
+    controls.track_aircraft(plane.icao);
+    controls.camera_update(true);
+    if (!controls.advance(state) || camera.pose.center != plane.position) return 4;
+    if (!controls.orbit(pi/2) || !controls.tilt(pi) || camera.pose.pitch_rad != pi/3 ||
+        camera.pose.center != plane.position || camera.pose.zoom_level != 8) return 5;
+    state.aircraft.clear();
+    if (!controls.advance(state) || camera.pose.center != plane.position) return 6;
+    camera.reject = true;
+    if (controls.pan(0,25)) return 7;
+    camera.reject = false;
+    plane.position = {-1,0};
+    state.aircraft.push_back(plane);
+    if (!controls.advance(state) || camera.pose.center != plane.position) return 8;
+    if (!controls.pan(0,25)) return 9;
+    controls.camera_update(true);
+    if (!controls.advance(state) || camera.pose.center != GeographicPoint{0.5,0.5}) return 10;
+    controls.follow_vehicle();
+    if (!controls.advance(state) || camera.pose.center != state.vehicle->position) return 11;
+    try { controls.tilt(std::numeric_limits<double>::infinity()); return 12; }
+    catch (const std::invalid_argument&) {}
+}

@@ -80,3 +80,20 @@ the complete snapshot before committing. RendererIf::render borrows the
 validated layer and resolves it into ordered point and line primitives.
 A backend lacking overlay_primitives rejects nonempty overlay requests
 before submission. See [native capabilities](native-backends.md).
+
+## Scene and camera controls
+
+Scene owns validated boundaries and overlays. Load via BoundaryProviderIf.
+A failed load preserves the last geometry and credit. Clearing removes both.
+The host samples vehicle motion, publishes overlay state, calls
+CameraControls::advance with that snapshot and submits Scene::render.
+Use one follow controller per camera. Hosts using OrcPresentation can leave
+its follow mode disabled when CameraControls owns tracking.
+
+CameraControls adapts ORC camera_controls.js to a ground-target map camera.
+Orbit retains the surface target. Absolute tilt clamps to the host limit.
+The host converts gestures to ground metres before pan. The controller rotates
+screen-relative displacement by the bearing and uses the supplied NavigationForge
+destination operation. A successful pan suspends tracking. Aircraft tracking
+locks onto a WGS84 ground position by ICAO and holds the last view while the
+target is absent. This is a map view, without a free-flight altitude model.
