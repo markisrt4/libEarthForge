@@ -4,7 +4,11 @@ Native, offline-first geospatial rendering for embedded Linux and desktop system
 
 ## Status
 
-**Foundation only.** No C++ renderer, benchmark executable, Python bindings, build targets, or backend integration is implemented yet. The existing OpenRoadCode renderers are under audit; nothing has been moved.
+The C++20 static core provides WGS84 polylines, boundary topology, validated layers and common styling. An optional offline GeoJSON adapter reads the OpenRoadCode boundary schema. Renderers, benchmarks and Python bindings remain planned.
+
+## Build requirements
+
+The default `earthforge` target requires CMake 3.20+ and a C++20 compiler. For `earthforge_geojson`, provide the nlohmann_json 3.10+ CMake package (Debian or Ubuntu package `nlohmann-json3-dev`) and configure with `-DEARTHFORGE_ENABLE_GEOJSON=ON`. CMake downloads nothing. With `BUILD_TESTING=ON`, this adds `geojson_boundary` alongside `boundary_geometry`. See [boundary migration](docs/component-migration.md) for the input contract.
 
 ## Purpose
 
@@ -59,4 +63,4 @@ See [architecture](docs/architecture.md), [SI policy](docs/units.md), [ORC sourc
 5. Run equivalent workloads on Ubuntu software rendering and Raspberry Pi 5 hardware.
 6. Integrate common routes, vehicles, aircraft, terrain, imagery and buildings incrementally.
 
-C++20 and CMake are the planned baseline. No backend dependencies are installed by this foundation commit. The library has an MIT license; upstream libraries and redistributed map data retain their own licenses and attribution requirements.
+The library has an MIT license; upstream libraries and redistributed map data retain their own licenses and attribution requirements.

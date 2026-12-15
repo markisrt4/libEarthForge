@@ -8,7 +8,7 @@ bool blank(const std::string& value) {
     return value.find_first_not_of(" \t\r\n") == std::string::npos;
 }
 }
-void BoundaryLayer::replace(BoundarySnapshot snapshot) {
+void validate_boundary_snapshot(const BoundarySnapshot& snapshot) {
     if (blank(snapshot.attribution) || snapshot.attribution.size() > 240
         || snapshot.regions.empty() || snapshot.regions.size() > 16)
         throw std::invalid_argument("Invalid boundary snapshot");
@@ -25,6 +25,9 @@ void BoundaryLayer::replace(BoundarySnapshot snapshot) {
             count += path.size();
         }
     }
+}
+void BoundaryLayer::replace(BoundarySnapshot snapshot) {
+    validate_boundary_snapshot(snapshot);
     snapshot_ = std::move(snapshot);
 }
 const BoundarySnapshot& BoundaryLayer::snapshot() const noexcept { return snapshot_; }

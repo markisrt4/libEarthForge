@@ -1,6 +1,11 @@
 #pragma once
 #include "earthforge/interfaces/boundary_provider_if.hpp"
 namespace earthforge {
+/** @brief Check the shared presentation limits without taking ownership.
+ * @param snapshot Attributed WGS84 geometry in radians.
+ * @throws std::invalid_argument Invalid metadata, geometry or collection size.
+ */
+void validate_boundary_snapshot(const BoundarySnapshot& snapshot);
 /** @brief Validated common boundary presentation state. */
 class BoundaryLayer {
 public:

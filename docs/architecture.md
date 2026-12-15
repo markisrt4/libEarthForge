@@ -18,7 +18,7 @@ OpenRoadCode and other consumers
 
 The common core must not link against MapLibre, osgEarth, Cesium Native, GLFW, ZeroMQ, or application-specific frameworks. Optional backends may own graphics contexts and native resources according to their engine's requirements.
 
-The proposed first vertical slice is an attributed state/country boundary dataset provider, topology/path processing, validated SI-radian polyline geometry, common boundary style/layer, and a fake renderer for deterministic core tests. Do not make geographic borders dependent on CesiumJS.
+The optional `earthforge_geojson` adapter owns input documents and privately uses nlohmann/json. It normalizes WGS84 positions before shared topology processing. The adapter and `BoundaryLayer` call the same snapshot validator. Renderers will consume validated paths and resolve `boundary_style(kind, emphasized)` without parsing datasets. The fake renderer and backend conformance suite remain planned.
 
 The existing ORC MapLibre executable is production-adjacent functionality: extract it incrementally while retaining its current host lifetime, message replay, event semantics, deployed styles and tile formats. ZeroMQ belongs in an optional transport adapter. Do not remove ORC's implementation before acceptance.
 

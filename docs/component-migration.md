@@ -2,6 +2,35 @@
 
 Source reference: OpenRoadCode feature/flight-camera at fc93ea03a60c7770a8c8eb09a824b3df26c3c83e.
 
-First slice ports the segment deduplication and maximal nonbranching path algorithm from apps/launchers/state_boundary_overlay.py and bounded snapshot validation from ui/navigation/boundary_overlay_state.py. Core inputs are WGS84 radians; no GeoJSON parsing or engine dependencies yet. Shared edges count distinct regions rather than repeated rings within a region; closed cycles are deterministic. Exact coordinate matching retains the original topology limitation (independently simplified edges may not match). No geographic datasets copied.
+First slice ports the segment deduplication and maximal nonbranching path algorithm from apps/launchers/state_boundary_overlay.py and bounded snapshot validation from ui/navigation/boundary_overlay_state.py. Core inputs are WGS84 radians with no engine dependencies. Shared edges count distinct regions rather than repeated rings within a region; closed cycles are deterministic. Exact coordinate matching retains the original topology limitation (independently simplified edges may not match). No geographic datasets copied.
 
-CMake builds a static core and synthetic boundary regression executable. Tests are authored, not executed. Pending: GeoJSON adapter and license review, original regression fixture parity, RendererIf, vehicle motion (navigation math ownership review), camera and MapLibre extraction.
+## GeoJSON ingestion and styling
+
+Reviewed OpenRoadCode master at `122937cd44fd3a5790bb4cb313849ae3f0bcd5c8`, including
+`apps/launchers/state_boundary_overlay.py`, `ui/navigation/boundary_overlay_state.py`,
+`frontends/web/cesium/boundary_overlay.js` and their Python and JavaScript regression cases.
+See the [upstream MIT notice](OpenRoadCode-LICENSE). The optional parser is
+[nlohmann/json](https://github.com/nlohmann/json) (MIT), supplied by the host.
+
+Link `earthforge_geojson` and supply UTF-8 file contents in order from
+`us_state_boundaries.geojson`, `world_country_boundaries.geojson` and
+`ca_province_territory_boundaries.geojson`. The caller owns asset selection and credit.
+To reproduce ORC's presentation with those assets, use
+
+```cpp
+earthforge::GeoJsonBoundaryProvider provider({
+    states_json, countries_json, provinces_json,
+    "Natural Earth 5.1.2 (public domain) · U.S. Census Bureau 2024 cartographic boundaries",
+    earthforge::StateEmphasis{"26", "Michigan"}
+});
+earthforge::BoundaryLayer layer;
+layer.replace(provider.load());
+```
+
+- Each document must be a nonempty FeatureCollection. Supply WGS84 longitude then latitude in degrees. Ingress converts numeric pairs to radians and ignores trailing ordinates. No reprojection or navigation calculations occur.
+- World LineString and MultiLineString features with FEATURECLA equal to `International boundary (verify)` form the first group. All others form the disputed group. Both must be present.
+- Polygon and MultiPolygon rings must cover the 50 reviewed Census GEOIDs exactly once per state. Only shared edges form the third group. Optional emphasis adds the selected state's complete outline. Omit emphasis for no highlight. Canadian lines come last.
+- Invalid input raises `std::invalid_argument` before layer replacement. Use trusted offline assets sized for memory. Parsing materializes JSON before applying presentation limits.
+- Backends should display the snapshot credit and apply ground clamping, sRGB color, opacity, pixel width and dash mask from the common style. Emphasis retains category-specific dashes.
+
+Synthetic cases cover the ordered groups, conversion, shared edges, emphasis, invalid input and stroke values. Maintainer validation with original assets remains pending, including ORC's 17 Canadian paths and geographic extent checks. No data redistribution rights are assumed. RendererIf and CameraIf are next.

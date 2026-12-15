@@ -1,8 +1,14 @@
+#include "earthforge/layers/boundary_style.hpp"
 #include "earthforge/layers/boundary_geometry_builder.hpp"
 #include "earthforge/layers/boundary_layer.hpp"
 #include <limits>
 #include <stdexcept>
 using namespace earthforge;
+static_assert(boundary_style(BoundaryKind::country, false) == BoundaryStyle{0xf1f5f8, 0.62, 1.8, 18, 0x0fff});
+static_assert(boundary_style(BoundaryKind::disputed, false) == BoundaryStyle{0xffca72, 0.7, 1.6, 12, 0x00ff});
+static_assert(boundary_style(BoundaryKind::state, false) == BoundaryStyle{0xe7eff6, 0.45, 1.25, 12, 0x000f});
+static_assert(boundary_style(BoundaryKind::state, true) == BoundaryStyle{0x59d8ff, 0.9, 2.5, 12, 0x000f});
+static_assert(boundary_style(BoundaryKind::country, true).dash_pattern == 0x0fff);
 int main() {
     const GeographicPoint a{0,0}, b{0.1,0}, c{0.1,0.1}, d{0,0.1},
         e{0.2,0}, f{0.2,0.1};
