@@ -1,0 +1,30 @@
+#pragma once
+#include "earthforge/interfaces/renderer_if.hpp"
+#include <functional>
+#include <memory>
+#include <span>
+#include <string_view>
+
+namespace earthforge {
+/** @brief Synchronously publish visible credit, empty to clear. Copy before returning. */
+using CreditSink = std::function<void(std::string_view)>;
+/** @brief Borrow tightly packed premultiplied RGBA8 until the callback returns. */
+using ImageSink = std::function<void(Viewport, std::span<const unsigned char>)>;
+
+/** @brief Create an offline MapLibre renderer on a dedicated run-loop thread.
+ * @param credit Required host attribution display.
+ * @param image Required output receiver.
+ * @return Headless backend owned and destroyed on this thread.
+ */
+std::unique_ptr<RendererIf> make_maplibre(CreditSink credit, ImageSink image);
+/** @brief Create an osgEarth window on the calling thread.
+ * @param credit Required host attribution display.
+ * @return Renderer owning its viewer and map node.
+ */
+std::unique_ptr<RendererIf> make_osgearth(CreditSink credit);
+/** @brief Create a Cesium Native WGS84 globe with OpenSceneGraph drawing.
+ * @param credit Required host attribution display.
+ * @return Renderer owning its viewer and ellipsoid mesh.
+ */
+std::unique_ptr<RendererIf> make_cesium_native(CreditSink credit);
+}

@@ -4,7 +4,7 @@ Native, offline-first geospatial rendering for embedded Linux and desktop system
 
 ## Status
 
-The C++20 static core provides WGS84 polylines, boundary topology, validated layers and common styling. `RendererIf` and `CameraIf` define frame submission and map camera control. An optional offline GeoJSON adapter reads the OpenRoadCode boundary schema. Native backends, benchmarks and Python bindings remain planned.
+The C++20 static core provides WGS84 polylines, boundary topology, validated layers and common styling. `RendererIf` and `CameraIf` define frame submission and map camera control. An optional offline GeoJSON adapter reads the OpenRoadCode boundary schema. Optional native boundary prototypes await maintainer validation. Python bindings remain planned.
 
 ## Build requirements
 
@@ -75,3 +75,6 @@ Python development headers and an initialized interpreter with
 
 The core also provides `Overlays` for aircraft, routes and POI hit state and
 `Catalog` for offline dataset selection. Neither requires additional packages.
+
+See [native backend setup and limitations](docs/native-backends.md) for the
+optional offline boundary prototypes and host graphics requirements.
