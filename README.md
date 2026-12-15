@@ -6,6 +6,12 @@ Native, offline-first geospatial rendering for embedded Linux and desktop system
 
 The C++20 static core provides scene management, orbit, tilt, screen-relative ground pan, vehicle and aircraft tracking, heading-aware marker geometry, WGS84 polylines, boundary topology, validated layers and common styling. `RendererIf` and `CameraIf` define frame submission and map camera control. An optional offline GeoJSON adapter reads the OpenRoadCode boundary schema. Optional native boundary prototypes await maintainer validation. Python bindings remain planned.
 
+## Container-first provisioning
+
+See the [native SDK workflow](docs/native-infrastructure.md) for pinned Linux
+builders, importing verified SDKs, lifecycle commands and viewer packaging.
+System package installation always requires explicit approval.
+
 ## Standalone viewer
 
 The [native viewer guide](docs/viewer.md) covers SDK setup, launch commands, keyboard and touch controls, and deterministic replay. The viewer uses SDL2 and the bundled [offline boundary datasets](data/boundaries/README.md). The three backends await maintainer build and display validation.

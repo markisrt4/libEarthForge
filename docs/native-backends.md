@@ -17,10 +17,8 @@ the renderer on its owning thread while host resources remain available.
 
 ## MapLibre
 
-The [SDK installer](viewer.md) supplies the imported target. Alternatively,
-a parent project or trusted EARTHFORGE_MAPLIBRE_CONFIG file can provide EARTHFORGE_MAPLIBRE_TARGET (default
-mbgl-core) exporting the matching mbgl headers, platform/default includes,
-backend definitions, headless implementation and transitive link dependencies.
+The [SDK driver](native-infrastructure.md) supplies the verified mbgl-core
+target, matching headers, platform definitions and link dependencies.
 The headless factory owns its run loop. Use a dedicated thread without another
 loop. A platform GL context may still require a display server. Image output
 is premultiplied RGBA8. The offline style uses a plain background, GeoJSON

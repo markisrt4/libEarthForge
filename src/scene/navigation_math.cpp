@@ -2,6 +2,7 @@
 #include <pybind11/embed.h>
 #include "earthforge/camera/navigation_runtime.hpp"
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <numbers>
 #include <stdexcept>
@@ -46,20 +47,22 @@ std::unique_ptr<NavigationRuntime> NavigationRuntime::start(std::string& error) 
     auto runtime = std::unique_ptr<NavigationRuntime>(new NavigationRuntime);
     try {
         if (!Py_IsInitialized()) {
-            if (!std::filesystem::exists(EARTHFORGE_PYTHON))
+            const char* interpreter = std::getenv("EARTHFORGE_RUNTIME_PYTHON");
+            if (!interpreter || !*interpreter) interpreter = EARTHFORGE_PYTHON;
+            if (!std::filesystem::exists(interpreter))
                 throw std::runtime_error("Configured Python is missing. Reconfigure the navigation build.");
             PyConfig config;
             PyConfig_InitIsolatedConfig(&config);
             config.install_signal_handlers = 0;
             config.parse_argv = 0;
-            auto status = PyConfig_SetBytesString(&config, &config.program_name, EARTHFORGE_PYTHON);
+            auto status = PyConfig_SetBytesString(&config, &config.program_name, interpreter);
             if (!PyStatus_Exception(status))
-                status = PyConfig_SetBytesString(&config, &config.executable, EARTHFORGE_PYTHON);
+                status = PyConfig_SetBytesString(&config, &config.executable, interpreter);
             if (PyStatus_Exception(status)) {
                 PyConfig_Clear(&config);
                 throw std::runtime_error("Unable to configure the Python interpreter");
             }
-            const char* argv[] = {EARTHFORGE_PYTHON};
+            const char* argv[] = {interpreter};
             py::initialize_interpreter(&config, 1, argv, false);
             runtime->owned_ = true;
         }

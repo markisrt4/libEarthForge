@@ -6,15 +6,23 @@ The viewer needs neither Chromium nor an OpenRoadCode checkout.
 
 ## Start with one backend
 
+Use the [shared native infrastructure](native-infrastructure.md). On a build
+machine with Docker or Podman and Python 3.11+, package one backend at a time.
+
 ```bash
-scripts/setup_native.sh --maplibre &&
-cmake --preset viewer-maplibre &&
-cmake --build --preset viewer-maplibre --parallel 2 &&
-build/viewer-maplibre/earthforge-viewer --backend maplibre
+python3 -I scripts/native_job.py package --backend maplibre
 ```
 
-Substitute osgearth or cesium throughout for an individual globe build. For one
-executable containing all three engines, provision and configure once.
+Extract the resulting viewer archive into a dedicated directory on a compatible
+Ubuntu host and run `./earthforge-viewer --backend maplibre`. Substitute osgearth
+or cesium when selecting the package and launching it. The launcher uses the
+bundled offline boundaries. For a complete ORC builder deployment, pass
+`--map-pack /path/to/build-output`. This overrides --boundaries. MapLibre also
+loads the local basemap, glyphs and labels. Globe adapters use the pack's
+administrative lines. Choose a recording inside the pack coverage.
+
+On an already provisioned development host with the pinned ABI, navigation
+venv, SDL2 and SDK prerequisites, the combined viewer remains available.
 
 ```bash
 scripts/setup_native.sh --all &&
@@ -66,26 +74,3 @@ The default [data directory](../data/boundaries/README.md) is resolved at
 configure time. Use --boundaries DIR after relocation or to supply the same
 three filenames, schemas and source credits.
 
-## Provisioning and reuse
-
-- The coordinator runs setup_host.sh with the selected profiles, setup_venv.sh
-  and install_maplibre.sh, install_osgearth.sh or install_cesium.sh. Combine
-  selectors. Use --skip-host or --skip-venv only for a prepared host. Install
-  quality tooling separately with scripts/install_forge_ci.sh.
-- Set EARTHFORGE_SDK_ROOT to an absolute path before setup and configuration
-  to relocate .sdk. Set BUILD_JOBS to limit SDK concurrency (default 2).
-  Use EARTHFORGE_VENV for the navigation environment. Only apt needs elevation.
-- Source checkouts and build trees are revision-specific. Repeating setup
-  reuses incremental builds. Each installer links a consumer without running
-  it before publishing a paths file. After changing compiler, SDK root or
-  triplet use a fresh CMake build tree. Cesium uses its upstream vcpkg pin and
-  needs substantial time and disk space for a first installation.
-- The MapLibre installer first inspects MAPLIBRE_SRC (default /src/maplibre-native)
-  and MAPLIBRE_BUILD (default build-linux-opengl under that tree, also accepts
-  ORC's BUILD_DIR). It checks the Git revision, source state, CMake options,
-  archives, headless object and linkage. A mismatch selects a separate pinned
-  build. It never configures or rebuilds the external tree. Keep the original
-  tree available when it is reused. A link check cannot establish GPU support.
-- To check a provisioned native target locally, set EARTHFORGE_CI_NATIVE to
-  maplibre, osgearth or cesium before the [Forge CI commands](validation.md).
-  Unset it before other builds.

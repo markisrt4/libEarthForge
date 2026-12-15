@@ -1,12 +1,14 @@
 # Host setup
 
+Use [container provisioning](native-infrastructure.md) by default. These optional
+host instructions require prior explicit approval for every system change.
 Ubuntu 24.04 is the baseline. The scripts support apt-based Debian and Ubuntu
 hosts with matching tool versions. Native Termux is outside this installer.
 Run from the repository root. Review the package list before provisioning.
 
 ```bash
 scripts/setup_host.sh --print
-scripts/setup_host.sh
+scripts/setup_host.sh --install
 scripts/setup_venv.sh
 scripts/install_forge_ci.sh
 ```
@@ -14,7 +16,7 @@ scripts/install_forge_ci.sh
 The default host selection includes C++ tools, JSON, navigation and quality.
 Use `--core` for a minimal installation. Combine `--extended`, `--navigation`,
 `--maplibre`, `--osgearth`, `--cesium` and `--quality` as needed. Use
-`--all --print` to inspect all groups. Only host installation invokes sudo.
+`--all --print` to inspect all groups. Without --install every profile is a plan only. Only approved host installation invokes sudo.
 The graphics groups supply SDL2 and OS prerequisites. The [viewer guide](viewer.md)
 covers SDK provisioning at the revisions in [dependencies.env](../dependencies.env).
 Application configuration never fetches an SDK.

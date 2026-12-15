@@ -20,12 +20,14 @@ namespace {
 constexpr double radians = std::numbers::pi / 180;
 using Json = nlohmann::json;
 
-std::string style_json(const BoundarySnapshot* snapshot,
+std::string style_json(Json style, const BoundarySnapshot* snapshot,
                        std::span<const OverlayPrimitive> primitives, std::size_t boundary_index) {
-    Json style = {{"version", 8}, {"sources", Json::object()}, {"layers", Json::array()}};
+    if (style.is_null()) {
+        style = {{"version", 8}, {"sources", Json::object()}, {"layers", Json::array()}};
     style["layers"].push_back({{"id","base"}, {"type","background"},
                                 {"paint", {{"background-color","#172838"}}}});
 
+    }
     unsigned index = 0;
     auto boundaries = [&] {
     if (snapshot) for (const auto& region : snapshot->regions) {
@@ -88,9 +90,11 @@ public:
     /** @brief Bind synchronous output callbacks.
      * @param credit Attribution receiver.
      * @param image Receiver of borrowed premultiplied frames.
+     * @param base_style Offline style from a map pack, or empty.
      */
-    MapLibreRenderer(CreditSink credit, ImageSink image)
+    MapLibreRenderer(CreditSink credit, ImageSink image, std::string base_style)
         : credit_(std::move(credit)), image_(std::move(image)) {
+        if (!base_style.empty()) base_ = Json::parse(base_style);
         if (!credit_ || !image_) throw std::invalid_argument("Missing MapLibre output sink");
     }
     RendererCapabilities capabilities() const noexcept override {
@@ -122,7 +126,7 @@ private:
             frontend_.setSize(size);
             map_.setSize(size);
         }
-        auto style = style_json(snapshot, primitives, boundary_index);
+        auto style = style_json(base_, snapshot, primitives, boundary_index);
         if (style != style_) {
             map_.getStyle().loadJSON(style);
             if (std::any_of(primitives.begin(), primitives.end(),
@@ -147,10 +151,11 @@ private:
     mbgl::Map map_{frontend_, mbgl::MapObserver::nullObserver(),
         mbgl::MapOptions().withMapMode(mbgl::MapMode::Static).withSize({1280,720}),
         mbgl::ResourceOptions()};
+    Json base_;
     std::string style_;
 };
 }
-std::unique_ptr<RendererIf> make_maplibre(CreditSink credit, ImageSink image) {
-    return std::make_unique<MapLibreRenderer>(std::move(credit), std::move(image));
+std::unique_ptr<RendererIf> make_maplibre(CreditSink credit, ImageSink image, std::string base_style) {
+    return std::make_unique<MapLibreRenderer>(std::move(credit), std::move(image), std::move(base_style));
 }
 }

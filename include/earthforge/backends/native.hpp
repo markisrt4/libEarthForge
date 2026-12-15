@@ -14,9 +14,10 @@ using ImageSink = std::function<void(Viewport, std::span<const unsigned char>)>;
 /** @brief Create an offline MapLibre renderer on a dedicated run-loop thread.
  * @param credit Required host attribution display.
  * @param image Required output receiver.
+ * @param base_style Optional local style from open_map_pack.
  * @return Headless backend owned and destroyed on this thread.
  */
-std::unique_ptr<RendererIf> make_maplibre(CreditSink credit, ImageSink image);
+std::unique_ptr<RendererIf> make_maplibre(CreditSink credit, ImageSink image, std::string base_style = {});
 /** @brief Create an osgEarth window on the calling thread.
  * @param credit Required host attribution display.
  * @param embedded Use a current host GL context. Host presents each frame and outlives the renderer.

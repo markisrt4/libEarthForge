@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Run maintainer workloads with the same image, ABI and SDK store as provisioning."""
+import argparse
+import sys
+sys.dont_write_bytecode = True
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sdk import LAYOUT, REPO, ROOT, container, run
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("job", choices=["quality", "parity", "asan", "ubsan", "package"])
+parser.add_argument("--backend", choices=list(LAYOUT))
+args = parser.parse_args()
+build = REPO / "build"
+build.mkdir(exist_ok=True)
+if build.is_symlink():
+    parser.error("Unsafe build directory")
+mounts = [(build, "/workspace/build")]
+reference = build / "orc-reference"
+if reference.is_dir() and not reference.is_symlink():
+    mounts.append((reference, "/workspace/build/orc-reference"))
+env = ["env", "EARTHFORGE_CI_OPTIONAL=1"]
+if args.backend:
+    run(REPO / "scripts/setup_native.sh", "--" + args.backend)
+    env += ["EARTHFORGE_SDK_ROOT=/sdk", "EARTHFORGE_CI_NATIVE=" + args.backend]
+    mounts.append((ROOT, "/sdk"))
+if args.job == "quality":
+    cmd = ["forge-ci", "validate"]
+elif args.job == "package":
+    if not args.backend:
+        parser.error("Select --backend for packaging")
+    cmd = ["bash", "scripts/package_viewer.sh", args.backend]
+else:
+    preset = "navigation" if args.job == "parity" else args.job
+    source = "-DEARTHFORGE_ORC_SOURCE=/workspace/build/orc-reference" if args.job == "parity" else ""
+    cmd = ["bash", "-ec", f"""
+        cmake --fresh --preset {preset} {source}
+        cmake --build --preset {preset} --parallel 2
+        ctest --preset {preset} --no-tests=error
+    """]
+container(args.backend or "extended", mounts, env + cmd, network=False)

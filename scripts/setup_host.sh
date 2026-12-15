@@ -3,11 +3,11 @@
 set -euo pipefail
 
 usage() {
-    printf '%s\n' 'Usage: scripts/setup_host.sh [--core] [--extended] [--navigation] [--maplibre] [--osgearth] [--cesium] [--quality] [--all] [--print]'
+    printf '%s\n' 'Usage: scripts/setup_host.sh [--core] [--extended] [--navigation] [--maplibre] [--osgearth] [--cesium] [--quality] [--all] [--print] [--install]'
 }
 packages=(build-essential cmake git pkg-config ca-certificates curl)
-extended=0 navigation=0 maplibre=0 globe=0 quality=0 print_only=0
-if (( $# == 0 )) || [[ $# == 1 && $1 == --print ]]; then extended=1; navigation=1; quality=1; fi
+extended=0 navigation=0 maplibre=0 globe=0 quality=0 print_only=0 approved=0
+if (( $# == 0 )) || [[ $# == 1 && ( $1 == --print || $1 == --install ) ]]; then extended=1; navigation=1; quality=1; fi
 for arg in "$@"; do
     case "$arg" in
         --core) ;;
@@ -18,6 +18,7 @@ for arg in "$@"; do
         --quality) quality=1 ;;
         --all) extended=1; navigation=1; maplibre=1; globe=1; quality=1 ;;
         --print) print_only=1 ;;
+        --install) approved=1 ;;
         --help|-h) usage; exit 0 ;;
         *) usage >&2; exit 2 ;;
     esac
@@ -37,7 +38,10 @@ fi
 mapfile -t packages < <(printf '%s\n' "${packages[@]}" | sort -u)
 printf 'Host packages:\n'
 printf '  %s\n' "${packages[@]}"
-if (( print_only )); then exit 0; fi
+if (( print_only || !approved )); then
+    echo "Plan only. Explicitly pass --install to approve system package changes."
+    exit 0
+fi
 if ! command -v apt-get >/dev/null || [[ -n "${TERMUX_VERSION:-}" || "${PREFIX:-}" == */com.termux/files/usr ]]; then
     printf 'This installer supports Debian/Ubuntu hosts, not native Termux.\n' >&2
     exit 1

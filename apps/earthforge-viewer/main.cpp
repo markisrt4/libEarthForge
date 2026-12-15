@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "scenario.hpp"
+#include "earthforge/datasets/map_pack.hpp"
 #include "earthforge/backends/native.hpp"
 #include "earthforge/camera/camera_controls.hpp"
 #include "earthforge/camera/navigation_runtime.hpp"
@@ -24,6 +25,7 @@ using Clock = std::chrono::steady_clock;
 struct Options {
     std::string backend, scenario; ///< Engine and optional offline paths.
     std::string boundaries = EARTHFORGE_BOUNDARIES; ///< Directory of attributed GeoJSON files.
+    std::string pack; ///< Optional complete ORC map-builder output directory.
     Viewport size{1280, 720}; ///< Fixed drawable dimensions in pixels.
     unsigned frames = 0; ///< Zero keeps the window open until quit.
     bool software = false; ///< Request Mesa software rendering.
@@ -49,6 +51,7 @@ Options parse(int argc, char** argv) {
         if (++i == argc) throw std::invalid_argument("Missing option value");
         if (key == "--backend") options.backend = argv[i];
         else if (key == "--scenario") options.scenario = argv[i];
+        else if (key == "--map-pack") options.pack = argv[i];
         else if (key == "--boundaries") options.boundaries = argv[i];
         else if (key == "--width") options.size.width_px = positive(argv[i]);
         else if (key == "--height") options.size.height_px = positive(argv[i]);
@@ -104,9 +107,9 @@ void require_sdl(bool success) {
     if (!success) throw std::runtime_error(SDL_GetError());
 }
 
-std::unique_ptr<RendererIf> renderer_for(const std::string& name, CreditSink credit, ImageSink image) {
+std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::string& style, CreditSink credit, ImageSink image) {
 #ifdef EARTHFORGE_MAPLIBRE
-    if (name == "maplibre") return make_maplibre(credit, image);
+    if (name == "maplibre") return make_maplibre(credit, image, style);
 #endif
 #ifdef EARTHFORGE_OSGEARTH
     if (name == "osgearth") return make_osgearth(credit, true);
@@ -114,6 +117,7 @@ std::unique_ptr<RendererIf> renderer_for(const std::string& name, CreditSink cre
 #ifdef EARTHFORGE_CESIUM
     if (name == "cesium") return make_cesium_native(credit, true);
 #endif
+    (void)style;
     (void)credit;
     (void)image;
     throw std::invalid_argument("Unknown or disabled backend: " + name);
@@ -188,7 +192,12 @@ struct Controls {
     }
 };
 
-void run(const Options& options) {
+void run(Options options) {
+    MapPack pack;
+    if (!options.pack.empty()) {
+        pack = open_map_pack(options.pack);
+        options.boundaries = pack.boundaries.string();
+    }
     Scene scene;
     const auto frames = populate(scene, options);
     const auto size = options.size;
@@ -213,7 +222,8 @@ void run(const Options& options) {
             SDL_TEXTUREACCESS_STREAMING, size.width_px, size.height_px), SDL_DestroyTexture);
     require_sdl(globe || bool(texture));
     std::string credit;
-    auto renderer = renderer_for(options.backend, [&](std::string_view text) { credit = text; },
+    auto renderer = renderer_for(options.backend, pack.style, [&](std::string_view text) { credit = text;
+            if (!pack.style.empty() && !globe) credit += " · © OpenStreetMap contributors · ODbL"; },
         [&](Viewport viewport, std::span<const unsigned char> image) {
             if (image.size() != 4ULL*viewport.width_px*viewport.height_px)
                 throw std::runtime_error("Incomplete MapLibre frame");

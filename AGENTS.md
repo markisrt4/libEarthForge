@@ -55,9 +55,10 @@ Adapted from mature OpenRoadCode, libSDRForge, libMusicForge and libNetworkForge
 
 ## Build, documentation, quality
 
-- Provision host dependencies through scripts/setup_host.sh before configuring a fresh machine. Keep its profiles, pinned dependency manifest and setup documentation synchronized with every new build requirement. Use scripts/setup_native.sh for selected SDKs, scripts/setup_venv.sh for navigation and scripts/install_forge_ci.sh for quality tooling. Reuse verified installations. Never silently install dependencies during application configuration or bypass the execution policy below.
-
-- C++20 + CMake are proposed. Keep per-backend dependencies optional and pinned; record third-party and data attribution. Provide host dependency installers once build targets exist.
+- Container-first provisioning is mandatory. Always audit existing ORC and Forge infrastructure before adding tooling. Use scripts/setup_native.sh and the shared image for SDKs. Never install system packages without explicit maintainer approval. scripts/setup_host.sh is plan-only unless --install is supplied. Do not provision a host venv as a side effect of SDK selection.
+- Keep dependencies.env authoritative for source revisions, OCI base digest, archive snapshot and toolchain. Update recipes, ABI checks, notices, regression cases and docs together. Reuse verified artifacts across repositories. Reject missing pins, mismatched targets, ABI changes and checksum failures. Never fall back to an arbitrary host SDK or compile another MapLibre copy for a consumer.
+- Use the existing ORC tools/map_builder outputs read-only. Keep runtime packages independent of development checkouts and container engines. Restrict cleanup to one explicitly selected SDK after confirmation. Preserve documentation, sanitizer, nomenclature and quality gates.
+- Use C++20 and CMake. Keep backend dependencies optional and preserve third-party and data attribution.
 - Add deterministic, offline core tests and common backend-conformance tests with explicit capability expectations.
 - Keep physical hardware tests separate from portable tests; prefer GitHub Actions Ubuntu runners for automated quality validation.
 - Benchmark identical datasets, quality, trajectories and resolutions. Report GPU/driver, frame-time percentiles, first frame, CPU, memory and stability; do not invent results.

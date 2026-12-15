@@ -159,3 +159,18 @@ Only CPU geometry crosses the shared interface. The viewer releases renderers
 and textures before their contexts, the window and SDL. The navigation runtime
 outlives the loop. GPU handles stay within one compatible context. Screen-space
 dash distances depend on the camera and are recomputed by the globe renderer.
+
+## Build and runtime boundary
+
+The [shared SDK lifecycle](native-infrastructure.md) separates the networked
+producer, immutable artifacts, offline consumers and viewer deployment.
+One lock and one recipe per engine feed both local and CI builds. Application
+configuration checks content and compiler compatibility before loading vendor
+configuration. A platform or recipe change selects another artifact directory.
+
+ORC tools/map_builder owns PBF processing, tile generation, glyph installation,
+reference assets and the deployment manifest. The EarthForge map-pack adapter
+reads the deployed schema, relocates the approved offline sources and keeps the
+builder's basemap layers. EarthForge supplies the common overlay geometry and
+credits. No navigation service, ORC checkout or container daemon participates
+in the viewer loop.

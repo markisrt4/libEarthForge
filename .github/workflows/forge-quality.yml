@@ -26,20 +26,11 @@ jobs:
           path: build/orc-reference
           sparse-checkout: apps/map_renderer/src
           persist-credentials: false
-      - run: scripts/setup_host.sh --quality --extended --navigation
-      - run: scripts/install_forge_ci.sh
-      - run: scripts/setup_venv.sh
-      - name: Forge CI with optional JSON, ORC and embedded navigation adapters
-        env:
-          EARTHFORGE_CI_OPTIONAL: "1"
-          EARTHFORGE_VENV: ${{ github.workspace }}/.venv
-        run: .venv-quality/bin/forge-ci validate
+      - run: python3 -IB tests/sdk_lifecycle.py
+      - run: python3 -I scripts/native_job.py quality
       - name: Exercise optional navigation and JSON adapters
         if: success() || failure()
-        run: |
-          cmake --preset navigation -DEARTHFORGE_ORC_SOURCE="$GITHUB_WORKSPACE/build/orc-reference"
-          cmake --build --preset navigation
-          ctest --preset navigation --no-tests=error
+        run: python3 -I scripts/native_job.py parity
   sanitizer:
     runs-on: ubuntu-24.04
     strategy:
@@ -50,28 +41,36 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - run: scripts/setup_host.sh --extended
-      - run: cmake --preset ${{ matrix.preset }}
-      - run: cmake --build --preset ${{ matrix.preset }} --parallel 2
-      - run: ctest --preset ${{ matrix.preset }} --no-tests=error
+      - run: python3 -I scripts/native_job.py ${{ matrix.preset }}
   native:
     if: github.event_name == 'workflow_dispatch' && inputs.native
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
         backend: [maplibre, osgearth, cesium]
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - run: scripts/setup_host.sh --quality --navigation --${{ matrix.backend }}
-      - run: scripts/install_forge_ci.sh
-      - run: scripts/setup_native.sh --skip-host --${{ matrix.backend }}
-      - name: Check viewer, benchmark and backend with Forge CI
-        env:
-          EARTHFORGE_CI_OPTIONAL: "1"
-          EARTHFORGE_CI_NATIVE: ${{ matrix.backend }}
-          EARTHFORGE_VENV: ${{ github.workspace }}/.venv
-        run: .venv-quality/bin/forge-ci validate
+      - run: python3 -I scripts/native_job.py quality --backend ${{ matrix.backend }}
+      - run: python3 -I scripts/native_job.py package --backend ${{ matrix.backend }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: viewer-${{ matrix.backend }}-${{ matrix.runner }}
+          path: build/*-viewer.tar.gz*
+          if-no-files-found: error
+      - name: Archive verified SDK with relative links
+        run: |
+          scripts/setup_native.sh --${{ matrix.backend }} --export build/sdk
+          tar -C build/sdk -czf build/sdk.tar.gz .
+          sha256sum build/sdk/manifest.json > build/manifest.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sdk-${{ matrix.backend }}-${{ matrix.runner }}
+          path: |
+            build/sdk.tar.gz
+            build/manifest.sha256
+          if-no-files-found: error

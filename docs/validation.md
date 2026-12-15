@@ -16,6 +16,21 @@ else
 fi
 ```
 
+## Container jobs
+
+After synchronizing, run the same isolated jobs used by the workflow.
+Parity requires the pinned ORC reference under build/orc-reference.
+The optional backend jobs use native Linux runners of each architecture.
+
+```bash
+python3 -IB tests/sdk_lifecycle.py
+python3 -I scripts/native_job.py quality
+python3 -I scripts/native_job.py asan
+python3 -I scripts/native_job.py ubsan
+python3 -I scripts/native_job.py parity
+python3 -I scripts/native_job.py quality --backend maplibre
+```
+
 ## Portable builds
 
 Use CMake 3.20+, Unix Makefiles and a C++20 compiler. The presets have separate
@@ -25,8 +40,8 @@ configuration time. No packages are installed or downloaded by these options.
 | Preset | Enabled adapter options | Additional requirements | Registered tests |
 |---|---|---|---|
 | core | None | None | 10 |
-| extended | EARTHFORGE_ENABLE_GEOJSON, EARTHFORGE_ENABLE_ORC | nlohmann_json 3.10+ CMake package | 12 |
-| navigation | extended plus EARTHFORGE_ENABLE_NAVIGATION | Python 3.12+ interpreter and development files, pybind11 CMake package, importable navigationforge.geospatial and navigationforge.camera | 14 |
+| extended | EARTHFORGE_ENABLE_GEOJSON, EARTHFORGE_ENABLE_ORC | nlohmann_json 3.10+ CMake package | 13 |
+| navigation | extended plus EARTHFORGE_ENABLE_NAVIGATION | Python 3.12+ interpreter and development files, pybind11 CMake package, importable navigationforge.geospatial and navigationforge.camera | 15 |
 
 Additional presets use the same configure, build and test names. release builds
 the core in Release. geojson and orc select single adapters. maplibre, osgearth

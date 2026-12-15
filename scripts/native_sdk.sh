@@ -6,7 +6,8 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$repo/dependencies.env"
 trap 'echo "SDK setup failed in ${BASH_SOURCE[0]##*/} at line $LINENO: $BASH_COMMAND" >&2' ERR
 die() { echo "$*" >&2; exit 1; }
-root="$(realpath -m "${EARTHFORGE_SDK_ROOT:-$repo/.sdk}")"
+root=/tmp/native
+[[ ${FORGE_BUILD_STAGE:-} == /out ]] || die "Run setup_native.sh"
 jobs="${BUILD_JOBS:-2}"
 [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || die "BUILD_JOBS must be a positive integer"
 for tool in git cmake ninja; do
@@ -37,7 +38,7 @@ prepare_sdk() {
     base="$root/$1-$3"
     src="$base/source"
     build="$base/build"
-    prefix="$base/prefix"
+    prefix=/out/prefix
     checkout_sdk "$src" "$2" "$3"
 }
 install_sdk() {
@@ -46,18 +47,8 @@ install_sdk() {
     cmake --build "$build" --parallel "$jobs"
     cmake --install "$build"
 }
-publish_sdk() {
-    local name="$1"
-    shift
-    for path in "$@"; do
-        [[ -d "$path" && "$path" != *';'* && "$path" != *$'\n'* ]] || die "Invalid SDK path: $path"
-    done
-    local staging
-    staging="$(mktemp -d "$root/.$name.XXXXXX")" || return 1
-    printf '%s\n' "$@" > "$staging/$name.paths" || return 1
-    EARTHFORGE_SDK_ROOT="$staging" cmake --fresh -S "$repo/cmake/sdk-probe" \
-        -B "$root/probe-$name" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBACKEND="$name" || return 1
-    mv "$staging/$name.paths" "$root/$name.paths" || return 1
-    rmdir "$staging"
-    echo "$name ready under $root"
+collect_notices() {
+    mkdir -p /out/licenses
+    cd "$src"
+    find . -type f \( -iname 'license*' -o -iname 'notice*' -o -iname 'copying*' \) -exec cp --parents {} /out/licenses/ \;
 }
