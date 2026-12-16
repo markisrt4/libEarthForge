@@ -6,9 +6,10 @@ backend="${1:?expected backend}"
 case "$backend" in maplibre|osgearth|cesium) ;; *) exit 2 ;; esac
 preset="viewer-$backend"
 unset EARTHFORGE_CI_NATIVE
-cmake --fresh --preset "$preset" -DCMAKE_SKIP_RPATH=ON
+cmake --preset "$preset" -DCMAKE_SKIP_RPATH=ON
 cmake --build --preset "$preset" --target earthforge-viewer --parallel "${BUILD_JOBS:-2}"
-stage="$(mktemp -d)"
+stage="$(mktemp -d "$PWD/build/.viewer-stage.XXXXXXXX")"
+trap 'rm -rf -- "$stage"' EXIT
 mkdir -p "$stage"/{bin,lib,share,python/bin,python/lib/python3.12/site-packages}
 cp "build/$preset/earthforge-viewer" "$stage/bin/"
 cp -R data/boundaries "$stage/share/"
@@ -32,8 +33,13 @@ export LD_LIBRARY_PATH="$base/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 exec "$base/bin/earthforge-viewer" --boundaries "$base/share/boundaries" "$@"
 LAUNCH
 chmod +x "$stage/earthforge-viewer"
-LD_LIBRARY_PATH="$stage/lib" ldd "$stage/bin/earthforge-viewer" |
-    sed -E 's/ \(0x[0-9a-f]+\)//g; s|/tmp/[^/]+/lib/|lib/|g' > "$stage/share/runtime-libraries.txt"
+if ! LD_LIBRARY_PATH="$stage/lib" ldd "$stage/bin/earthforge-viewer" > "$stage/dependencies.log" 2>&1; then
+    cat "$stage/dependencies.log" >&2
+    echo "Runtime dependency inspection failed in $stage" >&2
+    exit 1
+fi
+sed -E 's/ \(0x[0-9a-f]+\)//g; s|/workspace/build/\.viewer-stage\.[^/]+/lib/|lib/|g' "$stage/dependencies.log" > "$stage/share/runtime-libraries.txt"
+rm "$stage/dependencies.log"
 if grep -F 'not found' "$stage/share/runtime-libraries.txt"; then exit 1; fi
 archive="build/$(basename "$payload")-viewer.tar.gz"
 tar --sort=name --mtime=@0 --owner=0 --group=0 --exclude=__pycache__ -C "$stage" -czf "$archive" .
