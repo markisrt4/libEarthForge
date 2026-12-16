@@ -20,7 +20,12 @@ Podman. Set CONTAINER_ENGINE=podman for rootless Podman. Use BUILD_JOBS to set
 SDK build concurrency. Package operations run in the builder. On a host,
 scripts/setup_host.sh only lists packages unless the maintainer explicitly
 approves --install. The SDK coordinator never invokes host apt or creates a host
-environment.
+environment. A separate trust-bootstrap stage uses the pinned base image's
+signed Ubuntu archive to obtain the CA bundle before accessing the HTTPS
+snapshot. Only the bundle crosses stages; the final image installs packages
+from the pinned snapshot. The bootstrap trust bundle can change with Ubuntu
+archive updates; TLS and APT signature verification remain enabled. APT index
+fetch failures are fatal.
 
 ```bash
 export EARTHFORGE_SDK_ROOT="$PWD/.sdk"

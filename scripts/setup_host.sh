@@ -48,7 +48,7 @@ if ! command -v apt-get >/dev/null || [[ -n "${TERMUX_VERSION:-}" || "${PREFIX:-
 fi
 apt=(apt-get)
 if (( EUID != 0 )); then apt=(sudo apt-get); fi
-"${apt[@]}" update
+"${apt[@]}" -o APT::Update::Error-Mode=any update
 "${apt[@]}" install -y --no-install-recommends "${packages[@]}"
 if (( navigation )); then
     if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 12))'; then
