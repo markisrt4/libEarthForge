@@ -105,7 +105,13 @@ def run(*args, **kwargs):
     subprocess.run(args, check=True, **kwargs)
 
 
-def container(profile, mounts, command, network=True):
+def workspace(name, image):
+    """Isolate mutable compilation state by recipe and actual builder image."""
+    image_key = hashlib.sha256(image.encode()).hexdigest()
+    return ROOT / "work" / key(name) / image_key
+
+
+def container(profile, mounts, command, network=True, persistent=False):
     engine = os.environ.get("CONTAINER_ENGINE", "docker")
     if engine not in ("docker", "podman"):
         raise ValueError("Select docker or podman")
@@ -132,8 +138,13 @@ def container(profile, mounts, command, network=True):
         args.append("--userns=keep-id")
     if not network:
         args.extend(["--network=none", "--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev"])
+    if persistent:
+        work = workspace(profile, image)
+        work.mkdir(parents=True, exist_ok=True)
+        mounts = [*mounts, (work, "/native-work")]
+        args.extend(["-e", "FORGE_NATIVE_WORK=/native-work"])
     for path, dest in mounts:
-        mode = "rw" if dest in ("/workspace/build", "/out") else "ro"
+        mode = "rw" if dest in ("/workspace/build", "/out", "/native-work") else "ro"
         args.extend(["-v", f"{path}:{dest}:{mode}"])
     run(*args, image, *command)
 
@@ -194,7 +205,7 @@ def process(name, args):
                     bash scripts/sdk/{name}.sh
                     python3 -I scripts/sdk.py --{name} --seal
                     cmake -S cmake/sdk-probe -B /tmp/probe -G Ninja -DBACKEND={name} -DCMAKE_BUILD_TYPE=Release
-                """])
+                """], persistent=True)
                 expected = digest(stage / "manifest.json")
             verify(name, stage, expected)
             stage.rename(folder)

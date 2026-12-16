@@ -16,7 +16,9 @@ for dir in include src platform/default/include vendor/unordered_dense/include \
     cp -RL "$dir/." "/out/source/$dir/"
 done
 cd "$build"
+# The pinned upstream vendor recipe forces MLT_WITH_FASTPFOR=OFF.
+grep -q "^MLT_WITH_FASTPFOR:BOOL=OFF$" CMakeCache.txt || die "Unexpected FastPFOR configuration"
 mkdir -p /out/lib
 cp --parents libmbgl-core.a libmbgl-vendor-{parsedate,csscolorparser,nunicode,sqlite}.a \
-    libmbgl-{harfbuzz,freetype}.a vendor/maplibre-tile-spec/cpp/lib{mlt-cpp,fastpfor-lib}.a /out/lib
+    libmbgl-{harfbuzz,freetype}.a vendor/maplibre-tile-spec/cpp/libmlt-cpp.a /out/lib
 collect_notices

@@ -93,3 +93,14 @@ and local style inputs. Full tile coverage, provenance and geographic validation
 remain the map builder's responsibility. MapLibre uses local MBTiles and glyphs.
 Globe adapters consume the boundary subset. Routing graphs, elevation, imagery
 and building packs remain outside this adapter.
+
+## Incremental SDK recovery
+
+Production mounts a persistent `work/<SDK identity>/<builder image hash>` directory
+at `/native-work`. Source checkouts, build trees and available ccache state survive
+failed packaging and link probes. Retry the same setup command; Ninja reuses
+completed objects. Each attempt packages into a fresh staging payload and only
+publishes after verification and the consumer link probe. Recipe or image changes
+select a new workspace. Work directories are not SDK artifacts and are not removed
+by published SDK cleanup. Stop active builds before manually removing a work tree.
+The pinned MapLibre vendor recipe disables FastPFOR; only the MLT archive is exported.

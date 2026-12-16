@@ -78,3 +78,7 @@ Do not execute tests, builds, lint, formatting checks, benchmarks, validation sc
 - Show actual stdout and stderr, keep temporary diagnostics in `$TMPDIR` (Termux `$PREFIX/tmp` fallback), not `$HOME` or a hardcoded `/tmp`.
 - Prefer `forge-clipboard` or fallback `termux-clipboard-set`; copy output not command text, preserve the original exit status, and never use a live clipboard pipeline for USB-sensitive operations.
 - Do not expose credentials, identifying machine paths, or precise location in diagnostics.
+
+Native SDK production must retain incremental workspaces isolated by recipe and
+builder image. Keep mutable build state separate from verified SDK payloads;
+failed packaging or probes must not publish incomplete artifacts.

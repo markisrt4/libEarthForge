@@ -6,7 +6,7 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$repo/dependencies.env"
 trap 'echo "SDK setup failed in ${BASH_SOURCE[0]##*/} at line $LINENO: $BASH_COMMAND" >&2' ERR
 die() { echo "$*" >&2; exit 1; }
-root=/tmp/native
+root="${FORGE_NATIVE_WORK:-/tmp/native}"
 [[ ${FORGE_BUILD_STAGE:-} == /out ]] || die "Run setup_native.sh"
 jobs="${BUILD_JOBS:-2}"
 [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || die "BUILD_JOBS must be a positive integer"
@@ -17,6 +17,11 @@ version="$(cmake --version | head -n 1)"
 version="${version##* }"
 dpkg --compare-versions "$version" ge 3.25 || die "Native provisioning requires CMake 3.25+"
 mkdir -p "$root"
+if command -v ccache >/dev/null; then
+    export CCACHE_DIR="$root/ccache"
+    export CMAKE_CXX_COMPILER_LAUNCHER=ccache
+    export CMAKE_C_COMPILER_LAUNCHER=ccache
+fi
 checkout_sdk() {
     local dir="$1" slug="$2" rev="$3"
     if [[ ! -e "$dir/.git" ]]; then

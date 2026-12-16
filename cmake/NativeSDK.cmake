@@ -47,7 +47,7 @@ function(earthforge_maplibre_sdk)
     MLN_RENDER_BACKEND_OPENGL=1 MLN_USE_UNORDERED_DENSE=1 MLN_WITH_WAYLAND=1
     RAPIDJSON_HAS_STDSTRING=1 WL_EGL_PLATFORM)
   foreach(archive IN ITEMS libmbgl-core.a libmbgl-vendor-parsedate.a
-      vendor/maplibre-tile-spec/cpp/libmlt-cpp.a vendor/maplibre-tile-spec/cpp/libfastpfor-lib.a
+      vendor/maplibre-tile-spec/cpp/libmlt-cpp.a
       libmbgl-vendor-csscolorparser.a libmbgl-harfbuzz.a libmbgl-freetype.a
       libmbgl-vendor-nunicode.a libmbgl-vendor-sqlite.a)
     if(NOT EXISTS "${build}/${archive}")

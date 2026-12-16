@@ -14,6 +14,13 @@ spec.loader.exec_module(sdk)
 
 
 class Lifecycle(unittest.TestCase):
+    def test_workspace_identity(self):
+        first = sdk.workspace("maplibre", "sha256:" + "a"*64)
+        self.assertEqual(first, sdk.workspace("maplibre", "sha256:" + "a"*64))
+        self.assertNotEqual(first, sdk.workspace("maplibre", "sha256:" + "b"*64))
+        self.assertNotEqual(first, sdk.workspace("osgearth", "sha256:" + "a"*64))
+        self.assertTrue(first.is_relative_to(sdk.ROOT / "work"))
+
     def test_import_integrity_and_cleanup(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "source"
