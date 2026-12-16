@@ -36,16 +36,10 @@ else:
     preset = "navigation" if args.job == "parity" else args.job
     source = "-DEARTHFORGE_ORC_SOURCE=/workspace/build/orc-reference" if args.job == "parity" else ""
     target = "--target orc_motion_parity_test" if args.job == "parity" else ""
-    selection = "-R '^orc_motion_parity
+    selection = "-R '^orc_motion_parity$'" if args.job == "parity" else ""
+    cmd = ["bash", "-ec", f"""
         cmake --fresh --preset {preset} {source}
         cmake --build --preset {preset} --parallel 2 {target}
         ctest --preset {preset} --no-tests=error {selection}
-    """]
-container(args.backend or "extended", mounts, env + cmd, network=False)
-" if args.job == "parity" else ""
-    cmd = ["bash", "-ec", f"""
-        cmake --fresh --preset {preset} {source}
-        cmake --build --preset {preset} --parallel 2
-        ctest --preset {preset} --no-tests=error
     """]
 container(args.backend or "extended", mounts, env + cmd, network=False)
