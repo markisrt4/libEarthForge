@@ -28,6 +28,7 @@ struct Options {
     std::string pack; ///< Optional complete ORC map-builder output directory.
     Viewport size{1280, 720}; ///< Fixed drawable dimensions in pixels.
     unsigned frames = 0; ///< Zero keeps the window open until quit.
+    bool fit_display = false; ///< Fit the requested aspect ratio to the usable display.
     bool software = false; ///< Request Mesa software rendering.
 };
 
@@ -44,6 +45,10 @@ Options parse(int argc, char** argv) {
     Options options;
     for (int i = 1; i < argc; ++i) {
         const std::string_view key(argv[i]);
+        if (key == "--fit-display" || key == "--fixed-size") {
+            options.fit_display = key == "--fit-display";
+            continue;
+        }
         if (key == "--software") {
             options.software = true;
             continue;
@@ -200,7 +205,21 @@ void run(Options options) {
     }
     Scene scene;
     const auto frames = populate(scene, options);
-    const auto size = options.size;
+    auto size = options.size;
+    if (options.fit_display) {
+        SDL_Rect usable{};
+        if (SDL_GetDisplayUsableBounds(0, &usable) == 0 && usable.w > 0 && usable.h > 0) {
+            // Leave room for window-manager decorations and never upscale the target.
+            const double scale = std::min({1.0,
+                std::max(1, usable.w - 30) / static_cast<double>(size.width_px),
+                std::max(1, usable.h - 30) / static_cast<double>(size.height_px)});
+            size.width_px = std::max(1u, static_cast<unsigned>(size.width_px * scale));
+            size.height_px = std::max(1u, static_cast<unsigned>(size.height_px * scale));
+        } else {
+            std::cerr << "EarthForge: display bounds unavailable; using requested size\n";
+        }
+    }
+    std::cerr << "EarthForge viewport: " << size.width_px << "x" << size.height_px << '\n';
     const bool globe = options.backend != "maplibre";
     if (globe) {
         require_sdl(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3) == 0);

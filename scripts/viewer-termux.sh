@@ -7,7 +7,7 @@ viewer=(env -u LIBGL_ALWAYS_SOFTWARE \
     MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink \
     ./build/viewer-termux/earthforge-viewer --backend maplibre \
     --map-pack "${EARTHFORGE_MAP_PACK:-$HOME/.local/share/openroadcode}" \
-    --scenario data/detroit.scenario --width 1050 --height 590 "$@")
+    --scenario data/detroit.scenario --fit-display --width 1280 --height 720 "$@")
 
 # Match runOrcUi: launch the viewer, then foreground the existing X11 activity.
 # Keep a direct execution path for unattended benchmarks or remote sessions.
