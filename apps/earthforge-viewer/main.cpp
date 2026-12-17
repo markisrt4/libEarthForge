@@ -39,6 +39,7 @@ struct Options {
     bool benchmark = false; ///< Emit aggregate timing report.
     unsigned frames = 0; ///< Zero keeps the window open until quit.
     bool fit_display = false; ///< Fit the requested aspect ratio to the usable display.
+    bool linear_window = false; ///< Diagnostic: disable automatic sRGB writes when supported.
     bool input_debug = false; ///< Log input event types and gesture delivery.
     bool touch_controls = false; ///< Optional in-window touch controls.
     bool gpu_window = false; ///< Experimental direct MapLibre presentation.
@@ -62,6 +63,7 @@ Options parse(int argc, char** argv) {
             options.fit_display = key == "--fit-display";
             continue;
         }
+        if (key == "--linear-window") { options.linear_window = true; continue; }
         if (key == "--input-debug") { options.input_debug = true; continue; }
         if (key == "--touch-controls") { options.touch_controls = true; continue; }
         if (key == "--gpu-window") { options.gpu_window = true; continue; }
@@ -267,11 +269,12 @@ struct Controls {
         mode = "vehicle";
     }
     void north() {
-        if (!flight) {
-            auto view = camera.view();
-            view.bearing_rad = 0;
-            camera.set_view(view);
-        }
+        flight.reset();
+        ground.suspend();
+        mode = "manual";
+        auto view = camera.view();
+        view.bearing_rad = 0;
+        camera.set_view(view);
     }
     bool button(double x,double y,Viewport size) {
         if (!embedded) return false;
@@ -329,7 +332,12 @@ struct Controls {
         if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) button_drag=false;
         if (event.type == SDL_MOUSEMOTION && event.motion.which != SDL_TOUCH_MOUSEID &&
             !button_drag && (event.motion.state & SDL_BUTTON_LMASK)) drag(event.motion.xrel, event.motion.yrel);
-        if (event.type == SDL_MOUSEWHEEL) zoom(event.wheel.y*0.25);
+        if (event.type == SDL_MOUSEWHEEL) {
+            const double direction = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1 : 1;
+            zoom(direction*event.wheel.preciseY*0.25);
+        }
+        if (event.type == SDL_MULTIGESTURE && fingers.size()<2 && event.mgesture.numFingers==2)
+            zoom(event.mgesture.dDist*8);
         if (event.type == SDL_FINGERDOWN || event.type == SDL_FINGERUP || event.type == SDL_FINGERMOTION)
             touch(event.tfinger, size);
         if (event.type != SDL_KEYDOWN) return true;
@@ -458,8 +466,19 @@ void run(Options options) {
         int alpha=0;
         require_sdl(SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE,&alpha)==0);
         std::cerr << "EarthForge window alpha bits=" << alpha << '\n';
+        using Toggle = void(*)(unsigned);
+        using Query = void(*)(unsigned,unsigned,unsigned,int*);
+        auto disable_srgb = reinterpret_cast<Toggle>(SDL_GL_GetProcAddress("glDisable"));
+        auto query_encoding = reinterpret_cast<Query>(SDL_GL_GetProcAddress("glGetFramebufferAttachmentParameteriv"));
+        const bool write_control = SDL_GL_ExtensionSupported("GL_EXT_sRGB_write_control");
+        int encoding=0;
+        if (query_encoding) query_encoding(0x8D40,0x0405,0x8210,&encoding);
+        std::cerr << "EarthForge window color encoding=0x" << std::hex << encoding << std::dec
+                  << " srgb_write_control=" << write_control << '\n';
+        if (options.linear_window && (!write_control || !disable_srgb))
+            throw std::runtime_error("--linear-window requires GL_EXT_sRGB_write_control");
         host = MapWindow{
-            [&] { require_sdl(SDL_GL_MakeCurrent(window.get(), context.get()) == 0); },
+            [&, disable_srgb] { require_sdl(SDL_GL_MakeCurrent(window.get(), context.get()) == 0); if (options.linear_window) disable_srgb(0x8DB9); },
             [&] { SDL_GL_MakeCurrent(window.get(), nullptr); },
             [&] { paint_gpu(size, options.touch_controls); SDL_GL_SwapWindow(window.get()); },
             [](const char* name) { return SDL_GL_GetProcAddress(name); }};
