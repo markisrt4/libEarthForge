@@ -37,6 +37,8 @@ MapPack open_map_pack(const std::filesystem::path& root) {
     // Only known offline sources enter the renderer. EarthForge owns dynamic overlays.
     Json sources = Json::object();
     for (const auto* id : {"openroad", "national-freeways"}) {
+        if (std::string_view(id) == "national-freeways" && !style.at("sources").contains(id))
+            continue;
         const auto file = asset(std::string("maps/vector/") +
             (std::string_view(id) == "openroad" ? "openroadcode.mbtiles" : "us-freeways.mbtiles"));
         std::ifstream stream(file, std::ios::binary);

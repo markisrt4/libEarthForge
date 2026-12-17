@@ -87,3 +87,5 @@ DISPLAY=:1 EGL_PLATFORM=surfaceless ./build/viewer-termux/earthforge-viewer --ba
 ```
 
 Use --software for fallback. Native Termux is not yet runtime-qualified. Linux SDK recipe identities change when shared SDK integration files change.
+
+Regional schema-2 deployments may omit the national-freeways source and database. If the style declares that source, its database remains required. The primary openroad vector database is always required.

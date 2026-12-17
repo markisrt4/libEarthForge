@@ -25,6 +25,18 @@ int main() {
         pack.style.find("mbtiles://") == std::string::npos ||
         pack.style.find("keep") == std::string::npos ||
         pack.style.find("discard") != std::string::npos) return earthforge::test_failure(1);
+    fs::remove(maps / "vector/us-freeways.mbtiles");
+    try {
+        earthforge::open_map_pack(root);
+        return earthforge::test_failure(3);
+    } catch (const fs::filesystem_error&) {}
+    std::ofstream(maps / "styles/openroadcode.json") << R"({
+        "version":8,"sources":{"openroad":{"type":"vector"}},
+        "layers":[{"id":"keep","source":"openroad"}]})";
+    const auto regional = earthforge::open_map_pack(root);
+    if (regional.style.find("openroadcode.mbtiles") == std::string::npos ||
+        regional.style.find("us-freeways.mbtiles") != std::string::npos)
+        return earthforge::test_failure(4);
     std::ofstream(maps / "vector/openroadcode.mbtiles") << "truncated";
     try {
         earthforge::open_map_pack(root);
