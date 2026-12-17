@@ -91,3 +91,5 @@ Use --software for fallback. Native Termux is not yet runtime-qualified. Linux S
 Regional schema-2 deployments may omit the national-freeways source and database. If the style declares that source, its database remains required. The primary openroad vector database is always required.
 
 Set `EARTHFORGE_PROFILE=1` for MapLibre GL identity from its own backend context and per-frame wall-clock preparation, combined render/readback and presentation timings. Use a bounded `--frames` run; profiling output itself adds overhead. The combined render interval includes resource loading and still-image synchronization, not just GPU execution.
+
+MapLibre retains the loaded style while overlay coordinates or vehicle heading change. Structural changes (including overlay count, ordering, paint or boundary geometry) still reload the style. The profiling reload field distinguishes these paths. On qualified Termux hardware, launch with `MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink EGL_PLATFORM=surfaceless SDL_VIDEODRIVER=x11 DISPLAY=:1` and unset `LIBGL_ALWAYS_SOFTWARE`; use 1050x590 for the tested phone viewport.

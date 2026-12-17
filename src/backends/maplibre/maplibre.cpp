@@ -4,6 +4,8 @@
 #include <mbgl/map/map.hpp>
 #include <mbgl/style/style.hpp>
 #include <mbgl/style/image.hpp>
+#include <mbgl/style/sources/geojson_source.hpp>
+#include <mbgl/style/layers/symbol_layer.hpp>
 #include "earthforge/graphics/vehicle_marker.hpp"
 #include <algorithm>
 #include <mbgl/util/run_loop.hpp>
@@ -24,7 +26,7 @@ namespace {
 constexpr double radians = std::numbers::pi / 180;
 using Json = nlohmann::json;
 
-std::string style_json(Json style, const BoundarySnapshot* snapshot,
+Json style_json(Json style, const BoundarySnapshot* snapshot,
                        std::span<const OverlayPrimitive> primitives, std::size_t boundary_index) {
     if (style.is_null()) {
         style = {{"version", 8}, {"sources", Json::object()}, {"layers", Json::array()}};
@@ -85,7 +87,7 @@ std::string style_json(Json style, const BoundarySnapshot* snapshot,
         else paint["line-width"] = primitive.size_px;
         style["layers"].push_back({{"id",id}, {"type",type}, {"source",id}, {"paint",paint}});
     }
-    return style.dump();
+    return style;
 }
 
 /** @brief Headless MapLibre renderer delivering premultiplied RGBA frames. */
@@ -132,9 +134,17 @@ private:
         }
         const auto begin = std::chrono::steady_clock::now();
         auto style = style_json(base_, snapshot, primitives, boundary_index);
-        const bool reload = style != style_;
+        // Keep source/layer topology and static data separate from moving geometry.
+        auto topology = style;
+        for (auto& [id, source] : topology["sources"].items())
+            if (id.starts_with("overlay-")) source.erase("data");
+        for (auto& layer : topology["layers"])
+            if (layer.value("id", "").starts_with("overlay-") &&
+                layer.value("type", "") == "symbol")
+                layer["layout"].erase("icon-rotate");
+        const bool reload = topology != topology_;
         if (reload) {
-            map_.getStyle().loadJSON(style);
+            map_.getStyle().loadJSON(style.dump());
             if (std::any_of(primitives.begin(), primitives.end(),
                             [](const auto& p) { return p.vehicle_heading_rad.has_value(); })) {
                 mbgl::PremultipliedImage icon(mbgl::Size{vehicle_icon_size_px, vehicle_icon_size_px});
@@ -143,8 +153,28 @@ private:
                 map_.getStyle().addImage(std::make_unique<mbgl::style::Image>(
                     "orc-vehicle-chevron", std::move(icon), 2.0f, false));
             }
-            style_ = std::move(style);
+            topology_ = std::move(topology);
+        } else {
+            for (const auto& [id, source] : style["sources"].items()) {
+                if (!id.starts_with("overlay-") || source == style_["sources"].at(id))
+                    continue;
+                auto* existing = map_.getStyle().getSource(id);
+                auto* geojson = existing ? existing->as<mbgl::style::GeoJSONSource>() : nullptr;
+                if (!geojson) throw std::runtime_error("Missing persistent overlay source");
+                geojson->setGeoJSON(mapbox::geojson::parse(source.at("data").dump()));
+            }
+            for (std::size_t i = 0; i < style["layers"].size(); ++i) {
+                const auto& layer = style["layers"][i];
+                if (!layer.value("id", "").starts_with("overlay-") ||
+                    layer.value("type", "") != "symbol" || layer == style_["layers"][i])
+                    continue;
+                auto* existing = map_.getStyle().getLayer(layer.at("id").get<std::string>());
+                if (!existing) throw std::runtime_error("Missing persistent vehicle layer");
+                static_cast<mbgl::style::SymbolLayer*>(existing)->setIconRotate(
+                    layer.at("layout").at("icon-rotate").get<float>());
+            }
         }
+        style_ = std::move(style);
         const auto prepared = std::chrono::steady_clock::now();
         auto result = frontend_.render(map_);
         const auto rendered = std::chrono::steady_clock::now();
@@ -181,7 +211,8 @@ private:
         mbgl::MapOptions().withMapMode(mbgl::MapMode::Static).withSize({1280,720}),
         mbgl::ResourceOptions()};
     Json base_;
-    std::string style_;
+    Json style_;
+    Json topology_;
 };
 }
 std::unique_ptr<RendererIf> make_maplibre(CreditSink credit, ImageSink image, std::string base_style) {
