@@ -1,6 +1,11 @@
 #include "earthforge/backends/native.hpp"
 #include "earthforge/layers/boundary_style.hpp"
 #include <mbgl/gfx/headless_frontend.hpp>
+#include <mbgl/gl/renderer_backend.hpp>
+#include <mbgl/gl/renderable_resource.hpp>
+#include <mbgl/renderer/renderer.hpp>
+#include <mbgl/util/async_task.hpp>
+#include "map_renderer_frontend.hpp"
 #include <mbgl/map/map.hpp>
 #include <mbgl/style/style.hpp>
 #include <mbgl/style/image.hpp>
@@ -152,6 +157,39 @@ struct StageSamples {
     }
 };
 
+class WindowBackend final : public mbgl::gl::RendererBackend, public mbgl::gfx::Renderable {
+    class Resource final : public mbgl::gl::RenderableResource {
+        WindowBackend& owner_;
+    public:
+        explicit Resource(WindowBackend& owner) : owner_(owner) {}
+        void bind() override {
+            owner_.setFramebufferBinding(0);
+            owner_.setViewport(0, 0, owner_.getSize());
+        }
+        void swap() override { owner_.host_.swap(); }
+    };
+    MapWindow host_;
+public:
+    explicit WindowBackend(MapWindow host)
+        : mbgl::gl::RendererBackend(mbgl::gfx::ContextMode::Unique),
+          mbgl::gfx::Renderable({1280,720}, std::make_unique<Resource>(*this)),
+          host_(std::move(host)) {
+        if (!host_.activate || !host_.deactivate || !host_.swap || !host_.proc)
+            throw std::invalid_argument("Incomplete MapLibre window callbacks");
+    }
+    mbgl::gfx::Renderable& getDefaultRenderable() override { return *this; }
+    void resize(mbgl::Size value) { size = value; }
+    void activate() override { host_.activate(); }
+    void deactivate() override { host_.deactivate(); }
+    mbgl::gl::ProcAddress getExtensionFunctionPointer(const char* name) override {
+        return reinterpret_cast<mbgl::gl::ProcAddress>(host_.proc(name));
+    }
+    void updateAssumedState() override {
+        assumeFramebufferBinding(0);
+        setViewport(0, 0, size);
+    }
+};
+
 /** @brief Headless MapLibre renderer delivering premultiplied RGBA frames. */
 class MapLibreRenderer final : public RendererIf, public CameraIf {
 public:
@@ -160,10 +198,24 @@ public:
      * @param image Receiver of borrowed premultiplied frames.
      * @param base_style Offline style from a map pack, or empty.
      */
-    MapLibreRenderer(CreditSink credit, ImageSink image, std::string base_style)
+    MapLibreRenderer(CreditSink credit, ImageSink image, std::string base_style, std::optional<MapWindow> window = std::nullopt)
         : credit_(std::move(credit)), image_(std::move(image)) {
         if (!base_style.empty()) base_ = Json::parse(base_style);
-        if (!credit_ || !image_) throw std::invalid_argument("Missing MapLibre output sink");
+        if (!credit_ || (!window && !image_)) throw std::invalid_argument("Missing MapLibre output sink");
+        if (window) {
+            window_ = std::make_unique<WindowBackend>(std::move(*window));
+            window_frontend_ = std::make_unique<MapRendererFrontend>(
+                std::make_unique<mbgl::Renderer>(*window_, 1.0f), *window_,
+                [this] { invalidate_.send(); });
+        } else {
+            frontend_ = std::make_unique<mbgl::HeadlessFrontend>(mbgl::Size{1280,720}, 1.0f);
+        }
+        map_ = std::make_unique<mbgl::Map>(
+            window_ ? static_cast<mbgl::RendererFrontend&>(*window_frontend_) :
+                      static_cast<mbgl::RendererFrontend&>(*frontend_),
+            mbgl::MapObserver::nullObserver(),
+            mbgl::MapOptions().withMapMode(mbgl::MapMode::Static).withSize({1280,720}),
+            mbgl::ResourceOptions());
     }
     ~MapLibreRenderer() override {
         if (summary_) {
@@ -172,25 +224,25 @@ public:
             prepare_samples_.report("prepare");
             render_samples_.report("render_readback");
             render_wait_samples_.report("render_wait");
-            readback_samples_.report("readback");
+            if (!window_) readback_samples_.report("readback");
             present_samples_.report("present");
         }
     }
     RendererCapabilities capabilities() const noexcept override {
-        return {.styled_boundaries=true, .offscreen=true, .headless=true, .desktop_gl=true, .overlay_primitives=true};
+        return {.styled_boundaries=true, .offscreen=!window_, .headless=!window_, .desktop_gl=true, .overlay_primitives=true};
     }
     CameraLimits limits() const noexcept override {
         return {0, 20, 1.4844222297453324, std::numbers::pi/3};
     }
     CameraIf* camera() noexcept override { return this; }
     MapCamera view() const override {
-        const auto pose = map_.getCameraOptions();
+        const auto pose = map_->getCameraOptions();
         return {{pose.center->longitude() * radians, pose.center->latitude() * radians},
                 pose.zoom.value(), pose.bearing.value() * radians, pose.pitch.value() * radians};
     }
 private:
     bool apply_view(const MapCamera& pose) override {
-        map_.jumpTo(mbgl::CameraOptions()
+        map_->jumpTo(mbgl::CameraOptions()
             .withCenter(mbgl::LatLng(pose.center.latitude_rad/radians,
                                      pose.center.longitude_rad/radians))
             .withZoom(pose.zoom_level).withPitch(pose.pitch_rad/radians)
@@ -201,9 +253,10 @@ private:
                       std::span<const OverlayPrimitive> primitives, std::size_t boundary_index) override {
         if (viewport.width_px > 16384 || viewport.height_px > 16384) return false;
         const mbgl::Size size{viewport.width_px, viewport.height_px};
-        if (frontend_.getSize() != size) {
-            frontend_.setSize(size);
-            map_.setSize(size);
+        if ((window_ ? window_->getSize() : frontend_->getSize()) != size) {
+            if (window_) window_->resize(size);
+            else frontend_->setSize(size);
+            map_->setSize(size);
         }
         const auto begin = std::chrono::steady_clock::now();
         // Recover visible group ordering from the shared ordered primitive stream.
@@ -222,11 +275,11 @@ private:
         const bool reload = !loaded_ || next_order != order_ || !same_boundaries(snapshot, boundaries_);
         if (reload) {
             loaded_ = false;
-            map_.getStyle().loadJSON(style_json(base_, snapshot, next_order).dump());
+            map_->getStyle().loadJSON(style_json(base_, snapshot, next_order).dump());
             mbgl::PremultipliedImage icon(mbgl::Size{vehicle_icon_size_px, vehicle_icon_size_px});
             const auto& pixels = vehicle_pixels();
             std::copy(pixels.begin(), pixels.end(), icon.data.get());
-            map_.getStyle().addImage(std::make_unique<mbgl::style::Image>(
+            map_->getStyle().addImage(std::make_unique<mbgl::style::Image>(
                 "orc-vehicle-chevron", std::move(icon), 2.0f, false));
             boundaries_ = snapshot ? std::optional<BoundarySnapshot>(*snapshot) : std::nullopt;
             order_ = next_order;
@@ -266,7 +319,7 @@ private:
                     replacement.push_back({Polyline(p->vertices.begin(), p->vertices.end()),
                         p->rgb,p->size_px,p->opacity,p->vehicle_heading_rad});
                 }
-                auto* existing = map_.getStyle().getSource(id);
+                auto* existing = map_->getStyle().getSource(id);
                 auto* geojson = existing ? existing->as<mbgl::style::GeoJSONSource>() : nullptr;
                 if (!geojson) throw std::runtime_error("Missing persistent semantic source");
                 geojson->setGeoJSON(mbgl::GeoJSON{std::move(collection)});
@@ -285,13 +338,13 @@ private:
         auto ready = prepared;
         auto read = prepared;
         {
-            mbgl::gfx::BackendScope scope{*frontend_.getBackend()};
-            map_.renderStill([&](const std::exception_ptr& e) {
+            mbgl::gfx::BackendScope scope{graphics_backend()};
+            map_->renderStill([&](const std::exception_ptr& e) {
                 ready = std::chrono::steady_clock::now();
                 error = e;
                 if (!error) {
                     try {
-                        pixels = frontend_.readStillImage();
+                        if (!window_) pixels = frontend_->readStillImage();
                     } catch (...) {
                         error = std::current_exception();
                     }
@@ -301,11 +354,11 @@ private:
             });
             while (!complete) loop_.runOnce();
             if (error) std::rethrow_exception(error);
-            if (!pixels.valid()) throw std::runtime_error("Invalid MapLibre framebuffer");
+            if (!window_ && !pixels.valid()) throw std::runtime_error("Invalid MapLibre framebuffer");
         }
         const auto rendered = std::chrono::steady_clock::now();
         if ((profile_ || summary_) && !reported_) {
-            mbgl::gfx::BackendScope scope{*frontend_.getBackend()};
+            mbgl::gfx::BackendScope scope{graphics_backend()};
             for (const auto& [name, key] : {std::pair{"vendor", GL_VENDOR},
                                             std::pair{"renderer", GL_RENDERER},
                                             std::pair{"version", GL_VERSION}}) {
@@ -316,7 +369,7 @@ private:
             reported_ = true;
         }
         credit_(snapshot ? std::string_view(snapshot->attribution) : std::string_view{});
-        image_(viewport, {pixels.data.get(), pixels.bytes()});
+        if (!window_) image_(viewport, {pixels.data.get(), pixels.bytes()});
         if (profile_ || summary_) {
             const auto end = std::chrono::steady_clock::now();
             const auto ms = [](auto duration) {
@@ -326,7 +379,7 @@ private:
                 prepare_samples_.add(ms(prepared-begin));
                 render_samples_.add(ms(rendered-prepared));
                 render_wait_samples_.add(ms(ready-prepared));
-                readback_samples_.add(ms(read-ready));
+                if (!window_) readback_samples_.add(ms(read-ready));
                 present_samples_.add(ms(end-rendered));
             }
             if (profile_) std::fprintf(stderr, "MapLibre frame reload=%d prepare_ms=%.3f render_readback_ms=%.3f present_ms=%.3f\n",
@@ -345,10 +398,14 @@ private:
     CreditSink credit_;
     ImageSink image_;
     mbgl::util::RunLoop loop_;
-    mbgl::HeadlessFrontend frontend_{mbgl::Size{1280,720}, 1.0f};
-    mbgl::Map map_{frontend_, mbgl::MapObserver::nullObserver(),
-        mbgl::MapOptions().withMapMode(mbgl::MapMode::Static).withSize({1280,720}),
-        mbgl::ResourceOptions()};
+    std::unique_ptr<WindowBackend> window_;
+    std::unique_ptr<mbgl::HeadlessFrontend> frontend_;
+    std::unique_ptr<MapRendererFrontend> window_frontend_;
+    mbgl::util::AsyncTask invalidate_{[this] { if (window_frontend_) window_frontend_->render(); }};
+    std::unique_ptr<mbgl::Map> map_;
+    mbgl::gfx::RendererBackend& graphics_backend() {
+        return window_ ? static_cast<mbgl::gfx::RendererBackend&>(*window_) : *frontend_->getBackend();
+    }
     Json base_;
     bool loaded_ = false;
     LayerOrder order_{Layer::boundaries, Layer::route, Layer::pois, Layer::aircraft, Layer::vehicle};
@@ -358,5 +415,8 @@ private:
 }
 std::unique_ptr<RendererIf> make_maplibre(CreditSink credit, ImageSink image, std::string base_style) {
     return std::make_unique<MapLibreRenderer>(std::move(credit), std::move(image), std::move(base_style));
+}
+std::unique_ptr<RendererIf> make_maplibre_window(CreditSink credit, MapWindow window, std::string base_style) {
+    return std::make_unique<MapLibreRenderer>(std::move(credit), ImageSink{}, std::move(base_style), std::move(window));
 }
 }

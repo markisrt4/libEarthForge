@@ -35,6 +35,7 @@ struct Options {
     bool benchmark = false; ///< Emit aggregate timing report.
     unsigned frames = 0; ///< Zero keeps the window open until quit.
     bool fit_display = false; ///< Fit the requested aspect ratio to the usable display.
+    bool gpu_window = false; ///< Experimental direct MapLibre presentation.
     bool software = false; ///< Request Mesa software rendering.
 };
 
@@ -55,6 +56,7 @@ Options parse(int argc, char** argv) {
             options.fit_display = key == "--fit-display";
             continue;
         }
+        if (key == "--gpu-window") { options.gpu_window = true; continue; }
         if (key == "--benchmark") {
             options.benchmark = true;
             continue;
@@ -81,6 +83,8 @@ Options parse(int argc, char** argv) {
         (options.benchmark && (!options.frames && !options.seconds)) ||
         (options.benchmark && options.frames > 18000))
         throw std::invalid_argument("Benchmark requires bounded frames or seconds; maximum 250 aircraft, 300 seconds or 18000 frames");
+    if (options.gpu_window && options.backend != "maplibre")
+        throw std::invalid_argument("--gpu-window requires maplibre");
     return options;
 }
 
@@ -128,9 +132,9 @@ void require_sdl(bool success) {
     if (!success) throw std::runtime_error(SDL_GetError());
 }
 
-std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::string& style, CreditSink credit, ImageSink image) {
+std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::string& style, CreditSink credit, ImageSink image, std::optional<MapWindow> window) {
 #ifdef EARTHFORGE_MAPLIBRE
-    if (name == "maplibre") return make_maplibre(credit, image, style);
+    if (name == "maplibre") return window ? make_maplibre_window(credit, std::move(*window), style) : make_maplibre(credit, image, style);
 #endif
 #ifdef EARTHFORGE_OSGEARTH
     if (name == "osgearth") return make_osgearth(credit, true);
@@ -138,6 +142,7 @@ std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::str
 #ifdef EARTHFORGE_CESIUM
     if (name == "cesium") return make_cesium_native(credit, true);
 #endif
+    (void)window;
     (void)style;
     (void)credit;
     (void)image;
@@ -275,6 +280,15 @@ void run(Options options) {
     }
     std::cerr << "EarthForge viewport: " << size.width_px << "x" << size.height_px << '\n';
     const bool globe = options.backend != "maplibre";
+    const bool gl_window = globe || options.gpu_window;
+    if (options.gpu_window) {
+        require_sdl(SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES) == 0);
+        require_sdl(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3) == 0);
+        require_sdl(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0) == 0);
+        require_sdl(SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24) == 0);
+        require_sdl(SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8) == 0);
+        require_sdl(SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1) == 0);
+    }
     if (globe) {
         require_sdl(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3) == 0);
         require_sdl(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3) == 0);
@@ -283,12 +297,27 @@ void run(Options options) {
     }
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
         SDL_CreateWindow("EarthForge", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                         size.width_px, size.height_px, globe ? SDL_WINDOW_OPENGL : 0), SDL_DestroyWindow);
+                         size.width_px, size.height_px, gl_window ? SDL_WINDOW_OPENGL : 0), SDL_DestroyWindow);
     require_sdl(bool(window));
     std::unique_ptr<void, decltype(&SDL_GL_DeleteContext)> context(
-        globe ? SDL_GL_CreateContext(window.get()) : nullptr, SDL_GL_DeleteContext);
-    require_sdl(!globe || bool(context));
-    if (!globe) require_sdl(SDL_GetWindowSurface(window.get()) != nullptr);
+        gl_window ? SDL_GL_CreateContext(window.get()) : nullptr, SDL_GL_DeleteContext);
+    require_sdl(!gl_window || bool(context));
+    if (!gl_window) require_sdl(SDL_GetWindowSurface(window.get()) != nullptr);
+    std::optional<MapWindow> host;
+    if (options.gpu_window) {
+        if (SDL_GL_SetSwapInterval(0) != 0)
+            std::cerr << "EarthForge: unable to disable swap interval: " << SDL_GetError() << '\n';
+        int w=0,h=0;
+        SDL_GL_GetDrawableSize(window.get(), &w, &h);
+        if (w != static_cast<int>(size.width_px) || h != static_cast<int>(size.height_px))
+            throw std::runtime_error("GPU drawable size differs from requested viewport");
+        host = MapWindow{
+            [&] { require_sdl(SDL_GL_MakeCurrent(window.get(), context.get()) == 0); },
+            [&] { SDL_GL_MakeCurrent(window.get(), nullptr); },
+            [&] { SDL_GL_SwapWindow(window.get()); },
+            [](const char* name) { return SDL_GL_GetProcAddress(name); }};
+        std::cerr << "EarthForge presentation: experimental GPU window\n";
+    }
     std::string credit;
     auto renderer = renderer_for(options.backend, pack.style, [&](std::string_view text) { credit = text;
             if (!pack.style.empty() && !globe) credit += " · © OpenStreetMap contributors · ODbL"; },
@@ -307,7 +336,7 @@ void run(Options options) {
             SDL_UnlockSurface(surface);
             require_sdl(converted == 0);
             require_sdl(SDL_UpdateWindowSurface(window.get()) == 0);
-        });
+        }, std::move(host));
     auto* camera = renderer->camera();
     if (!camera || !camera->set_view({frames.front().vehicle.position, 12, 0, 0}))
         throw std::runtime_error("Initial camera outside backend limits");
@@ -406,7 +435,7 @@ int main(int argc, char** argv) try {
     std::string error;
     auto navigation = earthforge::NavigationRuntime::start(error);
     if (!navigation) throw std::runtime_error(error);
-    if (options.backend == "maplibre")
+    if (options.backend == "maplibre" && !options.gpu_window)
         SDL_SetHintWithPriority(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0", SDL_HINT_OVERRIDE);
     require_sdl(SDL_Init(SDL_INIT_VIDEO) == 0);
     /** @brief Own the SDL subsystem for the duration of the event loop. */
