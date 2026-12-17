@@ -12,6 +12,7 @@
 #include <nlohmann/json.hpp>
 #include <array>
 #include <map>
+#include <numeric>
 #include <chrono>
 #include <cstdlib>
 #include <GLES2/gl2.h>
@@ -35,9 +36,6 @@ std::string group_id(Layer layer, const std::string& type) {
 }
 Json empty_collection() {
     return {{"type","FeatureCollection"},{"features",Json::array()}};
-}
-std::string primitive_type(const OverlayPrimitive& p) {
-    return p.vehicle_heading_rad ? "symbol" : p.vertices.size() == 1 ? "circle" : "line";
 }
 Json style_json(Json style, const BoundarySnapshot* snapshot, const LayerOrder& order) {
     if (style.is_null()) {
@@ -118,13 +116,40 @@ struct PrimitiveState {
             std::equal(vertices.begin(), vertices.end(), p.vertices.begin(), p.vertices.end());
     }
 };
-Json overlay_geometry(std::span<const GeographicPoint> vertices) {
-    auto coords = Json::array();
+mapbox::geometry::geometry<double> overlay_geometry(std::span<const GeographicPoint> vertices) {
+    if (vertices.size() == 1)
+        return mapbox::geometry::point<double>{vertices.front().longitude_rad/radians,
+                                              vertices.front().latitude_rad/radians};
+    mapbox::geometry::line_string<double> line;
+    line.reserve(vertices.size());
     for (const auto& p : vertices)
-        coords.push_back({p.longitude_rad/radians, p.latitude_rad/radians});
-    return {{"type", vertices.size() == 1 ? "Point" : "LineString"},
-            {"coordinates", vertices.size() == 1 ? coords.at(0) : coords}};
+        line.emplace_back(p.longitude_rad/radians, p.latitude_rad/radians);
+    return line;
 }
+std::size_t group_index(const OverlayPrimitive& p) {
+    return static_cast<std::size_t>(p.layer)*3 +
+        (p.vehicle_heading_rad ? 2 : p.vertices.size() == 1 ? 1 : 0);
+}
+struct StageSamples {
+    std::vector<double> values;
+    double total = 0, maximum = 0;
+    std::size_t count = 0;
+    void add(double ms) {
+        ++count;
+        total += ms;
+        maximum = std::max(maximum, ms);
+        if (values.size() < 18000) values.push_back(ms);
+    }
+    void report(const char* name) {
+        if (!count) return;
+        std::sort(values.begin(), values.end());
+        const auto percentile = [&](double p) {
+            return values.at(static_cast<std::size_t>(std::ceil(p*values.size()))-1);
+        };
+        std::fprintf(stderr, "MapLibre stage %s count=%zu mean_ms=%.3f p50_ms=%.3f p95_ms=%.3f p99_ms=%.3f max_ms=%.3f percentile_samples=%zu\n",
+            name,count,total/count,percentile(0.5),percentile(0.95),percentile(0.99),maximum,values.size());
+    }
+};
 
 /** @brief Headless MapLibre renderer delivering premultiplied RGBA frames. */
 class MapLibreRenderer final : public RendererIf, public CameraIf {
@@ -140,8 +165,13 @@ public:
         if (!credit_ || !image_) throw std::invalid_argument("Missing MapLibre output sink");
     }
     ~MapLibreRenderer() override {
-        if (std::getenv("EARTHFORGE_PROFILE_SUMMARY"))
-            std::fprintf(stderr, "MapLibre summary style_reloads=%zu\n", reloads_);
+        if (summary_) {
+            std::fprintf(stderr, "MapLibre summary style_reloads=%zu source_updates=%zu source_skips=%zu features_uploaded=%zu\n",
+                reloads_, updates_, skips_, features_);
+            prepare_samples_.report("prepare");
+            render_samples_.report("render_readback");
+            present_samples_.report("present");
+        }
     }
     RendererCapabilities capabilities() const noexcept override {
         return {.styled_boundaries=true, .offscreen=true, .headless=true, .desktop_gl=true, .overlay_primitives=true};
@@ -200,37 +230,45 @@ private:
             cached_.clear();
             loaded_ = true;
         }
+        std::array<std::vector<const OverlayPrimitive*>,15> groups;
+        for (const auto& p : primitives) groups.at(group_index(p)).push_back(&p);
         for (const auto layer : order_) {
             if (layer == Layer::boundaries) continue;
             for (const std::string type : {"line", "circle", "symbol"}) {
                 const auto id = group_id(layer, type);
                 auto& previous = cached_[id];
-                std::vector<const OverlayPrimitive*> group;
-                for (const auto& p : primitives)
-                    if (p.layer == layer && primitive_type(p) == type) group.push_back(&p);
+                const auto& group = groups.at(static_cast<std::size_t>(layer)*3 +
+                    (type == "symbol" ? 2 : type == "circle" ? 1 : 0));
                 if (previous.size() == group.size() &&
                     std::equal(previous.begin(), previous.end(), group.begin(),
                         [](const auto& state, const auto* p) { return state.matches(*p); }))
-                    continue;
-                auto collection = empty_collection();
+                    { ++skips_; continue; }
+                mbgl::FeatureCollection collection;
+                collection.reserve(group.size());
                 std::vector<PrimitiveState> replacement;
+                replacement.reserve(group.size());
                 for (const auto* p : group) {
                     char color[8];
                     std::snprintf(color, sizeof color, "#%06x", static_cast<unsigned>(p->rgb));
                     const double heading = p->vehicle_heading_rad
                         ? std::remainder(*p->vehicle_heading_rad, 2*std::numbers::pi)/radians : 0;
-                    collection["features"].push_back({{"type","Feature"},
-                        {"geometry",overlay_geometry(p->vertices)},
-                        {"properties",{{"color",std::string(color)},{"opacity",p->opacity},
-                            {"size",type == "circle" ? p->size_px/2 : p->size_px},
-                            {"heading",heading},{"order",replacement.size()}}}});
+                    mapbox::feature::feature<double> feature;
+                    feature.geometry = overlay_geometry(p->vertices);
+                    feature.properties.emplace("color", std::string(color));
+                    feature.properties.emplace("opacity", p->opacity);
+                    feature.properties.emplace("size", type == "circle" ? p->size_px/2 : p->size_px);
+                    feature.properties.emplace("heading", heading);
+                    feature.properties.emplace("order", static_cast<double>(replacement.size()));
+                    collection.push_back(std::move(feature));
                     replacement.push_back({Polyline(p->vertices.begin(), p->vertices.end()),
                         p->rgb,p->size_px,p->opacity,p->vehicle_heading_rad});
                 }
                 auto* existing = map_.getStyle().getSource(id);
                 auto* geojson = existing ? existing->as<mbgl::style::GeoJSONSource>() : nullptr;
                 if (!geojson) throw std::runtime_error("Missing persistent semantic source");
-                geojson->setGeoJSON(mapbox::geojson::parse(collection.dump()));
+                geojson->setGeoJSON(mbgl::GeoJSON{std::move(collection)});
+                ++updates_;
+                features_ += group.size();
                 previous = std::move(replacement);
             }
         }
@@ -238,7 +276,7 @@ private:
         const auto prepared = std::chrono::steady_clock::now();
         auto result = frontend_.render(map_);
         const auto rendered = std::chrono::steady_clock::now();
-        if ((profile_ || std::getenv("EARTHFORGE_PROFILE_SUMMARY")) && !reported_) {
+        if ((profile_ || summary_) && !reported_) {
             mbgl::gfx::BackendScope scope{*frontend_.getBackend()};
             for (const auto& [name, key] : {std::pair{"vendor", GL_VENDOR},
                                             std::pair{"renderer", GL_RENDERER},
@@ -251,16 +289,25 @@ private:
         }
         credit_(snapshot ? std::string_view(snapshot->attribution) : std::string_view{});
         image_(viewport, {result.image.data.get(), result.image.bytes()});
-        if (profile_) {
+        if (profile_ || summary_) {
             const auto end = std::chrono::steady_clock::now();
             const auto ms = [](auto duration) {
                 return std::chrono::duration<double, std::milli>(duration).count();
             };
-            std::fprintf(stderr, "MapLibre frame reload=%d prepare_ms=%.3f render_readback_ms=%.3f present_ms=%.3f\n",
+            if (summary_ && frames_ > 0) {
+                prepare_samples_.add(ms(prepared-begin));
+                render_samples_.add(ms(rendered-prepared));
+                present_samples_.add(ms(end-rendered));
+            }
+            if (profile_) std::fprintf(stderr, "MapLibre frame reload=%d prepare_ms=%.3f render_readback_ms=%.3f present_ms=%.3f\n",
                          int(reload), ms(prepared-begin), ms(rendered-prepared), ms(end-rendered));
         }
+        ++frames_;
         return true;
     }
+    bool summary_ = std::getenv("EARTHFORGE_PROFILE_SUMMARY") != nullptr;
+    StageSamples prepare_samples_, render_samples_, present_samples_;
+    std::size_t frames_ = 0, updates_ = 0, skips_ = 0, features_ = 0;
     std::size_t reloads_ = 0;
     bool profile_ = std::getenv("EARTHFORGE_PROFILE") != nullptr;
     bool reported_ = false;
