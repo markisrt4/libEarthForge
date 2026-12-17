@@ -214,22 +214,26 @@ void run(Options options) {
     require_sdl(bool(window));
     std::unique_ptr<void, decltype(&SDL_GL_DeleteContext)> context(
         globe ? SDL_GL_CreateContext(window.get()) : nullptr, SDL_GL_DeleteContext);
-    std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> blit(
-        globe ? nullptr : SDL_CreateRenderer(window.get(), -1, SDL_RENDERER_SOFTWARE), SDL_DestroyRenderer);
-    require_sdl(globe ? bool(context) : bool(blit));
-    std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> texture(
-        globe ? nullptr : SDL_CreateTexture(blit.get(), SDL_PIXELFORMAT_RGBA32,
-            SDL_TEXTUREACCESS_STREAMING, size.width_px, size.height_px), SDL_DestroyTexture);
-    require_sdl(globe || bool(texture));
+    require_sdl(!globe || bool(context));
+    if (!globe) require_sdl(SDL_GetWindowSurface(window.get()) != nullptr);
     std::string credit;
     auto renderer = renderer_for(options.backend, pack.style, [&](std::string_view text) { credit = text;
             if (!pack.style.empty() && !globe) credit += " · © OpenStreetMap contributors · ODbL"; },
         [&](Viewport viewport, std::span<const unsigned char> image) {
             if (image.size() != 4ULL*viewport.width_px*viewport.height_px)
                 throw std::runtime_error("Incomplete MapLibre frame");
-            require_sdl(SDL_UpdateTexture(texture.get(), nullptr, image.data(), 4*viewport.width_px) == 0);
-            require_sdl(SDL_RenderCopy(blit.get(), texture.get(), nullptr, nullptr) == 0);
-            SDL_RenderPresent(blit.get());
+            auto* surface = SDL_GetWindowSurface(window.get());
+            require_sdl(surface != nullptr);
+            if (surface->w != static_cast<int>(viewport.width_px) ||
+                surface->h != static_cast<int>(viewport.height_px))
+                throw std::runtime_error("Unexpected window surface dimensions");
+            require_sdl(SDL_LockSurface(surface) == 0);
+            const int converted = SDL_ConvertPixels(surface->w, surface->h,
+                SDL_PIXELFORMAT_RGBA32, image.data(), 4*viewport.width_px,
+                surface->format->format, surface->pixels, surface->pitch);
+            SDL_UnlockSurface(surface);
+            require_sdl(converted == 0);
+            require_sdl(SDL_UpdateWindowSurface(window.get()) == 0);
         });
     auto* camera = renderer->camera();
     if (!camera || !camera->set_view({frames.front().vehicle.position, 12, 0, 0}))
@@ -286,6 +290,8 @@ int main(int argc, char** argv) try {
     std::string error;
     auto navigation = earthforge::NavigationRuntime::start(error);
     if (!navigation) throw std::runtime_error(error);
+    if (options.backend == "maplibre")
+        SDL_SetHintWithPriority(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0", SDL_HINT_OVERRIDE);
     require_sdl(SDL_Init(SDL_INIT_VIDEO) == 0);
     /** @brief Own the SDL subsystem for the duration of the event loop. */
     struct Video {
