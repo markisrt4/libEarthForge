@@ -13,6 +13,7 @@
 #include <array>
 #include <map>
 #include <numeric>
+#include <exception>
 #include <chrono>
 #include <cstdlib>
 #include <GLES2/gl2.h>
@@ -170,6 +171,8 @@ public:
                 reloads_, updates_, skips_, features_);
             prepare_samples_.report("prepare");
             render_samples_.report("render_readback");
+            render_wait_samples_.report("render_wait");
+            readback_samples_.report("readback");
             present_samples_.report("present");
         }
     }
@@ -274,7 +277,32 @@ private:
         }
         if (reload) ++reloads_;
         const auto prepared = std::chrono::steady_clock::now();
-        auto result = frontend_.render(map_);
+        // Match the pinned HeadlessFrontend::render implementation, but time
+        // the still-render completion and image transfer separately.
+        mbgl::PremultipliedImage pixels;
+        std::exception_ptr error;
+        bool complete = false;
+        auto ready = prepared;
+        auto read = prepared;
+        {
+            mbgl::gfx::BackendScope scope{*frontend_.getBackend()};
+            map_.renderStill([&](const std::exception_ptr& e) {
+                ready = std::chrono::steady_clock::now();
+                error = e;
+                if (!error) {
+                    try {
+                        pixels = frontend_.readStillImage();
+                    } catch (...) {
+                        error = std::current_exception();
+                    }
+                }
+                read = std::chrono::steady_clock::now();
+                complete = true;
+            });
+            while (!complete) loop_.runOnce();
+            if (error) std::rethrow_exception(error);
+            if (!pixels.valid()) throw std::runtime_error("Invalid MapLibre framebuffer");
+        }
         const auto rendered = std::chrono::steady_clock::now();
         if ((profile_ || summary_) && !reported_) {
             mbgl::gfx::BackendScope scope{*frontend_.getBackend()};
@@ -288,7 +316,7 @@ private:
             reported_ = true;
         }
         credit_(snapshot ? std::string_view(snapshot->attribution) : std::string_view{});
-        image_(viewport, {result.image.data.get(), result.image.bytes()});
+        image_(viewport, {pixels.data.get(), pixels.bytes()});
         if (profile_ || summary_) {
             const auto end = std::chrono::steady_clock::now();
             const auto ms = [](auto duration) {
@@ -297,6 +325,8 @@ private:
             if (summary_ && frames_ > 0) {
                 prepare_samples_.add(ms(prepared-begin));
                 render_samples_.add(ms(rendered-prepared));
+                render_wait_samples_.add(ms(ready-prepared));
+                readback_samples_.add(ms(read-ready));
                 present_samples_.add(ms(end-rendered));
             }
             if (profile_) std::fprintf(stderr, "MapLibre frame reload=%d prepare_ms=%.3f render_readback_ms=%.3f present_ms=%.3f\n",
@@ -307,6 +337,7 @@ private:
     }
     bool summary_ = std::getenv("EARTHFORGE_PROFILE_SUMMARY") != nullptr;
     StageSamples prepare_samples_, render_samples_, present_samples_;
+    StageSamples render_wait_samples_, readback_samples_;
     std::size_t frames_ = 0, updates_ = 0, skips_ = 0, features_ = 0;
     std::size_t reloads_ = 0;
     bool profile_ = std::getenv("EARTHFORGE_PROFILE") != nullptr;
