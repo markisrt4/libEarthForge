@@ -19,6 +19,8 @@
 #include <numeric>
 #include <sys/resource.h>
 #include <cstdio>
+#include <map>
+#include <utility>
 
 namespace {
 using namespace earthforge;
@@ -35,6 +37,8 @@ struct Options {
     bool benchmark = false; ///< Emit aggregate timing report.
     unsigned frames = 0; ///< Zero keeps the window open until quit.
     bool fit_display = false; ///< Fit the requested aspect ratio to the usable display.
+    bool input_debug = false; ///< Log input event types and gesture delivery.
+    bool touch_controls = false; ///< Optional separate touch control panel.
     bool gpu_window = false; ///< Experimental direct MapLibre presentation.
     bool software = false; ///< Request Mesa software rendering.
 };
@@ -56,6 +60,8 @@ Options parse(int argc, char** argv) {
             options.fit_display = key == "--fit-display";
             continue;
         }
+        if (key == "--input-debug") { options.input_debug = true; continue; }
+        if (key == "--touch-controls") { options.touch_controls = true; continue; }
         if (key == "--gpu-window") { options.gpu_window = true; continue; }
         if (key == "--benchmark") {
             options.benchmark = true;
@@ -154,6 +160,8 @@ struct Controls {
     CameraIf& camera; ///< Borrowed until the renderer is destroyed.
     CameraControls ground; ///< Shared navigation controller.
     std::optional<FlightMode> flight; ///< Active free-eye tracking mode.
+    std::map<std::pair<SDL_TouchID, SDL_FingerID>, std::pair<double,double>> fingers;
+    bool input_debug = false;
     std::string mode = "vehicle"; ///< Visible mode or capability message.
 
     /** @brief Translate a drag in pixels to ground motion.
@@ -178,6 +186,37 @@ struct Controls {
                                      limits.maximum_zoom_level);
         if (!flight) camera.set_view(view);
     }
+    void follow() {
+        flight.reset();
+        ground.follow_vehicle();
+        mode = "vehicle";
+    }
+    void north() {
+        if (!flight) {
+            auto view = camera.view();
+            view.bearing_rad = 0;
+            camera.set_view(view);
+        }
+    }
+    void touch(const SDL_TouchFingerEvent& event, Viewport size) {
+        const auto key = std::pair{event.touchId,event.fingerId};
+        if (event.type == SDL_FINGERUP) { fingers.erase(key); return; }
+        const auto position = std::pair{double(event.x)*size.width_px,double(event.y)*size.height_px};
+        if (event.type == SDL_FINGERDOWN || !fingers.contains(key)) {
+            fingers[key] = position;
+            return;
+        }
+        const auto old = fingers.at(key);
+        fingers[key] = position;
+        if (fingers.size() == 1) {
+            drag(position.first-old.first,position.second-old.second);
+        } else if (fingers.size() == 2) {
+            const auto& other = fingers.begin()->first == key ? std::next(fingers.begin())->second : fingers.begin()->second;
+            const double before = std::hypot(old.first-other.first,old.second-other.second);
+            const double after = std::hypot(position.first-other.first,position.second-other.second);
+            if (before > 4 && after > 4) zoom(std::clamp(std::log2(after/before),-0.5,0.5));
+        }
+    }
     /** @brief Process desktop and touch gestures.
      * @param event SDL input from the owning window.
      * @param size Drawable size for normalized touch input.
@@ -185,12 +224,18 @@ struct Controls {
      */
     bool handle(const SDL_Event& event, Viewport size) {
         if (event.type == SDL_QUIT) return false;
+        if (input_debug && (event.type == SDL_FINGERDOWN || event.type == SDL_FINGERUP ||
+            event.type == SDL_FINGERMOTION || event.type == SDL_MULTIGESTURE ||
+            event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEWHEEL ||
+            event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP))
+            std::cerr << "EarthForge input type=" << event.type << " active_fingers=" << fingers.size() << '\n';
+        if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+            fingers.clear();
         if (event.type == SDL_MOUSEMOTION && event.motion.which != SDL_TOUCH_MOUSEID &&
             (event.motion.state & SDL_BUTTON_LMASK)) drag(event.motion.xrel, event.motion.yrel);
         if (event.type == SDL_MOUSEWHEEL) zoom(event.wheel.y*0.25);
-        if (event.type == SDL_FINGERMOTION && SDL_GetNumTouchFingers(event.tfinger.touchId) == 1)
-            drag(event.tfinger.dx*size.width_px, event.tfinger.dy*size.height_px);
-        if (event.type == SDL_MULTIGESTURE) zoom(event.mgesture.dDist*8);
+        if (event.type == SDL_FINGERDOWN || event.type == SDL_FINGERUP || event.type == SDL_FINGERMOTION)
+            touch(event.tfinger, size);
         if (event.type != SDL_KEYDOWN) return true;
         const auto key = event.key.keysym.sym;
         if (key == SDLK_ESCAPE) return false;
@@ -212,7 +257,9 @@ struct Controls {
             if (key == SDLK_LEFT || key == SDLK_RIGHT) ground.orbit(key == SDLK_LEFT ? -0.1 : 0.1);
             if (key == SDLK_UP || key == SDLK_DOWN)
                 ground.tilt(camera.view().pitch_rad + (key == SDLK_UP ? 0.1 : -0.1));
-            if (key == SDLK_EQUALS || key == SDLK_MINUS) zoom(key == SDLK_EQUALS ? 0.25 : -0.25);
+            if (key == SDLK_EQUALS || key == SDLK_PLUS || key == SDLK_KP_PLUS) zoom(0.25);
+            if (key == SDLK_MINUS || key == SDLK_KP_MINUS) zoom(-0.25);
+            if (key == SDLK_n) north();
         }
         return true;
     }
@@ -342,6 +389,29 @@ void run(Options options) {
         throw std::runtime_error("Initial camera outside backend limits");
     Controls controls{*camera, CameraControls(*camera, navigation_math(), camera->limits().maximum_tilt_rad), {}};
     controls.ground.follow_vehicle();
+    controls.input_debug = options.input_debug;
+    // A separate optional SDL panel avoids modifying MapLibre's GL state.
+    std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> panel(nullptr, SDL_DestroyWindow);
+    if (options.touch_controls) {
+        panel.reset(SDL_CreateWindow("EarthForge controls: +  -  Follow  North",
+            SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 320, 80, SDL_WINDOW_ALWAYS_ON_TOP));
+        require_sdl(bool(panel));
+        auto* surface = SDL_GetWindowSurface(panel.get());
+        require_sdl(surface != nullptr);
+        const char* glyphs[] = {"010111010","000111000","111100110100100","101111111111101"};
+        for (int i=0;i<4;++i) {
+            SDL_Rect tile{i*80+3,3,74,74};
+            require_sdl(SDL_FillRect(surface,&tile,SDL_MapRGB(surface->format,10,109,255)) == 0);
+            const int rows = i<2 ? 3 : 5;
+            for (int y=0;y<rows;++y) for (int x=0;x<3;++x) {
+                if (glyphs[i][y*3+x] != '1') continue;
+                SDL_Rect pixel{i*80+25+x*10,40-rows*5+y*10,10,10};
+                require_sdl(SDL_FillRect(surface,&pixel,SDL_MapRGB(surface->format,223,230,240)) == 0);
+            }
+        }
+        require_sdl(SDL_UpdateWindowSurface(panel.get()) == 0);
+    }
+    if (gl_window) require_sdl(SDL_GL_MakeCurrent(window.get(), context.get()) == 0);
     const auto caps = renderer->capabilities();
     const std::string capabilities = std::string(caps.offscreen ? "offscreen" : "window") +
         (caps.styled_boundaries ? " borders" : "") + (caps.overlay_primitives ? " overlays" : "") +
@@ -362,7 +432,24 @@ void run(Options options) {
         if (options.seconds && frame_start-benchmark_start >= std::chrono::seconds(options.seconds)) break;
         const auto deadline = frame_start + std::chrono::nanoseconds(16666667);
         SDL_Event event;
-        while (SDL_PollEvent(&event)) if (!controls.handle(event, size)) { stopped = true; break; }
+        while (SDL_PollEvent(&event)) {
+            if (panel && event.type == SDL_MOUSEBUTTONDOWN &&
+                event.button.windowID == SDL_GetWindowID(panel.get())) {
+                switch (event.button.x/80) {
+                    case 0: controls.zoom(0.5); break;
+                    case 1: controls.zoom(-0.5); break;
+                    case 2: controls.follow(); break;
+                    case 3: controls.north(); break;
+                }
+                continue;
+            }
+            if (panel && event.type == SDL_MOUSEMOTION &&
+                event.motion.windowID == SDL_GetWindowID(panel.get())) continue;
+            if (panel && event.type == SDL_WINDOWEVENT &&
+                event.window.windowID == SDL_GetWindowID(panel.get()) &&
+                event.window.event == SDL_WINDOWEVENT_CLOSE) { panel.reset(); continue; }
+            if (!controls.handle(event, size)) { stopped = true; break; }
+        }
         if (stopped) break;
         const auto index = tick % frames.size();
         if (!index) scene.overlays().update_aircraft({});

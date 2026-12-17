@@ -166,10 +166,21 @@ class WindowBackend final : public mbgl::gl::RendererBackend, public mbgl::gfx::
             owner_.setFramebufferBinding(0);
             owner_.setViewport(0, 0, owner_.getSize());
         }
-        void swap() override { owner_.host_.swap(); }
+        void swap() override { owner_.swap_window(); }
     };
     MapWindow host_;
+    double swap_ms_ = 0;
+    std::size_t swaps_ = 0;
+    void swap_window() {
+        const auto start = std::chrono::steady_clock::now();
+        host_.swap();
+        swap_ms_ += std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now()-start).count();
+        ++swaps_;
+    }
 public:
+    double swap_ms() const { return swap_ms_; }
+    std::size_t swaps() const { return swaps_; }
     explicit WindowBackend(MapWindow host)
         : mbgl::gl::RendererBackend(mbgl::gfx::ContextMode::Unique),
           mbgl::gfx::Renderable({1280,720}, std::make_unique<Resource>(*this)),
@@ -226,6 +237,10 @@ public:
             render_wait_samples_.report("render_wait");
             if (!window_) readback_samples_.report("readback");
             present_samples_.report("present");
+            if (window_) {
+                swap_samples_.report("window_swap");
+                std::fprintf(stderr, "MapLibre window swaps=%zu\n", window_->swaps());
+            }
         }
     }
     RendererCapabilities capabilities() const noexcept override {
@@ -330,6 +345,7 @@ private:
         }
         if (reload) ++reloads_;
         const auto prepared = std::chrono::steady_clock::now();
+        const double swap_before = window_ ? window_->swap_ms() : 0;
         // Match the pinned HeadlessFrontend::render implementation, but time
         // the still-render completion and image transfer separately.
         mbgl::PremultipliedImage pixels;
@@ -381,6 +397,7 @@ private:
                 render_wait_samples_.add(ms(ready-prepared));
                 if (!window_) readback_samples_.add(ms(read-ready));
                 present_samples_.add(ms(end-rendered));
+                if (window_) swap_samples_.add(window_->swap_ms()-swap_before);
             }
             if (profile_) std::fprintf(stderr, "MapLibre frame reload=%d prepare_ms=%.3f render_readback_ms=%.3f present_ms=%.3f\n",
                          int(reload), ms(prepared-begin), ms(rendered-prepared), ms(end-rendered));
@@ -390,7 +407,7 @@ private:
     }
     bool summary_ = std::getenv("EARTHFORGE_PROFILE_SUMMARY") != nullptr;
     StageSamples prepare_samples_, render_samples_, present_samples_;
-    StageSamples render_wait_samples_, readback_samples_;
+    StageSamples render_wait_samples_, readback_samples_, swap_samples_;
     std::size_t frames_ = 0, updates_ = 0, skips_ = 0, features_ = 0;
     std::size_t reloads_ = 0;
     bool profile_ = std::getenv("EARTHFORGE_PROFILE") != nullptr;
