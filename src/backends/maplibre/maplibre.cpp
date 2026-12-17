@@ -10,7 +10,8 @@
 #include <algorithm>
 #include <mbgl/util/run_loop.hpp>
 #include <nlohmann/json.hpp>
-#include <bit>
+#include <array>
+#include <map>
 #include <chrono>
 #include <cstdlib>
 #include <GLES2/gl2.h>
@@ -28,8 +29,17 @@ namespace {
 constexpr double radians = std::numbers::pi / 180;
 using Json = nlohmann::json;
 
-Json style_json(Json style, const BoundarySnapshot* snapshot,
-                       std::span<const OverlayPrimitive> primitives, std::size_t boundary_index) {
+using LayerOrder = std::array<Layer,5>;
+std::string group_id(Layer layer, const std::string& type) {
+    return "earthforge-overlay-" + std::to_string(static_cast<unsigned>(layer)) + "-" + type;
+}
+Json empty_collection() {
+    return {{"type","FeatureCollection"},{"features",Json::array()}};
+}
+std::string primitive_type(const OverlayPrimitive& p) {
+    return p.vehicle_heading_rad ? "symbol" : p.vertices.size() == 1 ? "circle" : "line";
+}
+Json style_json(Json style, const BoundarySnapshot* snapshot, const LayerOrder& order) {
     if (style.is_null()) {
         style = {{"version", 8}, {"sources", Json::object()}, {"layers", Json::array()}};
     style["layers"].push_back({{"id","base"}, {"type","background"},
@@ -60,34 +70,29 @@ Json style_json(Json style, const BoundarySnapshot* snapshot,
                        {"line-dasharray",{period*fraction,period*(1-fraction)}}}}});
     }
     };
-    for (std::size_t i = 0; i <= primitives.size(); ++i) {
-        if (i == boundary_index) boundaries();
-        if (i == primitives.size()) break;
-        const auto& primitive = primitives[i];
-        const bool marker = primitive.vertices.size() == 1;
-        const auto id = "overlay-" + std::to_string(index++);
-        auto coords = Json::array();
-        for (const auto& p : primitive.vertices)
-            coords.push_back({p.longitude_rad/radians, p.latitude_rad/radians});
-        const Json geometry = {{"type",marker ? "Point" : "LineString"},
-                               {"coordinates",marker ? coords.at(0) : coords}};
-        style["sources"][id] = {{"type","geojson"}, {"data",geometry}};
-        char color[8];
-        std::snprintf(color, sizeof color, "#%06x", static_cast<unsigned>(primitive.rgb));
-        if (primitive.vehicle_heading_rad) {
-            const double angle = std::remainder(*primitive.vehicle_heading_rad,
-                                                2*std::numbers::pi)/radians;
-            style["layers"].push_back({{"id",id}, {"type","symbol"}, {"source",id},
-                {"layout", {{"icon-image","orc-vehicle-chevron"}, {"icon-rotate",angle},
-                            {"icon-rotation-alignment","map"}, {"icon-pitch-alignment","viewport"},
-                            {"icon-allow-overlap",true}, {"icon-ignore-placement",true}}}});
+    // All semantic groups exist even when their feature collections are empty.
+    for (const auto layer : order) {
+        if (layer == Layer::boundaries) {
+            boundaries();
             continue;
         }
-        const std::string type = marker ? "circle" : "line";
-        Json paint = {{type+"-color",std::string(color)}, {type+"-opacity",primitive.opacity}};
-        if (marker) paint["circle-radius"] = primitive.size_px/2;
-        else paint["line-width"] = primitive.size_px;
-        style["layers"].push_back({{"id",id}, {"type",type}, {"source",id}, {"paint",paint}});
+        for (const std::string type : {"line", "circle", "symbol"}) {
+            const auto id = group_id(layer, type);
+            style["sources"][id] = {{"type","geojson"}, {"data", empty_collection()}};
+            Json entry = {{"id",id}, {"type",type}, {"source",id}};
+            if (type == "symbol") {
+                entry["layout"] = {{"icon-image","orc-vehicle-chevron"},
+                    {"icon-rotate",Json::array({"get","heading"})},
+                    {"icon-rotation-alignment","map"}, {"icon-pitch-alignment","viewport"},
+                    {"icon-allow-overlap",true}, {"icon-ignore-placement",true}};
+            } else {
+                entry["paint"] = {{type+"-color",Json::array({"to-color",Json::array({"get","color"})})},
+                    {type+"-opacity",Json::array({"get","opacity"})},
+                    {type == "line" ? "line-width" : "circle-radius",Json::array({"get","size"})}};
+                entry["layout"] = {{type+"-sort-key",Json::array({"get","order"})}};
+            }
+            style["layers"].push_back(std::move(entry));
+        }
     }
     return style;
 }
@@ -109,8 +114,8 @@ struct PrimitiveState {
     std::optional<double> heading;
     bool matches(const OverlayPrimitive& p) const {
         return rgb == p.rgb && size_px == p.size_px && opacity == p.opacity &&
-            heading.has_value() == p.vehicle_heading_rad.has_value() &&
-            (vertices.size() == 1) == (p.vertices.size() == 1);
+            heading == p.vehicle_heading_rad &&
+            std::equal(vertices.begin(), vertices.end(), p.vertices.begin(), p.vertices.end());
     }
 };
 Json overlay_geometry(std::span<const GeographicPoint> vertices) {
@@ -164,51 +169,65 @@ private:
             map_.setSize(size);
         }
         const auto begin = std::chrono::steady_clock::now();
-        const bool reload = !loaded_ || boundary_slot_ != boundary_index ||
-            !same_boundaries(snapshot, boundaries_) || cached_.size() != primitives.size() ||
-            !std::equal(cached_.begin(), cached_.end(), primitives.begin(),
-                [](const auto& state, const auto& primitive) { return state.matches(primitive); });
+        // Recover visible group ordering from the shared ordered primitive stream.
+        std::vector<Layer> visible;
+        for (std::size_t i = 0; i <= primitives.size(); ++i) {
+            if (i == boundary_index && snapshot) visible.push_back(Layer::boundaries);
+            if (i < primitives.size() && (visible.empty() || visible.back() != primitives[i].layer))
+                visible.push_back(primitives[i].layer);
+        }
+        auto next_order = order_;
+        // Reorder only visible slots; absent groups retain their previous slots.
+        std::size_t next = 0;
+        for (auto& layer : next_order)
+            if (std::find(visible.begin(), visible.end(), layer) != visible.end())
+                layer = visible.at(next++);
+        const bool reload = !loaded_ || next_order != order_ || !same_boundaries(snapshot, boundaries_);
         if (reload) {
             loaded_ = false;
-            map_.getStyle().loadJSON(style_json(base_, snapshot, primitives, boundary_index).dump());
-            if (std::any_of(primitives.begin(), primitives.end(),
-                            [](const auto& p) { return p.vehicle_heading_rad.has_value(); })) {
-                mbgl::PremultipliedImage icon(mbgl::Size{vehicle_icon_size_px, vehicle_icon_size_px});
-                const auto& pixels = vehicle_pixels();
-                std::copy(pixels.begin(), pixels.end(), icon.data.get());
-                map_.getStyle().addImage(std::make_unique<mbgl::style::Image>(
-                    "orc-vehicle-chevron", std::move(icon), 2.0f, false));
-            }
+            map_.getStyle().loadJSON(style_json(base_, snapshot, next_order).dump());
+            mbgl::PremultipliedImage icon(mbgl::Size{vehicle_icon_size_px, vehicle_icon_size_px});
+            const auto& pixels = vehicle_pixels();
+            std::copy(pixels.begin(), pixels.end(), icon.data.get());
+            map_.getStyle().addImage(std::make_unique<mbgl::style::Image>(
+                "orc-vehicle-chevron", std::move(icon), 2.0f, false));
             boundaries_ = snapshot ? std::optional<BoundarySnapshot>(*snapshot) : std::nullopt;
-            boundary_slot_ = boundary_index;
+            order_ = next_order;
             cached_.clear();
-            for (const auto& p : primitives)
-                cached_.push_back({Polyline(p.vertices.begin(), p.vertices.end()),
-                                   p.rgb, p.size_px, p.opacity, p.vehicle_heading_rad});
             loaded_ = true;
-        } else {
-            // No static JSON construction or copying on ordinary frames.
-            for (std::size_t i = 0; i < primitives.size(); ++i) {
-                const auto& p = primitives[i];
-                auto& state = cached_[i];
-                const auto id = "overlay-" + std::to_string(i +
-                    (snapshot && i >= boundary_index ? snapshot->regions.size() : 0));
-                if (!std::equal(state.vertices.begin(), state.vertices.end(),
-                                p.vertices.begin(), p.vertices.end())) {
-                    auto* existing = map_.getStyle().getSource(id);
-                    auto* geojson = existing ? existing->as<mbgl::style::GeoJSONSource>() : nullptr;
-                    if (!geojson) throw std::runtime_error("Missing persistent overlay source");
-                    geojson->setGeoJSON(mapbox::geojson::parse(overlay_geometry(p.vertices).dump()));
-                    state.vertices.assign(p.vertices.begin(), p.vertices.end());
+        }
+        for (const auto layer : order_) {
+            if (layer == Layer::boundaries) continue;
+            for (const std::string type : {"line", "circle", "symbol"}) {
+                const auto id = group_id(layer, type);
+                auto& previous = cached_[id];
+                std::vector<const OverlayPrimitive*> group;
+                for (const auto& p : primitives)
+                    if (p.layer == layer && primitive_type(p) == type) group.push_back(&p);
+                if (previous.size() == group.size() &&
+                    std::equal(previous.begin(), previous.end(), group.begin(),
+                        [](const auto& state, const auto* p) { return state.matches(*p); }))
+                    continue;
+                auto collection = empty_collection();
+                std::vector<PrimitiveState> replacement;
+                for (const auto* p : group) {
+                    char color[8];
+                    std::snprintf(color, sizeof color, "#%06x", static_cast<unsigned>(p->rgb));
+                    const double heading = p->vehicle_heading_rad
+                        ? std::remainder(*p->vehicle_heading_rad, 2*std::numbers::pi)/radians : 0;
+                    collection["features"].push_back({{"type","Feature"},
+                        {"geometry",overlay_geometry(p->vertices)},
+                        {"properties",{{"color",std::string(color)},{"opacity",p->opacity},
+                            {"size",type == "circle" ? p->size_px/2 : p->size_px},
+                            {"heading",heading},{"order",replacement.size()}}}});
+                    replacement.push_back({Polyline(p->vertices.begin(), p->vertices.end()),
+                        p->rgb,p->size_px,p->opacity,p->vehicle_heading_rad});
                 }
-                if (p.vehicle_heading_rad && p.vehicle_heading_rad != state.heading) {
-                    auto* existing = map_.getStyle().getLayer(id);
-                    if (!existing) throw std::runtime_error("Missing persistent vehicle layer");
-                    static_cast<mbgl::style::SymbolLayer*>(existing)->setIconRotate(
-                        static_cast<float>(std::remainder(*p.vehicle_heading_rad,
-                            2*std::numbers::pi)/radians));
-                    state.heading = p.vehicle_heading_rad;
-                }
+                auto* existing = map_.getStyle().getSource(id);
+                auto* geojson = existing ? existing->as<mbgl::style::GeoJSONSource>() : nullptr;
+                if (!geojson) throw std::runtime_error("Missing persistent semantic source");
+                geojson->setGeoJSON(mapbox::geojson::parse(collection.dump()));
+                previous = std::move(replacement);
             }
         }
         const auto prepared = std::chrono::steady_clock::now();
@@ -248,9 +267,9 @@ private:
         mbgl::ResourceOptions()};
     Json base_;
     bool loaded_ = false;
-    std::size_t boundary_slot_ = 0;
+    LayerOrder order_{Layer::boundaries, Layer::route, Layer::pois, Layer::aircraft, Layer::vehicle};
     std::optional<BoundarySnapshot> boundaries_;
-    std::vector<PrimitiveState> cached_;
+    std::map<std::string, std::vector<PrimitiveState>> cached_;
 };
 }
 std::unique_ptr<RendererIf> make_maplibre(CreditSink credit, ImageSink image, std::string base_style) {
