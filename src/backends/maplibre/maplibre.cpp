@@ -18,6 +18,8 @@
 #include <cmath>
 #include <cstdio>
 #include <numbers>
+#include <optional>
+#include <vector>
 #include <stdexcept>
 #include <utility>
 
@@ -90,6 +92,35 @@ Json style_json(Json style, const BoundarySnapshot* snapshot,
     return style;
 }
 
+// Own cached values: incoming snapshots and primitive spans are borrowed.
+bool same_boundaries(const BoundarySnapshot* current, const std::optional<BoundarySnapshot>& cached) {
+    if (!current || !cached) return !current && !cached;
+    return current->regions.size() == cached->regions.size() &&
+        std::equal(current->regions.begin(), current->regions.end(), cached->regions.begin(),
+            [](const auto& a, const auto& b) {
+                return a.kind == b.kind && a.emphasized == b.emphasized && a.paths == b.paths;
+            });
+}
+struct PrimitiveState {
+    Polyline vertices;
+    std::uint32_t rgb;
+    double size_px;
+    double opacity;
+    std::optional<double> heading;
+    bool matches(const OverlayPrimitive& p) const {
+        return rgb == p.rgb && size_px == p.size_px && opacity == p.opacity &&
+            heading.has_value() == p.vehicle_heading_rad.has_value() &&
+            (vertices.size() == 1) == (p.vertices.size() == 1);
+    }
+};
+Json overlay_geometry(std::span<const GeographicPoint> vertices) {
+    auto coords = Json::array();
+    for (const auto& p : vertices)
+        coords.push_back({p.longitude_rad/radians, p.latitude_rad/radians});
+    return {{"type", vertices.size() == 1 ? "Point" : "LineString"},
+            {"coordinates", vertices.size() == 1 ? coords.at(0) : coords}};
+}
+
 /** @brief Headless MapLibre renderer delivering premultiplied RGBA frames. */
 class MapLibreRenderer final : public RendererIf, public CameraIf {
 public:
@@ -133,18 +164,13 @@ private:
             map_.setSize(size);
         }
         const auto begin = std::chrono::steady_clock::now();
-        auto style = style_json(base_, snapshot, primitives, boundary_index);
-        // Keep source/layer topology and static data separate from moving geometry.
-        auto topology = style;
-        for (auto& [id, source] : topology["sources"].items())
-            if (id.starts_with("overlay-")) source.erase("data");
-        for (auto& layer : topology["layers"])
-            if (layer.value("id", "").starts_with("overlay-") &&
-                layer.value("type", "") == "symbol")
-                layer["layout"].erase("icon-rotate");
-        const bool reload = topology != topology_;
+        const bool reload = !loaded_ || boundary_slot_ != boundary_index ||
+            !same_boundaries(snapshot, boundaries_) || cached_.size() != primitives.size() ||
+            !std::equal(cached_.begin(), cached_.end(), primitives.begin(),
+                [](const auto& state, const auto& primitive) { return state.matches(primitive); });
         if (reload) {
-            map_.getStyle().loadJSON(style.dump());
+            loaded_ = false;
+            map_.getStyle().loadJSON(style_json(base_, snapshot, primitives, boundary_index).dump());
             if (std::any_of(primitives.begin(), primitives.end(),
                             [](const auto& p) { return p.vehicle_heading_rad.has_value(); })) {
                 mbgl::PremultipliedImage icon(mbgl::Size{vehicle_icon_size_px, vehicle_icon_size_px});
@@ -153,28 +179,38 @@ private:
                 map_.getStyle().addImage(std::make_unique<mbgl::style::Image>(
                     "orc-vehicle-chevron", std::move(icon), 2.0f, false));
             }
-            topology_ = std::move(topology);
+            boundaries_ = snapshot ? std::optional<BoundarySnapshot>(*snapshot) : std::nullopt;
+            boundary_slot_ = boundary_index;
+            cached_.clear();
+            for (const auto& p : primitives)
+                cached_.push_back({Polyline(p.vertices.begin(), p.vertices.end()),
+                                   p.rgb, p.size_px, p.opacity, p.vehicle_heading_rad});
+            loaded_ = true;
         } else {
-            for (const auto& [id, source] : style["sources"].items()) {
-                if (!id.starts_with("overlay-") || source == style_["sources"].at(id))
-                    continue;
-                auto* existing = map_.getStyle().getSource(id);
-                auto* geojson = existing ? existing->as<mbgl::style::GeoJSONSource>() : nullptr;
-                if (!geojson) throw std::runtime_error("Missing persistent overlay source");
-                geojson->setGeoJSON(mapbox::geojson::parse(source.at("data").dump()));
-            }
-            for (std::size_t i = 0; i < style["layers"].size(); ++i) {
-                const auto& layer = style["layers"][i];
-                if (!layer.value("id", "").starts_with("overlay-") ||
-                    layer.value("type", "") != "symbol" || layer == style_["layers"][i])
-                    continue;
-                auto* existing = map_.getStyle().getLayer(layer.at("id").get<std::string>());
-                if (!existing) throw std::runtime_error("Missing persistent vehicle layer");
-                static_cast<mbgl::style::SymbolLayer*>(existing)->setIconRotate(
-                    layer.at("layout").at("icon-rotate").get<float>());
+            // No static JSON construction or copying on ordinary frames.
+            for (std::size_t i = 0; i < primitives.size(); ++i) {
+                const auto& p = primitives[i];
+                auto& state = cached_[i];
+                const auto id = "overlay-" + std::to_string(i +
+                    (snapshot && i >= boundary_index ? snapshot->regions.size() : 0));
+                if (!std::equal(state.vertices.begin(), state.vertices.end(),
+                                p.vertices.begin(), p.vertices.end())) {
+                    auto* existing = map_.getStyle().getSource(id);
+                    auto* geojson = existing ? existing->as<mbgl::style::GeoJSONSource>() : nullptr;
+                    if (!geojson) throw std::runtime_error("Missing persistent overlay source");
+                    geojson->setGeoJSON(mapbox::geojson::parse(overlay_geometry(p.vertices).dump()));
+                    state.vertices.assign(p.vertices.begin(), p.vertices.end());
+                }
+                if (p.vehicle_heading_rad && p.vehicle_heading_rad != state.heading) {
+                    auto* existing = map_.getStyle().getLayer(id);
+                    if (!existing) throw std::runtime_error("Missing persistent vehicle layer");
+                    static_cast<mbgl::style::SymbolLayer*>(existing)->setIconRotate(
+                        static_cast<float>(std::remainder(*p.vehicle_heading_rad,
+                            2*std::numbers::pi)/radians));
+                    state.heading = p.vehicle_heading_rad;
+                }
             }
         }
-        style_ = std::move(style);
         const auto prepared = std::chrono::steady_clock::now();
         auto result = frontend_.render(map_);
         const auto rendered = std::chrono::steady_clock::now();
@@ -211,8 +247,10 @@ private:
         mbgl::MapOptions().withMapMode(mbgl::MapMode::Static).withSize({1280,720}),
         mbgl::ResourceOptions()};
     Json base_;
-    Json style_;
-    Json topology_;
+    bool loaded_ = false;
+    std::size_t boundary_slot_ = 0;
+    std::optional<BoundarySnapshot> boundaries_;
+    std::vector<PrimitiveState> cached_;
 };
 }
 std::unique_ptr<RendererIf> make_maplibre(CreditSink credit, ImageSink image, std::string base_style) {
