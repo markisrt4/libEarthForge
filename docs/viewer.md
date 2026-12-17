@@ -74,3 +74,16 @@ The default [data directory](../data/boundaries/README.md) is resolved at
 configure time. Use --boundaries DIR after relocation or to supply the same
 three filenames, schemas and source credits.
 
+
+## Native Termux (experimental)
+
+Use an existing Termux:X11 session and installed Clang, CMake, Ninja, SDL2, Mesa and pkg-config development libraries. No packages are installed automatically. The SDK uses a separate Android ABI identity and persistent workspace; the existing MapLibre checkout supplies Git objects only. The pinned thread-name patch is applied to the managed checkout.
+
+```sh
+scripts/setup_native.sh --maplibre
+cmake --preset viewer-termux
+cmake --build --preset viewer-termux --parallel "$(nproc)"
+DISPLAY=:1 EGL_PLATFORM=surfaceless ./build/viewer-termux/earthforge-viewer --backend maplibre
+```
+
+Use --software for fallback. Native Termux is not yet runtime-qualified. Linux SDK recipe identities change when shared SDK integration files change.

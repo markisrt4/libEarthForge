@@ -144,6 +144,13 @@
         "EARTHFORGE_ENABLE_GEOJSON": "ON",
         "EARTHFORGE_BUILD_BENCHMARKS": "OFF"
       }
+    },
+    {
+      "name": "viewer-termux",
+      "inherits": "viewer-maplibre",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++"
+      }
     }
   ],
   "buildPresets": [
@@ -220,6 +227,10 @@
     {
       "name": "viewer-all",
       "configurePreset": "viewer-all"
+    },
+    {
+      "name": "viewer-termux",
+      "configurePreset": "viewer-termux"
     }
   ],
   "testPresets": [
@@ -331,6 +342,13 @@
     {
       "name": "viewer-all",
       "configurePreset": "viewer-all",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "viewer-termux",
+      "configurePreset": "viewer-termux",
       "output": {
         "outputOnFailure": true
       }

@@ -1,5 +1,10 @@
 # Verify the complete payload before loading vendor CMake or exposing headers.
 function(earthforge_paths backend count result)
+  if(PROJECT_NAME STREQUAL "EarthForgeSDKProbe" AND DEFINED ENV{TERMUX_VERSION}
+      AND DEFINED ENV{EARTHFORGE_TERMUX_PROBE} AND backend STREQUAL "maplibre")
+    set(${result} "$ENV{EARTHFORGE_TERMUX_PROBE}/source;$ENV{EARTHFORGE_TERMUX_PROBE}/lib" PARENT_SCOPE)
+    return()
+  endif()
   find_program(sdk_python NAMES python3 REQUIRED)
   set(driver "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../scripts/sdk.py")
   set(action --paths)
@@ -55,8 +60,15 @@ function(earthforge_maplibre_sdk)
     endif()
     target_link_libraries(mbgl-core INTERFACE "${build}/${archive}")
   endforeach()
-  target_link_libraries(mbgl-core INTERFACE EGL GLESv2 curl jpeg uv pthread dl rt webp
-    icuuc icudata icui18n png z GLX OpenGL)
+  if(DEFINED ENV{TERMUX_VERSION})
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(termux_graphics REQUIRED IMPORTED_TARGET egl glesv2 gl libcurl libuv
+      libjpeg libwebp icu-uc icu-i18n libpng zlib)
+    target_link_libraries(mbgl-core INTERFACE PkgConfig::termux_graphics dl m)
+  else()
+    target_link_libraries(mbgl-core INTERFACE EGL GLESv2 curl jpeg uv pthread dl rt webp
+      icuuc icudata icui18n png z GLX OpenGL)
+  endif()
 endfunction()
 
 function(earthforge_osgearth_sdk)

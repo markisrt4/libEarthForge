@@ -21,6 +21,12 @@ LAYOUT = {"maplibre": ["source", "lib"], "osgearth": ["prefix"], "cesium": ["pre
 ARCH = {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
 ROOT = Path(os.environ.get("EARTHFORGE_SDK_ROOT") or REPO / ".sdk").resolve()
 IMAGE = "development/containers/native/Containerfile"
+TERMUX = bool(os.environ.get("TERMUX_VERSION") and os.environ.get("PREFIX"))
+
+
+def termux_version(compiler="clang++"):
+    return subprocess.check_output([compiler, "--version"], text=True).splitlines()[0]
+
 
 
 def digest(path):
@@ -32,6 +38,14 @@ def identity(name):
     files = ["dependencies.env", IMAGE, "scripts/sdk.py", "scripts/setup_host.sh", "scripts/native_sdk.sh",
              "scripts/setup_venv.sh", "scripts/install_forge_ci.sh", f"scripts/sdk/{name}.sh",
              "cmake/NativeSDK.cmake", "cmake/sdk-probe/CMakeLists.txt"]
+    if TERMUX:
+        if name != "maplibre":
+            raise ValueError("Only MapLibre is supported on Termux")
+        files += ["scripts/sdk/termux-maplibre.sh", "scripts/sdk/termux-thread.patch"]
+        recipe = hashlib.sha256("".join(digest(REPO / f) for f in files).encode()).hexdigest()
+        return dict(schema=1, backend=name, revision=LOCK["MAPLIBRE_REV"], arch=ARCH,
+                    recipe=recipe, compiler=termux_version(), standard="c++20", system="android",
+                    abi=abi("clang++"))
     recipe = hashlib.sha256("".join(digest(REPO / f) for f in files).encode()).hexdigest()
     return dict(schema=1, backend=name, revision=LOCK[name.upper() + "_REV"], arch=ARCH,
                 base=LOCK["NATIVE_BASE"], snapshot=LOCK["NATIVE_SNAPSHOT"], recipe=recipe,
@@ -52,6 +66,12 @@ def abi(compiler):
     cpu = "__x86_64__" if ARCH == "amd64" else "__aarch64__"
     fields = [cpu, "__linux__", "__GLIBC__", "__GLIBC_MINOR__", "__SIZEOF_POINTER__",
               "_GLIBCXX_RELEASE", "_GLIBCXX_USE_CXX11_ABI", "__GXX_ABI_VERSION"]
+    if TERMUX:
+        fields = [cpu, "__linux__", "__ANDROID__", "__ANDROID_API__", "__SIZEOF_POINTER__",
+                  "_LIBCPP_VERSION", "_LIBCPP_ABI_VERSION", "__clang_major__", "__clang_minor__"]
+        if any(k not in macros for k in fields):
+            raise ValueError("Expected Android Clang/libc++ ABI")
+        return {k: macros[k] for k in fields}
     if "_GLIBCXX_DEBUG" in macros or any(k not in macros for k in fields):
         raise ValueError("Unsupported C++ runtime or target")
     # GCC and Clang use different __GXX_ABI_VERSION numbers for the Itanium ABI.
@@ -89,7 +109,10 @@ def verify(name, folder, expected, compiler=None):
     required = {cpu: "1", "__linux__": "1", "__GLIBC__": major, "__GLIBC_MINOR__": minor,
                 "__SIZEOF_POINTER__": "8", "_GLIBCXX_RELEASE": LOCK["NATIVE_GCC"],
                 "_GLIBCXX_USE_CXX11_ABI": "1"}
-    if (meta["abi"] != required or meta["version"] != LOCK["NATIVE_GCC_VERSION"] or
+    if TERMUX:
+        if meta["abi"] != abi("clang++") or meta["version"] != termux_version() or meta["image"] != "termux":
+            raise ValueError("Termux producer ABI mismatch")
+    elif (meta["abi"] != required or meta["version"] != LOCK["NATIVE_GCC_VERSION"] or
             not re.fullmatch(r"(sha256:)?[0-9a-f]{64}", meta["image"])):
         raise ValueError(f"{name} producer toolchain or ABI mismatch")
     if compiler and meta["abi"] != abi(compiler):
@@ -198,6 +221,21 @@ def process(name, args):
                 verify(name, args.source.resolve(), args.sha256)
                 shutil.copytree(args.source, stage, symlinks=True)
                 expected = args.sha256
+            elif TERMUX:
+                stage.mkdir()
+                work = workspace(name, "termux")
+                work.mkdir(parents=True, exist_ok=True)
+                env = dict(os.environ, FORGE_BUILD_STAGE=str(stage), FORGE_NATIVE_WORK=str(work))
+                run("bash", REPO / "scripts/sdk/termux-maplibre.sh", env=env)
+                meta = dict(identity=identity(name), abi=abi("clang++"), files=inventory(stage),
+                            image="termux", version=termux_version())
+                manifest = stage / "manifest.json"
+                manifest.write_text(json.dumps(meta, sort_keys=True, indent=2) + "\n")
+                expected = digest(manifest)
+                verify(name, stage, expected, "clang++")
+                run("cmake", "-S", REPO / "cmake/sdk-probe", "-B", Path(tmp) / "probe",
+                    "-G", "Ninja", "-DBACKEND=maplibre", "-DCMAKE_BUILD_TYPE=Release",
+                    "-DCMAKE_CXX_COMPILER=clang++", env=dict(env, EARTHFORGE_TERMUX_PROBE=str(stage)))
             else:
                 stage.mkdir()
                 container(name, [(stage, "/out")], ["bash", "-ec", f"""
