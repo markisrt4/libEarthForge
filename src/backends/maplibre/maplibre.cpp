@@ -9,6 +9,10 @@
 #include <mbgl/util/run_loop.hpp>
 #include <nlohmann/json.hpp>
 #include <bit>
+#include <chrono>
+#include <cstdlib>
+#include <GLES2/gl2.h>
+#include <mbgl/gfx/backend_scope.hpp>
 #include <cmath>
 #include <cstdio>
 #include <numbers>
@@ -126,8 +130,10 @@ private:
             frontend_.setSize(size);
             map_.setSize(size);
         }
+        const auto begin = std::chrono::steady_clock::now();
         auto style = style_json(base_, snapshot, primitives, boundary_index);
-        if (style != style_) {
+        const bool reload = style != style_;
+        if (reload) {
             map_.getStyle().loadJSON(style);
             if (std::any_of(primitives.begin(), primitives.end(),
                             [](const auto& p) { return p.vehicle_heading_rad.has_value(); })) {
@@ -139,11 +145,34 @@ private:
             }
             style_ = std::move(style);
         }
+        const auto prepared = std::chrono::steady_clock::now();
         auto result = frontend_.render(map_);
+        const auto rendered = std::chrono::steady_clock::now();
+        if (profile_ && !reported_) {
+            mbgl::gfx::BackendScope scope{*frontend_.getBackend()};
+            for (const auto& [name, key] : {std::pair{"vendor", GL_VENDOR},
+                                            std::pair{"renderer", GL_RENDERER},
+                                            std::pair{"version", GL_VERSION}}) {
+                const auto* value = glGetString(key);
+                std::fprintf(stderr, "MapLibre GL %s: %s\n", name,
+                             value ? reinterpret_cast<const char*>(value) : "unavailable");
+            }
+            reported_ = true;
+        }
         credit_(snapshot ? std::string_view(snapshot->attribution) : std::string_view{});
         image_(viewport, {result.image.data.get(), result.image.bytes()});
+        if (profile_) {
+            const auto end = std::chrono::steady_clock::now();
+            const auto ms = [](auto duration) {
+                return std::chrono::duration<double, std::milli>(duration).count();
+            };
+            std::fprintf(stderr, "MapLibre frame reload=%d prepare_ms=%.3f render_readback_ms=%.3f present_ms=%.3f\\n",
+                         int(reload), ms(prepared-begin), ms(rendered-prepared), ms(end-rendered));
+        }
         return true;
     }
+    bool profile_ = std::getenv("EARTHFORGE_PROFILE") != nullptr;
+    bool reported_ = false;
     CreditSink credit_;
     ImageSink image_;
     mbgl::util::RunLoop loop_;
