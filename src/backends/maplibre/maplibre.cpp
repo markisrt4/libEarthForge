@@ -139,6 +139,10 @@ public:
         if (!base_style.empty()) base_ = Json::parse(base_style);
         if (!credit_ || !image_) throw std::invalid_argument("Missing MapLibre output sink");
     }
+    ~MapLibreRenderer() override {
+        if (std::getenv("EARTHFORGE_PROFILE_SUMMARY"))
+            std::fprintf(stderr, "MapLibre summary style_reloads=%zu\n", reloads_);
+    }
     RendererCapabilities capabilities() const noexcept override {
         return {.styled_boundaries=true, .offscreen=true, .headless=true, .desktop_gl=true, .overlay_primitives=true};
     }
@@ -230,10 +234,11 @@ private:
                 previous = std::move(replacement);
             }
         }
+        if (reload) ++reloads_;
         const auto prepared = std::chrono::steady_clock::now();
         auto result = frontend_.render(map_);
         const auto rendered = std::chrono::steady_clock::now();
-        if (profile_ && !reported_) {
+        if ((profile_ || std::getenv("EARTHFORGE_PROFILE_SUMMARY")) && !reported_) {
             mbgl::gfx::BackendScope scope{*frontend_.getBackend()};
             for (const auto& [name, key] : {std::pair{"vendor", GL_VENDOR},
                                             std::pair{"renderer", GL_RENDERER},
@@ -256,6 +261,7 @@ private:
         }
         return true;
     }
+    std::size_t reloads_ = 0;
     bool profile_ = std::getenv("EARTHFORGE_PROFILE") != nullptr;
     bool reported_ = false;
     CreditSink credit_;

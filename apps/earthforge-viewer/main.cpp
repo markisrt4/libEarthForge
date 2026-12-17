@@ -16,6 +16,9 @@
 #include <numbers>
 #include <stdexcept>
 #include <thread>
+#include <numeric>
+#include <sys/resource.h>
+#include <cstdio>
 
 namespace {
 using namespace earthforge;
@@ -27,6 +30,9 @@ struct Options {
     std::string boundaries = EARTHFORGE_BOUNDARIES; ///< Directory of attributed GeoJSON files.
     std::string pack; ///< Optional complete ORC map-builder output directory.
     Viewport size{1280, 720}; ///< Fixed drawable dimensions in pixels.
+    unsigned seconds = 0; ///< Wall-clock benchmark duration.
+    unsigned stress_aircraft = 0; ///< Maximum synthetic traffic inventory.
+    bool benchmark = false; ///< Emit aggregate timing report.
     unsigned frames = 0; ///< Zero keeps the window open until quit.
     bool fit_display = false; ///< Fit the requested aspect ratio to the usable display.
     bool software = false; ///< Request Mesa software rendering.
@@ -49,6 +55,10 @@ Options parse(int argc, char** argv) {
             options.fit_display = key == "--fit-display";
             continue;
         }
+        if (key == "--benchmark") {
+            options.benchmark = true;
+            continue;
+        }
         if (key == "--software") {
             options.software = true;
             continue;
@@ -60,11 +70,17 @@ Options parse(int argc, char** argv) {
         else if (key == "--boundaries") options.boundaries = argv[i];
         else if (key == "--width") options.size.width_px = positive(argv[i]);
         else if (key == "--height") options.size.height_px = positive(argv[i]);
+        else if (key == "--seconds") options.seconds = positive(argv[i]);
+        else if (key == "--stress-aircraft") options.stress_aircraft = positive(argv[i]);
         else if (key == "--frames") options.frames = positive(argv[i]);
         else throw std::invalid_argument("Unknown option " + std::string(key));
     }
     if (options.size.width_px > 16384 || options.size.height_px > 16384)
         throw std::invalid_argument("Maximum dimension is 16384 pixels");
+    if (options.stress_aircraft > 250 || options.seconds > 300 ||
+        (options.benchmark && (!options.frames && !options.seconds)) ||
+        (options.benchmark && options.frames > 18000))
+        throw std::invalid_argument("Benchmark requires bounded frames or seconds; maximum 250 aircraft, 300 seconds or 18000 frames");
     return options;
 }
 
@@ -197,6 +213,44 @@ struct Controls {
     }
 };
 
+double milliseconds(Clock::duration elapsed) {
+    return std::chrono::duration<double, std::milli>(elapsed).count();
+}
+void report_samples(const char* name, std::vector<double> samples) {
+    if (samples.empty()) return;
+    std::sort(samples.begin(), samples.end());
+    const auto percentile = [&](double p) {
+        return samples.at(static_cast<std::size_t>(std::ceil(p*samples.size()))-1);
+    };
+    const auto tail = std::max<std::size_t>(1, (samples.size()+99)/100);
+    const double slow = std::accumulate(samples.end()-tail, samples.end(), 0.0)/tail;
+    std::cerr << name << " mean_ms=" << std::accumulate(samples.begin(), samples.end(), 0.0)/samples.size()
+              << " p50_ms=" << percentile(0.5) << " p95_ms=" << percentile(0.95)
+              << " p99_ms=" << percentile(0.99) << " max_ms=" << samples.back()
+              << " slowest_1pct_equivalent_fps=" << (slow > 0 ? 1000/slow : 0) << '\n';
+}
+void stress_traffic(Overlays& overlays, const RecordedFrame& frame, std::size_t tick, unsigned maximum) {
+    std::vector<Aircraft> traffic;
+    // Cycle empty, half and full inventories every 60 frames.
+    const unsigned phase = (tick/60)%3;
+    const unsigned count = phase == 0 ? 0 : phase == 1 ? (maximum+1)/2 : maximum;
+    for (unsigned i = 0; i < count; ++i) {
+        auto plane = frame.plane;
+        char id[7];
+        std::snprintf(id, sizeof id, "%06X", 0xA00000u+i);
+        plane.icao = id;
+        const double angle = i*2.399963 + tick*0.002;
+        const double radius = 0.0002 + 0.000015*(i%30);
+        plane.position = {std::remainder(frame.vehicle.position.longitude_rad + radius*std::cos(angle),
+                                        2*std::numbers::pi),
+                          std::clamp(frame.vehicle.position.latitude_rad + radius*std::sin(angle),
+                                     -std::numbers::pi/2, std::numbers::pi/2)};
+        plane.trail.clear();
+        plane.selected = (i == tick/60%maximum);
+        traffic.push_back(std::move(plane));
+    }
+    overlays.update_aircraft(std::move(traffic));
+}
 void run(Options options) {
     MapPack pack;
     if (!options.pack.empty()) {
@@ -264,16 +318,28 @@ void run(Options options) {
         (caps.styled_boundaries ? " borders" : "") + (caps.overlay_primitives ? " overlays" : "") +
         (camera->limits().flight ? " chase/orbit/cockpit" : " map only");
     auto start = Clock::now();
+    const auto benchmark_start = start;
+    rusage usage_start{};
+    const bool usage_available = getrusage(RUSAGE_SELF, &usage_start) == 0;
+    std::vector<double> processing, intervals;
+    std::optional<Clock::time_point> previous_present;
+    unsigned missed = 0, completed = 0;
+    double first_frame_ms = 0;
+    bool stopped = false;
     unsigned count = 0, fps = 0;
     std::string previous_title;
     for (std::size_t tick = 0; !options.frames || tick < options.frames; ++tick) {
-        const auto deadline = Clock::now() + std::chrono::nanoseconds(16666667);
+        const auto frame_start = Clock::now();
+        if (options.seconds && frame_start-benchmark_start >= std::chrono::seconds(options.seconds)) break;
+        const auto deadline = frame_start + std::chrono::nanoseconds(16666667);
         SDL_Event event;
-        while (SDL_PollEvent(&event)) if (!controls.handle(event, size)) return;
+        while (SDL_PollEvent(&event)) if (!controls.handle(event, size)) { stopped = true; break; }
+        if (stopped) break;
         const auto index = tick % frames.size();
         if (!index) scene.overlays().update_aircraft({});
         scene.overlays().update_vehicle(frames[index].vehicle);
-        scene.overlays().update_track(frames[index].plane);
+        if (options.stress_aircraft) stress_traffic(scene.overlays(), frames[index], tick, options.stress_aircraft);
+        else scene.overlays().update_track(frames[index].plane);
         const auto& snapshot = scene.overlays().snapshot();
         if (controls.flight) {
             const auto status = track_flight(*camera, snapshot, "ABC123", *controls.flight,
@@ -283,6 +349,17 @@ void run(Options options) {
         } else if (!controls.ground.advance(snapshot)) throw std::runtime_error("Tracking rejected");
         if (!scene.render(*renderer, size)) throw std::runtime_error("Backend rejected scene");
         if (globe) SDL_GL_SwapWindow(window.get());
+        ++completed;
+        if (options.benchmark) {
+            const auto presented = Clock::now();
+            if (!previous_present) first_frame_ms = milliseconds(presented-benchmark_start);
+            else {
+                processing.push_back(milliseconds(presented-frame_start));
+                intervals.push_back(milliseconds(presented-*previous_present));
+                if (presented > deadline) ++missed;
+            }
+            previous_present = presented;
+        }
         ++count;
         const auto now = Clock::now();
         const double seconds = std::chrono::duration<double>(now-start).count();
@@ -298,6 +375,26 @@ void run(Options options) {
             previous_title = title;
         }
         std::this_thread::sleep_until(deadline);
+    }
+    if (options.benchmark) {
+        const double elapsed = std::chrono::duration<double>(Clock::now()-benchmark_start).count();
+        std::cerr << "===== EarthForge benchmark =====\n"
+                  << "frames=" << completed << " elapsed_s=" << elapsed
+                  << " loop_fps=" << completed/elapsed << " first_frame_ms=" << first_frame_ms
+                  << " warm_missed_deadlines=" << missed << " interrupted=" << stopped
+                  << " stress_aircraft_max=" << options.stress_aircraft << '\n';
+        report_samples("warm_processing", processing);
+        report_samples("presentation_interval", intervals);
+        const double interval_sum = std::accumulate(intervals.begin(), intervals.end(), 0.0);
+        if (interval_sum > 0) std::cerr << "warm_presentation_fps=" << 1000*intervals.size()/interval_sum << '\n';
+        rusage usage{};
+        if (usage_available && getrusage(RUSAGE_SELF, &usage) == 0) {
+            const auto seconds = [](timeval t) { return t.tv_sec + t.tv_usec/1000000.0; };
+            const double cpu = seconds(usage.ru_utime)+seconds(usage.ru_stime)
+                -seconds(usage_start.ru_utime)-seconds(usage_start.ru_stime);
+            std::cerr << "process_cpu_s=" << cpu << " cpu_percent_one_core=" << 100*cpu/elapsed
+                      << " process_peak_rss_kib=" << usage.ru_maxrss << '\n';
+        }
     }
 }
 }
