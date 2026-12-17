@@ -166,7 +166,7 @@ private:
             const auto ms = [](auto duration) {
                 return std::chrono::duration<double, std::milli>(duration).count();
             };
-            std::fprintf(stderr, "MapLibre frame reload=%d prepare_ms=%.3f render_readback_ms=%.3f present_ms=%.3f\\n",
+            std::fprintf(stderr, "MapLibre frame reload=%d prepare_ms=%.3f render_readback_ms=%.3f present_ms=%.3f\n",
                          int(reload), ms(prepared-begin), ms(rendered-prepared), ms(end-rendered));
         }
         return true;
