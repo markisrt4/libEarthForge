@@ -43,7 +43,7 @@ libEarthForge provides a reusable, renderer-independent geographic scene and opt
 
 Cesium Native is **not** a drop-in OpenGL renderer. Each candidate will be assessed for build feasibility, platform support, license obligations, and measured performance before adoption.
 
-The common core should own dataset metadata, geographic geometry, scene features, boundary/route/aircraft layers, camera presentation, styling policy, and diagnostics. Backends translate common scene data into engine-specific resources; they retain engine-specific graphics ownership where required.
+The common core owns dataset metadata, independent geographic queries, application overlays, camera interfaces and diagnostics. Native backends own base-map rendering, tile scheduling, native caches, geometry processing, styling and GPU resources. MapLibre's native tile and theme pipeline is the production baseline. Shared geographic snapshots are opt-in experiments or application-supplied overlays, not a replacement for native base maps. See [ownership and migration policy](docs/shared-geography.md#ownership-and-migration-policy).
 
 ## SI units, without exceptions in the domain API
 
