@@ -74,10 +74,10 @@ struct FeatureRepository::State {
     std::mutex mutex;                  ///< Protects queue access during submission and dispatch.
     std::condition_variable_any ready; ///< Wakes the worker on submission or shutdown.
     std::deque<Job> jobs;              ///< Pending visible requests in submission order.
-    std::atomic_size_t hits{};     ///< Lifetime cache hits, including coverage misses.
-    std::atomic_size_t misses{};   ///< Lifetime lookups not present in the cache.
-    std::atomic_size_t failures{}; ///< Lifetime non-cancelled provider load failures.
-    std::atomic_size_t retries{};  ///< Lifetime immediate retry attempts.
+    std::atomic_size_t hits{};         ///< Lifetime cache hits, including coverage misses.
+    std::atomic_size_t misses{};       ///< Lifetime lookups not present in the cache.
+    std::atomic_size_t failures{};     ///< Lifetime non-cancelled provider load failures.
+    std::atomic_size_t retries{};      ///< Lifetime immediate retry attempts.
     std::jthread worker; ///< Declared last so it joins before dependent storage is destroyed.
 
     /** @brief Promote a hit or load a tile and evict older entries to fit the budget.

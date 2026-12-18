@@ -1,11 +1,11 @@
 #pragma once
 #include "earthforge/datasets/tile.hpp"
-#include "earthforge/interfaces/boundary_provider_if.hpp"
 #include "earthforge/geography/map_feature.hpp"
+#include "earthforge/interfaces/boundary_provider_if.hpp"
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
-#include <memory>
 #include <variant>
 
 namespace earthforge {

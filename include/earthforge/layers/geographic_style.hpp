@@ -1,6 +1,6 @@
 #pragma once
-#include "earthforge/layers/theme.hpp"
 #include "earthforge/geography/feature_model.hpp"
+#include "earthforge/layers/theme.hpp"
 
 namespace earthforge {
 /** @brief Resolved scene primitive with a borrowed source and semantic paint. */

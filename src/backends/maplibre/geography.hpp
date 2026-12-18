@@ -1,6 +1,6 @@
 #pragma once
-#include "earthforge/layers/geographic_style.hpp"
 #include "earthforge/geometry/antimeridian.hpp"
+#include "earthforge/layers/geographic_style.hpp"
 #include <cstdio>
 #include <mbgl/style/layers/fill_extrusion_layer.hpp>
 #include <mbgl/style/sources/geojson_source.hpp>

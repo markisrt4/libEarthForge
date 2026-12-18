@@ -1,6 +1,6 @@
 #pragma once
-#include "globe.hpp"
 #include "earthforge/layers/geographic_style.hpp"
+#include "globe.hpp"
 #include <osg/Depth>
 #include <osg/Geode>
 #include <osg/Geometry>
