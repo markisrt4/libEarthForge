@@ -6,7 +6,7 @@ backend="${1:?expected backend}"
 case "$backend" in maplibre|osgearth|cesium) ;; *) exit 2 ;; esac
 preset="viewer-$backend"
 unset EARTHFORGE_CI_NATIVE
-cmake --preset "$preset" -DCMAKE_SKIP_RPATH=ON
+cmake --preset "$preset" -DEARTHFORGE_ENABLE_VECTOR_PACK=ON -DCMAKE_SKIP_RPATH=ON
 cmake --build --preset "$preset" --target earthforge-viewer --parallel "${BUILD_JOBS:-2}"
 stage="$(mktemp -d "$PWD/build/.viewer-stage.XXXXXXXX")"
 trap 'rm -rf -- "$stage"' EXIT
@@ -14,6 +14,8 @@ mkdir -p "$stage"/{bin,lib,share,python/bin,python/lib/python3.12/site-packages}
 cp "build/$preset/earthforge-viewer" "$stage/bin/"
 cp -R data/boundaries "$stage/share/"
 cp LICENSE docs/OpenRoadCode-LICENSE docs/libNavigationForge-LICENSE "$stage/share/"
+mkdir -p "$stage/share/sdk-protozero"
+cp third_party/protozero/LICENSE* "$stage/share/sdk-protozero/"
 cp -R "$EARTHFORGE_VENV/lib/python3.12/site-packages/navigationforge" "$stage/python/lib/python3.12/site-packages/"
 printf 'home = /usr/bin\ninclude-system-site-packages = false\n' > "$stage/python/pyvenv.cfg"
 ln -s /usr/bin/python3.12 "$stage/python/bin/python"
