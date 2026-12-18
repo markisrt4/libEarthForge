@@ -21,6 +21,8 @@ struct FeatureHit {
 /** @brief Owned scene state for a single renderer thread. No background work. */
 class Scene {
 public:
+    /** @brief Access generic tracks. @return Scene-owned inventory. */
+    Entities& entities() { return overlays_.entities(); }
     /** @brief Load a complete attributed layer before publication.
      * @param provider Borrowed synchronous data source.
      * @throws std::invalid_argument Invalid presentation data. Provider errors propagate.

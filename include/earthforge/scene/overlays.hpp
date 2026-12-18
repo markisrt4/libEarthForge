@@ -1,4 +1,5 @@
 #pragma once
+#include "earthforge/scene/entities.hpp"
 #include "earthforge/geometry/polyline_geometry.hpp"
 #include "earthforge/scene/vehicle_motion.hpp"
 #include <cstdint>
@@ -9,13 +10,8 @@
 namespace earthforge {
 /** @brief Icon family for an aircraft. */
 enum class AircraftKind { standard, light, rotor };
-/** @brief Reference used by the source altitude. */
-enum class AltitudeReference { ellipsoid, mean_sea_level, pressure, unknown };
-/** @brief Reported height with explicit datum. */
-struct AircraftAltitude {
-    double altitude_m; ///< Height in metres relative to the declared datum.
-    AltitudeReference reference; ///< Altitude datum or explicit unknown.
-};
+/** @brief Legacy altitude spelling. */
+using AircraftAltitude = EntityAltitude;
 /** @brief WGS84 track with optional true heading clockwise from north. */
 struct Aircraft {
     std::string icao, callsign; ///< Stable transponder identity and display label.
@@ -53,6 +49,10 @@ struct OverlaySnapshot {
 /** @brief Single-threaded, owned presentation state. */
 class Overlays {
 public:
+    /** @brief Access generic tracks. @return Scene-owned inventory. */
+    Entities& entities() { return entities_; }
+    /** @brief Inspect generic tracks. @return Borrowed inventory. */
+    const Entities& entities() const { return entities_; }
     /** @brief Publish after validation and discard stale hover.
      * @param next Entire replacement state.
      * @throws std::invalid_argument Invalid geometry, duplicate or empty identity.
@@ -83,6 +83,7 @@ public:
     /** @brief Read presentation state. @return Reference valid until replacement. */
     const OverlaySnapshot& snapshot() const noexcept { return state_; }
 private:
+    Entities entities_;
     OverlaySnapshot state_;
     std::string hovered_;
 };

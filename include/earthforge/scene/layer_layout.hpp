@@ -4,7 +4,7 @@
 
 namespace earthforge {
 /** @brief Independently composited presentation groups. */
-enum class Layer { boundaries, route, pois, aircraft, vehicle };
+enum class Layer { boundaries, route, pois, entities, foreground, aircraft = entities, vehicle = foreground };
 /** @brief Back-to-front order and persistent visibility. */
 class LayerLayout {
 public:
@@ -23,7 +23,7 @@ public:
     /** @brief Inspect stacking. @param layer Layer key. @return Zero-based position. */
     std::size_t rank(Layer layer) const;
 private:
-    std::array<Layer,5> order_{Layer::boundaries, Layer::route, Layer::pois, Layer::aircraft, Layer::vehicle};
+    std::array<Layer,5> order_{Layer::boundaries, Layer::route, Layer::pois, Layer::entities, Layer::foreground};
     std::array<bool,5> visible_{true,true,true,true,true};
 };
 }

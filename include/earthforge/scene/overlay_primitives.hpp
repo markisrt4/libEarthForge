@@ -15,7 +15,16 @@ struct OverlayPrimitive {
     Layer layer = Layer::route; ///< Source layer.
     std::string_view id{}; ///< Stable identity borrowed from the snapshot.
     double height_m = 0; ///< Height above the WGS84 ellipsoid for elevated markers.
+    std::shared_ptr<const EntityIcon> icon{}; ///< Optional immutable artwork.
+    std::string_view icon_key{}, label{}; ///< Borrowed sprite key and caption.
+    std::optional<double> heading_rad{}; ///< Generic rotation clockwise from true north.
+    int priority = 0; ///< Logical entity layer.
 };
+/** @brief Resolve visible generic tracks without a legacy snapshot.
+ * @param inventory Scene-owned tracks. @param layout Shared group order and visibility.
+ * @return Primitives borrowing geometry until inventory mutation.
+ */
+std::vector<OverlayPrimitive> entity_primitives(const Entities& inventory, const LayerLayout& layout = {});
 /** @brief Resolve the shared marker and stroke policy.
  * @param overlays Validated presentation state.
  * @param layout Visibility and stacking order.

@@ -2,6 +2,7 @@
 #include "earthforge/benchmarks/frame_times.hpp"
 #include <sys/resource.h>
 #include <chrono>
+#include <charconv>
 #include <cmath>
 #include <ctime>
 #include <iomanip>
@@ -42,9 +43,23 @@ BoundaryLayer fixture() {
 }
 
 int main(int argc, char** argv) try {
-    if (argc != 3) {
-        std::cerr << "Expected GPU and driver descriptions as two arguments\n";
+    if (argc != 3 && argc != 4) {
+        std::cerr << "Expected GPU and driver descriptions and optional entity count (0-5000)\n";
         return 2;
+    }
+    unsigned count = 0;
+    if (argc == 4) {
+        const std::string_view input(argv[3]);
+        const auto end = input.data()+input.size();
+        const auto parsed = std::from_chars(input.data(),end,count);
+        if (parsed.ec!=std::errc{} || parsed.ptr!=end || count>5000)
+            throw std::invalid_argument("Expected 0-5000 entities");
+    }
+    Entities entities;
+    std::vector<Entity> batch(count);
+    for (unsigned i=0; i<count; ++i) {
+        batch[i].id=std::to_string(i);
+        batch[i].update_hz=60;
     }
     auto layer = fixture();
     std::string credit;
@@ -73,7 +88,14 @@ int main(int argc, char** argv) try {
         const double phase = 2*std::numbers::pi*index/measured;
         const MapCamera pose{{0.01*std::sin(phase), 0.005*std::cos(phase)},
                              7+std::sin(phase), 0.25*std::sin(phase), 0.3};
-        if (!camera->set_view(pose) || !renderer->render(viewport, &layer) ||
+        for (unsigned i=0; i<count; ++i) {
+            const double angle=i*2.399963+phase;
+            const double radius=0.025*std::sqrt((i+1.0)/count);
+            batch[i].timestamp_s=index/60.0;
+            batch[i].position={radius*std::cos(angle),radius*std::sin(angle)};
+        }
+        entities.update(batch);
+        if (!camera->set_view(pose) || !renderer->render_entities(viewport,entities,&layer) ||
             credit != layer.snapshot().attribution)
             throw std::runtime_error("Rejected frame or missing attribution");
     };
@@ -95,7 +117,7 @@ int main(int argc, char** argv) try {
     const auto stats = summarize(samples);
     std::cout << std::setprecision(10) << "mode=" << mode << " gpu=" << std::quoted(argv[1])
               << " driver=" << std::quoted(argv[2]) << " dataset=grid-v1 viewport=1280x720"
-              << " warmup=30 frames=" << measured << " first_s=" << first_s
+              << " entities=" << count << " warmup=30 frames=" << measured << " first_s=" << first_s
               << " p50_s=" << stats.median_s << " p95_s=" << stats.p95_s
               << " p99_s=" << stats.p99_s << " worst_s=" << stats.worst_s
               << " cpu_s=" << double(end-cpu)/CLOCKS_PER_SEC

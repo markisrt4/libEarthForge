@@ -1,6 +1,7 @@
 #include "../failure.hpp"
 #include "earthforge/datasets/map_pack.hpp"
 #include <fstream>
+#include <nlohmann/json.hpp>
 #include <stdexcept>
 
 int main() {
@@ -12,7 +13,12 @@ int main() {
     std::ofstream(root / "build-manifest.json") << R"({"schema":2,"regions":[{}],"validation":{}})";
     std::ofstream(maps / "styles/openroadcode.json") << R"({
         "version":8,"sources":{"openroad":{"type":"vector"},"national-freeways":{"type":"vector"}},
-        "layers":[{"id":"keep","source":"openroad"},{"id":"discard","source":"vehicle"}]})";
+        "layers":[{"id":"keep","source":"openroad"},{"id":"discard","source":"vehicle"},
+            {"id":"national-motorways","source":"national-freeways","type":"line","minzoom":4,
+             "paint":{"line-width":["interpolate",["linear"],["zoom"],4,1,8,3]}},
+            {"id":"primary-roads","source":"openroad","type":"line"},
+            {"id":"residential-roads","source":"openroad","type":"line",
+             "paint":{"line-opacity":["interpolate",["linear"],["zoom"],12,0.5,18,1]}}]})";
     for (const auto* file : {"us_state_boundaries", "world_country_boundaries",
                              "ca_province_territory_boundaries", "world_land", "world_lakes",
                              "us_ca_subdivision_labels"})
@@ -20,11 +26,18 @@ int main() {
     std::ofstream(maps / "glyphs/KlokanTech Noto Sans CJK Regular/0-255.pbf") << "fixture";
     for (const auto* file : {"openroadcode.mbtiles", "us-freeways.mbtiles"})
         std::ofstream(maps / "vector" / file).write("SQLite format 3\0", 16);
+    using Json = nlohmann::json;
+    const auto original=Json::parse(std::ifstream(maps / "styles/openroadcode.json"));
     const auto pack = earthforge::open_map_pack(root);
     if (pack.boundaries != fs::canonical(maps / "boundaries") ||
         pack.style.find("mbtiles://") == std::string::npos ||
         pack.style.find("keep") == std::string::npos ||
         pack.style.find("discard") != std::string::npos) return earthforge::test_failure(1);
+    const auto layers=Json::parse(pack.style).at("layers");
+    if (layers.at(1).at("minzoom")!=2 || layers.at(1).at("paint")!=original.at("layers").at(2).at("paint") ||
+        layers.at(2).at("paint").at("line-opacity")!=0.76 ||
+        layers.at(3).at("paint").at("line-opacity").at(4)!=0.24 ||
+        original!=Json::parse(std::ifstream(maps / "styles/openroadcode.json"))) return earthforge::test_failure(5);
     fs::remove(maps / "vector/us-freeways.mbtiles");
     try {
         earthforge::open_map_pack(root);

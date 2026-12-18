@@ -104,3 +104,12 @@ publishes after verification and the consumer link probe. Recipe or image change
 select a new workspace. Work directories are not SDK artifacts and are not removed
 by published SDK cleanup. Stop active builds before manually removing a work tree.
 The pinned MapLibre vendor recipe disables FastPFOR; only the MLT archive is exported.
+
+## Theme serialization
+
+The typed theme and entity registry build with the C++20 core. GeoJSON,
+ORC and MapLibre configurations reuse the existing nlohmann/json dependency
+for theme import and export. Core consumers can explicitly select
+`-DEARTHFORGE_ENABLE_THEME_JSON=ON` with that same package available.
+The target publishes `EARTHFORGE_THEME_JSON` when serialization is linked.
+Reuse existing verified native artifacts. No vendor SDK recipe changed.

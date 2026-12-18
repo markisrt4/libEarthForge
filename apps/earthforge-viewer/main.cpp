@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "scenario.hpp"
+#include "theme_editor.hpp"
+#include "earthforge/scene/entity_adapters.hpp"
 #include "earthforge/datasets/map_pack.hpp"
 #include "earthforge/backends/native.hpp"
 #include "earthforge/camera/camera_controls.hpp"
@@ -36,7 +38,8 @@ struct Options {
     Viewport size{1280, 720}; ///< Fixed drawable dimensions in pixels.
     unsigned seconds = 0; ///< Wall-clock benchmark duration.
     unsigned vehicle_hz = 20, aircraft_hz = 5, trail_hz = 2; ///< Recorded telemetry and trail sample rates.
-    unsigned stress_aircraft = 0; ///< Maximum synthetic traffic inventory.
+    unsigned stress_entities = 0; ///< Maximum synthetic traffic inventory.
+    bool editor = false; ///< Enable keyboard styling.
     bool benchmark = false; ///< Emit aggregate timing report.
     unsigned frames = 0; ///< Zero keeps the window open until quit.
     bool fit_display = false; ///< Fit the requested aspect ratio to the usable display.
@@ -65,6 +68,7 @@ Options parse(int argc, char** argv) {
             options.fit_display = key == "--fit-display";
             continue;
         }
+        if (key == "--theme-editor") { options.editor = true; continue; }
         if (key == "--pixel-probe") { options.pixel_probe = true; continue; }
         if (key == "--linear-window") { options.linear_window = true; continue; }
         if (key == "--input-debug") { options.input_debug = true; continue; }
@@ -86,9 +90,9 @@ Options parse(int argc, char** argv) {
         else if (key == "--width") options.size.width_px = positive(argv[i]);
         else if (key == "--height") options.size.height_px = positive(argv[i]);
         else if (key == "--seconds") options.seconds = positive(argv[i]);
-        else if (key == "--stress-aircraft") options.stress_aircraft = positive(argv[i]);
-        else if (key == "--vehicle-hz") options.vehicle_hz = positive(argv[i]);
-        else if (key == "--aircraft-hz") options.aircraft_hz = positive(argv[i]);
+        else if (key == "--stress-aircraft" || key == "--stress-entities") options.stress_entities = positive(argv[i]);
+        else if (key == "--vehicle-hz" || key == "--lead-hz") options.vehicle_hz = positive(argv[i]);
+        else if (key == "--aircraft-hz" || key == "--relay-hz") options.aircraft_hz = positive(argv[i]);
         else if (key == "--trail-hz") options.trail_hz = positive(argv[i]);
         else if (key == "--frames") options.frames = positive(argv[i]);
         else throw std::invalid_argument("Unknown option " + std::string(key));
@@ -97,10 +101,10 @@ Options parse(int argc, char** argv) {
         throw std::invalid_argument("Telemetry rates must be 1 through 60 Hz");
     if (options.size.width_px > 16384 || options.size.height_px > 16384)
         throw std::invalid_argument("Maximum dimension is 16384 pixels");
-    if (options.stress_aircraft > 250 || options.seconds > 300 ||
+    if (options.stress_entities > 5000 || options.seconds > 300 ||
         (options.benchmark && (!options.frames && !options.seconds)) ||
         (options.benchmark && options.frames > 18000))
-        throw std::invalid_argument("Benchmark requires bounded frames or seconds; maximum 250 aircraft, 300 seconds or 18000 frames");
+        throw std::invalid_argument("Benchmark requires bounded frames or seconds; maximum 5000 entities, 300 seconds or 18000 frames");
     if (options.touch_controls && options.backend != "maplibre")
         throw std::invalid_argument("--touch-controls currently requires maplibre");
     if (options.gpu_window && options.backend != "maplibre")
@@ -284,7 +288,7 @@ struct Controls {
     bool input_debug = false;
     bool embedded = false, button_drag = false;
     std::set<std::pair<SDL_TouchID, SDL_FingerID>> button_fingers;
-    std::string mode = "vehicle"; ///< Visible mode or capability message.
+    std::string mode = "Lead"; ///< Visible mode or capability message.
 
     /** @brief Translate a drag in pixels to ground motion.
      * @param dx Horizontal drag.
@@ -310,8 +314,8 @@ struct Controls {
     }
     void follow() {
         flight.reset();
-        ground.follow_vehicle();
-        mode = "vehicle";
+        ground.track_entity("lead");
+        mode = "Lead";
     }
     void north() {
         flight.reset();
@@ -397,9 +401,9 @@ struct Controls {
         if (key == SDLK_ESCAPE) return false;
         if (key == SDLK_v || key == SDLK_a) {
             flight.reset();
-            if (key == SDLK_v) ground.follow_vehicle();
-            else ground.track_aircraft("ABC123");
-            mode = key == SDLK_v ? "vehicle" : "aircraft";
+            if (key == SDLK_v) ground.track_entity("lead");
+            else ground.track_entity("ABC123");
+            mode = key == SDLK_v ? "Lead" : "Relay";
         } else if (key == SDLK_c || key == SDLK_o || key == SDLK_k) {
             if (!camera.limits().flight) {
                 mode = "flight unsupported";
@@ -437,37 +441,46 @@ void report_samples(const char* name, std::vector<double> samples) {
               << " p99_ms=" << percentile(0.99) << " max_ms=" << samples.back()
               << " slowest_1pct_equivalent_fps=" << (slow > 0 ? 1000/slow : 0) << '\n';
 }
-void stress_traffic(Overlays& overlays, const RecordedFrame& frame, std::size_t tick, unsigned maximum) {
-    std::vector<Aircraft> traffic;
-    // Cycle empty, half and full inventories every 60 frames.
-    const unsigned phase = (tick/60)%3;
-    const unsigned count = phase == 0 ? 0 : phase == 1 ? (maximum+1)/2 : maximum;
-    for (unsigned i = 0; i < count; ++i) {
-        auto plane = frame.plane;
-        char id[7];
-        std::snprintf(id, sizeof id, "%06X", 0xA00000u+i);
-        plane.icao = id;
-        const double angle = i*2.399963 + tick*0.002;
-        const double radius = 0.0002 + 0.000015*(i%30);
-        plane.position = {std::remainder(frame.vehicle.position.longitude_rad + radius*std::cos(angle),
-                                        2*std::numbers::pi),
-                          std::clamp(frame.vehicle.position.latitude_rad + radius*std::sin(angle),
-                                     -std::numbers::pi/2, std::numbers::pi/2)};
-        plane.trail.clear();
-        plane.selected = (i == tick/60%maximum);
-        traffic.push_back(std::move(plane));
+EntityIcon pointer_icon(std::uint8_t green) {
+    EntityIcon icon{24,24,std::vector<std::uint8_t>(24*24*4)};
+    for (int y=1; y<23; ++y) for (int x=0; x<24; ++x) {
+        const double dx=std::abs(x-11.5);
+        if (dx>y*0.47 || y>17+dx*0.5) continue;
+        auto* pixel=icon.rgba.data()+4*(24*y+x);
+        pixel[0]=dx>y*0.4 ? 255 : 32;
+        pixel[1]=green;
+        pixel[2]=255;
+        pixel[3]=255;
     }
-    overlays.update_aircraft(std::move(traffic));
+    return icon;
 }
-// Recorded samples permit look-ahead interpolation; live feeds must not assume future fixes.
-GeographicPoint interpolate_point(GeographicPoint a, GeographicPoint b, double f) {
-    return {std::remainder(a.longitude_rad+f*std::remainder(b.longitude_rad-a.longitude_rad,2*std::numbers::pi),2*std::numbers::pi),
-            std::lerp(a.latitude_rad,b.latitude_rad,f)};
-}
-std::optional<double> interpolate_angle(std::optional<double> a,std::optional<double> b,double f) {
-    if (!a || !b) return a;
-    return *a+f*std::remainder(*b-*a,2*std::numbers::pi);
-}
+struct Stress {
+    unsigned previous=0;
+    std::string selected;
+    std::vector<Entity> batch;
+    void advance(Entities& entities, GeographicPoint center, std::size_t tick, unsigned maximum) {
+        const unsigned phase=(tick/60)%3;
+        const unsigned count=phase==0 ? 0 : phase==1 ? (maximum+1)/2 : maximum;
+        for (unsigned i=count; i<previous; ++i) entities.remove(std::to_string(i));
+        previous=count;
+        batch.resize(count);
+        for (unsigned i=0; i<count; ++i) {
+            auto& e=batch[i];
+            e.id=std::to_string(i);
+            e.update_hz=60;
+            e.timestamp_s=tick/60.0;
+            const double angle=i*2.399963+tick*0.002;
+            const double radius=0.0002+0.000015*(i%30);
+            e.position={std::remainder(center.longitude_rad+radius*std::cos(angle),2*std::numbers::pi),
+                        std::clamp(center.latitude_rad+radius*std::sin(angle),
+                                   -std::numbers::pi/2,std::numbers::pi/2)};
+        }
+        entities.update(batch);
+        if (!selected.empty() && entities.tracks().contains(selected)) entities.select(selected,false);
+        selected=count ? batch[tick/60%count].id : std::string{};
+        if (count) entities.select(selected,true);
+    }
+};
 struct Playback {
     const std::vector<RecordedFrame>& frames;
     unsigned vehicle_hz, aircraft_hz, trail_hz;
@@ -483,7 +496,8 @@ struct Playback {
         const double f=i==j?0:std::clamp((t*60-i)/double(j-i),0.0,1.0);
         return {frames[i],frames[j],f,slot};
     }
-    void advance(Overlays& overlays,double elapsed,bool stress) {
+    OverlaySnapshot flight_state;
+    void advance(Entities& entities,double elapsed,bool stress) {
         const double duration=frames.size()/60.0;
         const auto next_cycle=static_cast<std::size_t>(elapsed/duration);
         const double t=std::fmod(elapsed,duration);
@@ -494,25 +508,38 @@ struct Playback {
         const auto h=sample(t,trail_hz);
         if (reset || v.slot!=vehicle_slot) { ++vehicle_updates; vehicle_slot=v.slot; }
         if (reset || a.slot!=aircraft_slot) { ++aircraft_updates; aircraft_slot=a.slot; }
-        overlays.update_vehicle(VehicleFrame{interpolate_point(v.a.vehicle.position,v.b.vehicle.position,v.fraction),
-            interpolate_angle(v.a.vehicle.heading_rad,v.b.vehicle.heading_rad,v.fraction)});
+        auto lead=interpolate_entity(ground_entity(v.a.vehicle,"lead",0,vehicle_hz),
+                                     ground_entity(v.b.vehicle,"lead",1,vehicle_hz),v.fraction);
+        lead.icon="pointer";
+        lead.label="Lead";
+        lead.layer=1;
+        lead.timestamp_s=elapsed;
+        entities.update({&lead,1});
         if (!stress) {
+            auto target=interpolate_entity(airborne_entity(a.a.plane,0,aircraft_hz),
+                                           airborne_entity(a.b.plane,1,aircraft_hz),a.fraction);
+            target.icon="relay";
+            target.label="Relay";
+            target.timestamp_s=elapsed;
+            entities.update({&target,1});
             if (reset) trail.clear();
             if (reset || h.slot!=trail_slot) {
-                ++trail_updates; trail_slot=h.slot;
+                ++trail_updates;
+                trail_slot=h.slot;
                 if (trail.empty() || trail.back()!=h.a.plane.position) trail.push_back(h.a.plane.position);
                 if (trail.size()>256) trail.erase(trail.begin());
+                entities.set_history(target.id,trail,256);
             }
+            // Only the compatibility flight camera consumes the aviation snapshot.
             auto plane=a.a.plane;
-            plane.position=interpolate_point(plane.position,a.b.plane.position,a.fraction);
-            plane.heading_rad=interpolate_angle(plane.heading_rad,a.b.plane.heading_rad,a.fraction);
-            plane.course_rad=interpolate_angle(plane.course_rad,a.b.plane.course_rad,a.fraction);
-            plane.roll_rad=interpolate_angle(plane.roll_rad,a.b.plane.roll_rad,a.fraction);
-            if (plane.pitch_rad && a.b.plane.pitch_rad) plane.pitch_rad=std::lerp(*plane.pitch_rad,*a.b.plane.pitch_rad,a.fraction);
-            if (plane.altitude && a.b.plane.altitude && plane.altitude->reference==a.b.plane.altitude->reference)
-                plane.altitude->altitude_m=std::lerp(plane.altitude->altitude_m,a.b.plane.altitude->altitude_m,a.fraction);
-            if (trail.size()>1) plane.trail=trail;
-            overlays.update_aircraft({std::move(plane)});
+            plane.position=target.position;
+            plane.heading_rad=target.heading_rad;
+            plane.pitch_rad=target.pitch_rad;
+            plane.roll_rad=target.roll_rad;
+            plane.altitude=target.altitude;
+            if (plane.course_rad && a.b.plane.course_rad)
+                *plane.course_rad+=a.fraction*std::remainder(*a.b.plane.course_rad-*plane.course_rad,2*std::numbers::pi);
+            flight_state.aircraft={std::move(plane)};
         }
         if (v.fraction>0 || (!stress && a.fraction>0)) ++interpolated;
         initialized=true;
@@ -527,6 +554,10 @@ void run(Options options) {
     }
     const auto pack_ready = Clock::now();
     Scene scene;
+    scene.entities().register_icon("pointer",pointer_icon(156));
+    scene.entities().register_icon("relay",pointer_icon(240));
+    ThemeEditor editor;
+    Stress stress;
     const auto frames = populate(scene, options);
     const auto scene_ready = Clock::now();
     auto size = options.size;
@@ -627,7 +658,7 @@ void run(Options options) {
     if (!camera || !camera->set_view({frames.front().vehicle.position, 12, 0, 0}))
         throw std::runtime_error("Initial camera outside backend limits");
     Controls controls{*camera, CameraControls(*camera, navigation_math(), camera->limits().maximum_tilt_rad), {}};
-    controls.ground.follow_vehicle();
+    controls.ground.track_entity("lead");
     controls.input_debug = options.input_debug;
     controls.embedded = options.touch_controls;
     if (gl_window) require_sdl(SDL_GL_MakeCurrent(window.get(), context.get()) == 0);
@@ -660,21 +691,26 @@ void run(Options options) {
         const auto deadline = frame_start + std::chrono::nanoseconds(16666667);
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
+            if (options.editor && event.type==SDL_KEYDOWN && editor.handle(event.key,*renderer)) continue;
             if (!controls.handle(event, size)) { stopped = true; break; }
         }
         if (stopped) break;
         const double playback_s=std::chrono::duration<double>(frame_start-benchmark_start).count();
         const auto sample_tick=static_cast<std::size_t>(playback_s*60);
         const auto index=sample_tick%frames.size();
-        playback.advance(scene.overlays(),playback_s,options.stress_aircraft!=0);
-        if (options.stress_aircraft) stress_traffic(scene.overlays(), frames[index], sample_tick, options.stress_aircraft);
-        const auto& snapshot = scene.overlays().snapshot();
+        playback.advance(scene.entities(),playback_s,options.stress_entities!=0);
+        if (options.stress_entities)
+            stress.advance(scene.entities(),frames[index].vehicle.position,sample_tick,options.stress_entities);
+        const auto& snapshot = playback.flight_state;
+        if (controls.flight && options.stress_entities) {
+            controls.follow();
+        }
         if (controls.flight) {
             const auto status = track_flight(*camera, snapshot, "ABC123", *controls.flight,
                                               index/60.0, navigation_flight_view);
             if (status != FlightResult::applied)
                 throw std::runtime_error("Flight pose rejected: " + std::to_string(static_cast<int>(status)));
-        } else if (!controls.ground.advance(snapshot)) throw std::runtime_error("Tracking rejected");
+        } else if (!controls.ground.advance_entities(scene.entities())) throw std::runtime_error("Tracking rejected");
         if (!scene.render(*renderer, size)) throw std::runtime_error("Backend rejected scene");
         if (globe) SDL_GL_SwapWindow(window.get());
         ++completed;
@@ -709,7 +745,8 @@ void run(Options options) {
             start = now;
         }
         const auto title = "EarthForge | " + options.backend + " | " + std::to_string(fps) +
-            " FPS | " + (timing_ready ? "" : "warming | ") + controls.mode + " | " + credit + " | " + capabilities;
+            " FPS | " + (timing_ready ? "" : "warming | ") + controls.mode + " | " + credit + " | " + capabilities +
+            (options.editor ? " | " + editor.status : "");
         if (previous_title != title) {
             SDL_SetWindowTitle(window.get(), title.c_str());
             previous_title = title;
@@ -718,7 +755,7 @@ void run(Options options) {
     }
     std::cerr << "EarthForge playback vehicle_samples=" << playback.vehicle_updates
               << " aircraft_sample_slots=" << playback.aircraft_updates << " trail_samples=" << playback.trail_updates
-              << " interpolated_frames=" << playback.interpolated << " stress=" << (options.stress_aircraft!=0) << '\n';
+              << " interpolated_frames=" << playback.interpolated << " stress=" << (options.stress_entities!=0) << '\n';
     if (!timing_ready) std::cerr << "EarthForge startup timing not stable before exit; frames=" << completed << " peak_processing_ms=" << startup_peak_ms << '\n';
     if (options.benchmark) {
         const double elapsed = std::chrono::duration<double>(Clock::now()-benchmark_start).count();
@@ -726,7 +763,7 @@ void run(Options options) {
                   << "frames=" << completed << " elapsed_s=" << elapsed
                   << " loop_fps=" << completed/elapsed << " first_frame_ms=" << first_frame_ms
                   << " warm_missed_deadlines=" << missed << " interrupted=" << stopped
-                  << " stress_aircraft_max=" << options.stress_aircraft << '\n';
+                  << " stress_aircraft_max=" << options.stress_entities << " stress_entities_max=" << options.stress_entities << '\n';
         report_samples("warm_processing", processing);
         report_samples("presentation_interval", intervals);
         const double interval_sum = std::accumulate(intervals.begin(), intervals.end(), 0.0);

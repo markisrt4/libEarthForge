@@ -92,7 +92,7 @@ Regional schema-2 deployments may omit the national-freeways source and database
 
 Set `EARTHFORGE_PROFILE=1` for MapLibre GL identity from its own backend context and per-frame wall-clock preparation, combined render/readback and presentation timings. Use a bounded `--frames` run; profiling output itself adds overhead. The combined render interval includes resource loading and still-image synchronization, not just GPU execution.
 
-MapLibre retains the loaded style while overlay coordinates or vehicle heading change. Structural changes (including overlay count, ordering, paint or boundary geometry) still reload the style. The profiling reload field distinguishes these paths. On qualified Termux hardware, launch with `MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink EGL_PLATFORM=surfaceless SDL_VIDEODRIVER=x11 DISPLAY=:1` and unset `LIBGL_ALWAYS_SOFTWARE`; use 1050x590 for the tested phone viewport.
+MapLibre retains the loaded style while overlay coordinates or vehicle heading change. Group reordering and boundary geometry changes can reload the style. Inventory changes and semantic paint edits reuse it. The profiling reload field distinguishes these paths. On qualified Termux hardware, launch with `MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink EGL_PLATFORM=surfaceless SDL_VIDEODRIVER=x11 DISPLAY=:1` and unset `LIBGL_ALWAYS_SOFTWARE`; use 1050x590 for the tested phone viewport.
 
 The persistent renderer now compares owned SI geometry and overlay descriptors before constructing style JSON. Static boundaries are compared exactly (not by borrowed pointer); only changed overlay coordinates are serialized on warm frames. Structural changes still rebuild the style. For repeatable Android launches, use `bash scripts/viewer-termux.sh` with optional viewer arguments such as `--frames 30`. The launcher uses the qualified Zink configuration and 1050x590 viewport; it does not install drivers or modify system settings.
 
@@ -102,7 +102,7 @@ The Termux launcher now defaults to `--fit-display --width 1280 --height 720`. S
 
 Semantic overlay sources persist even when empty. Each route, POI, aircraft and vehicle group has line, circle and symbol sources; data-driven properties retain per-feature color, size, opacity and heading. Within a semantic group, lines draw below circles and symbols (aircraft trails below all aircraft markers); same-type feature order is retained. Changes in inventory update only affected collections. Boundary geometry and changes to visible semantic group order still require style reload. The default group order matches LayerLayout.
 
-Aggregate benchmark: `EARTHFORGE_PROFILE_SUMMARY=1 bash scripts/viewer-termux.sh --benchmark --seconds 30 --stress-aircraft 100`. The synthetic inventory cycles empty, half and full every 60 frames, with moving markers and selection changes, but no synthetic trails. Omit stress for recorded playback. Benchmark excludes first frame from warm processing and interval percentiles, reports completed host presentation calls (not physical scanout), process CPU relative to one core and Linux peak RSS. Use fixed resolution for comparisons. Duration is bounded to 300 seconds; frame-only benchmarks to 18000 frames. Per-frame profiling remains optional.
+Aggregate benchmark: `EARTHFORGE_PROFILE_SUMMARY=1 bash scripts/viewer-termux.sh --benchmark --seconds 30 --stress-entities 100`. The synthetic inventory cycles empty, half and full every 60 frames, with moving markers and selection changes, but no synthetic trails. Omit stress for recorded playback. Benchmark excludes first frame from warm processing and interval percentiles, reports completed host presentation calls (not physical scanout), process CPU relative to one core and Linux peak RSS. Use fixed resolution for comparisons. Duration is bounded to 300 seconds; frame-only benchmarks to 18000 frames. Per-frame profiling remains optional.
 
 MapLibre summary additionally reports warm preparation, render/readback and presentation mean/P50/P95/P99/max, source updates/skips and uploaded feature counts. Percentiles retain the first 18000 warm samples; mean and maximum cover all warm frames. Dynamic collections are built directly with native Mapbox geometry and feature values; initial style and boundary JSON remain unchanged. Primitives are grouped in one pass, with exact owned-value comparisons before source publication. No telemetry cadence or workload changes are introduced.
 
@@ -123,3 +123,21 @@ Direct GPU windows now disable automatic sRGB framebuffer writes when GL_EXT_sRG
 International non-emphasized boundaries interpolate width and opacity at zoom 0/4/7/10 (0.6/0.8/1.0/1.2 px, 0.35/0.45/0.55/0.65 opacity). Emphasized and other boundary types retain their original styling. Startup logs separate pack, scene, window, renderer/camera and first presentation timing; the title shows warming until 30 consecutive frames meet the processing deadline. This is a timing heuristic, not tile/glyph readiness or a gate on input or telemetry. No artificial delay is introduced; benchmarks retain their original inclusion rules.
 
 Recorded viewer playback uses monotonic elapsed time, with configurable --vehicle-hz (20), --aircraft-hz (5), --trail-hz (2), each 1–60. Recorded poses interpolate between sampled endpoints (shortest longitude/heading path); loop boundaries reset trail and never interpolate across the recording seam. Trail history is bounded to 256 samples and updates independently. Synthetic stress inventory remains generated at render cadence using elapsed-time phase, not aircraft sample cadence, to preserve a demanding workload. Counters report observed sample slots, not actual live telemetry messages; skipped slots are not replayed. This is recorded playback only, not a live prediction policy.
+
+## Generic playback and live styling
+
+The two sample tracks use registered pointer icons. V follows Lead and A
+tracks Relay. Set independent `--lead-hz`, `--relay-hz` and `--trail-hz`
+rates from 1 to 60. Existing vehicle and aircraft flags remain aliases.
+The optional `--theme-editor` uses Tab to cycle features. R, G and B increase
+each channel by eight. Hold Shift to decrease. The title shows the selected
+feature, edit color and unavailable capabilities. Backspace restores a group.
+Keys 1 through 5 select TechForge, Night, Daylight, Tactical and Minimal.
+The editor leaves pointer and multitouch routing unchanged.
+
+Use `--stress-entities 5000` for up to 5,000 synthetic tracks alongside Lead.
+The older `--stress-aircraft` spelling remains available. Relay and flight
+modes are unavailable in stress playback. The standalone native grid benchmark
+accepts an optional third positional argument after GPU and driver for a
+fixed 0 to 5,000 tracks. Its MapLibre readback measurements are separate
+from the viewer GPU window. See [qualification commands](entities-and-styling.md#maintainer-qualification).

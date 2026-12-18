@@ -97,6 +97,14 @@ int main() {
     BoundaryLayer layer;
     layer.replace({{{"Outline", BoundaryKind::state, true, {{{0,0}, {1,1}}}}}, "Credit"});
     FakeRenderer limited(false);
+    Theme unsupported;
+    unsupported.set(MapFeature::terrain,{.opacity=0.2});
+    if (limited.set_theme(unsupported) || !limited.set_theme({})) return test_failure(90);
+    Entities inventory;
+    Entity report;
+    report.id="test";
+    inventory.update({&report,1});
+    if (limited.render_entities({128,128},inventory)) return test_failure(91);
     if (limited.camera() || limited.render(size, &layer) || limited.frames) return earthforge::test_failure(4);
     if (!limited.render(size) || limited.frames != 1) return earthforge::test_failure(5);
     if (!renderer.render(size, &layer) || backend.frames != 1 ||
@@ -122,7 +130,7 @@ int main() {
     const auto stats = renderer.statistics();
     if (stats.health != RenderHealth::submitted || stats.vertices != 7 ||
         stats.geometry_bytes != 7*sizeof(GeographicPoint) || stats.failed != 2 ||
-        stats.submitted != backend.frames || limited.statistics().rejected != 2 ||
+        stats.submitted != backend.frames || limited.statistics().rejected != 3 ||
         stats.longest_frame_s < stats.last_frame_s) return earthforge::test_failure(14);
     layout.show(Layer::boundaries,false);
     if (!renderer.render(size,&layer,&overlays,layout) || !backend.credit.empty()) return earthforge::test_failure(15);

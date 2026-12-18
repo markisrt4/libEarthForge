@@ -7,9 +7,25 @@
 
 namespace earthforge {
 RendererIf::~RendererIf() = default;
+bool RendererIf::set_theme(Theme theme) {
+    bool supported = true;
+    for (const auto& [feature, stops] : theme.rules())
+        for (const auto& stop : stops)
+            if (!style_support(feature).accepts(stop.second)) supported = false;
+    theme_ = std::move(theme);
+    return supported;
+}
 
 bool RendererIf::render(Viewport viewport, const BoundaryLayer* boundaries,
                         const Overlays* overlays, const LayerLayout& layout) {
+    return render_impl(viewport,boundaries,overlays,nullptr,layout);
+}
+bool RendererIf::render_entities(Viewport viewport, const Entities& entities,
+                                 const BoundaryLayer* boundaries, const LayerLayout& layout) {
+    return render_impl(viewport,boundaries,nullptr,&entities,layout);
+}
+bool RendererIf::render_impl(Viewport viewport, const BoundaryLayer* boundaries,
+                             const Overlays* overlays, const Entities* entities, const LayerLayout& layout) {
     using Clock = std::chrono::steady_clock;
     const auto start = Clock::now();
     auto& stats = statistics_;
@@ -41,8 +57,11 @@ bool RendererIf::render(Viewport viewport, const BoundaryLayer* boundaries,
         std::vector<OverlayPrimitive> primitives;
         std::vector<Polyline> storage;
         std::size_t slot = 0;
-        if (overlays) for (auto p : overlay_primitives(*overlays, layout)) {
-            if (!capabilities().overlay_primitives) return finish(RenderHealth::unsupported);
+        auto input = entities ? entity_primitives(*entities,layout) :
+                     overlays ? overlay_primitives(*overlays,layout) : std::vector<OverlayPrimitive>{};
+        if (!input.empty() && !capabilities().overlay_primitives) return finish(RenderHealth::unsupported);
+        primitives.reserve(input.size());
+        for (auto p : input) {
             if (p.vertices.size() == 1) {
                 primitives.push_back(p);
                 ++stats.vertices;

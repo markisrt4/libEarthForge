@@ -6,6 +6,7 @@
 #include <mbgl/renderer/renderer.hpp>
 #include <mbgl/util/async_task.hpp>
 #include "map_renderer_frontend.hpp"
+#include "runtime_style.hpp"
 #include <mbgl/map/map.hpp>
 #include <mbgl/style/style.hpp>
 #include <mbgl/style/image.hpp>
@@ -88,10 +89,20 @@ Json style_json(Json style, const BoundarySnapshot* snapshot, const LayerOrder& 
             style["sources"][id] = {{"type","geojson"}, {"data", empty_collection()}};
             Json entry = {{"id",id}, {"type",type}, {"source",id}};
             if (type == "symbol") {
-                entry["layout"] = {{"icon-image","orc-vehicle-chevron"},
+                entry["layout"] = {{"icon-image",Json::array({"get","icon"})},
                     {"icon-rotate",Json::array({"get","heading"})},
+                    {"symbol-sort-key",Json::array({"get","order"})},
                     {"icon-rotation-alignment","map"}, {"icon-pitch-alignment","viewport"},
                     {"icon-allow-overlap",true}, {"icon-ignore-placement",true}};
+                if (style.contains("glyphs")) {
+                    auto& layout = entry["layout"];
+                    layout["text-field"] = Json::array({"get","label"});
+                    layout["text-font"] = Json::array({"KlokanTech Noto Sans CJK Regular"});
+                    layout["text-offset"] = Json::array({0,1.6});
+                    layout["text-size"] = 12;
+                    layout["text-optional"] = true;
+                    entry["paint"] = {{"text-color","#ffffff"},{"text-halo-color","#162131"},{"text-halo-width",1}};
+                }
             } else {
                 entry["paint"] = {{type+"-color",Json::array({"to-color",Json::array({"get","color"})})},
                     {type+"-opacity",Json::array({"get","opacity"})},
@@ -113,15 +124,19 @@ bool same_boundaries(const BoundarySnapshot* current, const std::optional<Bounda
                 return a.kind == b.kind && a.emphasized == b.emphasized && a.paths == b.paths;
             });
 }
+std::optional<double> rotation(const OverlayPrimitive& p) {
+    return p.heading_rad ? p.heading_rad : p.vehicle_heading_rad;
+}
 struct PrimitiveState {
     Polyline vertices;
     std::uint32_t rgb;
     double size_px;
     double opacity;
     std::optional<double> heading;
+    std::string icon, label;
     bool matches(const OverlayPrimitive& p) const {
         return rgb == p.rgb && size_px == p.size_px && opacity == p.opacity &&
-            heading == p.vehicle_heading_rad &&
+            heading == rotation(p) && icon == p.icon_key && label == p.label &&
             std::equal(vertices.begin(), vertices.end(), p.vertices.begin(), p.vertices.end());
     }
 };
@@ -137,7 +152,7 @@ mapbox::geometry::geometry<double> overlay_geometry(std::span<const GeographicPo
 }
 std::size_t group_index(const OverlayPrimitive& p) {
     return static_cast<std::size_t>(p.layer)*3 +
-        (p.vehicle_heading_rad ? 2 : p.vertices.size() == 1 ? 1 : 0);
+        (rotation(p) ? 2 : p.vertices.size() == 1 ? 1 : 0);
 }
 struct StageSamples {
     std::vector<double> values;
@@ -258,7 +273,11 @@ public:
         }
     }
     RendererCapabilities capabilities() const noexcept override {
-        return {.styled_boundaries=true, .offscreen=!window_, .headless=!window_, .desktop_gl=true, .overlay_primitives=true};
+        return {.styled_boundaries=true, .offscreen=!window_, .headless=!window_, .desktop_gl=true, .overlay_primitives=true,
+                .entity_icons=true, .entity_labels=base_.contains("glyphs")};
+    }
+    StyleSupport style_support(MapFeature feature) const noexcept override {
+        return bindings_.support(feature);
     }
     CameraLimits limits() const noexcept override {
         return {0, 20, 1.4844222297453324, std::numbers::pi/3};
@@ -310,13 +329,36 @@ private:
             std::copy(pixels.begin(), pixels.end(), icon.data.get());
             map_->getStyle().addImage(std::make_unique<mbgl::style::Image>(
                 "orc-vehicle-chevron", std::move(icon), 2.0f, false));
+            if (base_.contains("glyphs")) {
+                mbgl::PremultipliedImage empty(mbgl::Size{1,1});
+                std::fill_n(empty.data.get(),4,0);
+                map_->getStyle().addImage(std::make_unique<mbgl::style::Image>(
+                    "entity-caption",std::move(empty),1.0f,false));
+            }
+            images_.clear();
+            bindings_.bind(map_->getStyle().getLayers());
             boundaries_ = snapshot ? std::optional<BoundarySnapshot>(*snapshot) : std::nullopt;
             order_ = next_order;
             cached_.clear();
             loaded_ = true;
         }
+        bindings_.apply(theme(),view().zoom_level);
         std::array<std::vector<const OverlayPrimitive*>,15> groups;
-        for (const auto& p : primitives) groups.at(group_index(p)).push_back(&p);
+        for (const auto& p : primitives) {
+            if (p.icon) {
+                auto& cached = images_[std::string(p.icon_key)];
+                if (cached != p.icon) {
+                    mbgl::PremultipliedImage pixels(mbgl::Size{p.icon->width_px,p.icon->height_px});
+                    std::copy(p.icon->rgba.begin(),p.icon->rgba.end(),pixels.data.get());
+                    map_->getStyle().addImage(std::make_unique<mbgl::style::Image>(
+                        "entity-sprite-"+std::string(p.icon_key),std::move(pixels),1.0f,false));
+                    cached = p.icon;
+                }
+            }
+            groups.at(group_index(p)).push_back(&p);
+            if (!p.label.empty() && !rotation(p) && base_.contains("glyphs"))
+                groups.at(static_cast<std::size_t>(p.layer)*3+2).push_back(&p);
+        }
         for (const auto layer : order_) {
             if (layer == Layer::boundaries) continue;
             for (const std::string type : {"line", "circle", "symbol"}) {
@@ -335,18 +377,25 @@ private:
                 for (const auto* p : group) {
                     char color[8];
                     std::snprintf(color, sizeof color, "#%06x", static_cast<unsigned>(p->rgb));
-                    const double heading = p->vehicle_heading_rad
-                        ? std::remainder(*p->vehicle_heading_rad, 2*std::numbers::pi)/radians : 0;
+                    const auto angle = rotation(*p);
+                    const double heading = angle
+                        ? std::remainder(*angle, 2*std::numbers::pi)/radians : 0;
                     mapbox::feature::feature<double> feature;
                     feature.geometry = overlay_geometry(p->vertices);
                     feature.properties.emplace("color", std::string(color));
                     feature.properties.emplace("opacity", p->opacity);
                     feature.properties.emplace("size", type == "circle" ? p->size_px/2 : p->size_px);
+                    if (type=="symbol") {
+                        feature.properties.emplace("icon",p->icon ? "entity-sprite-"+std::string(p->icon_key) :
+                                                   std::string(angle ? "orc-vehicle-chevron" : "entity-caption"));
+                        feature.properties.emplace("label",std::string(p->label));
+                    }
                     feature.properties.emplace("heading", heading);
                     feature.properties.emplace("order", static_cast<double>(replacement.size()));
                     collection.push_back(std::move(feature));
                     replacement.push_back({Polyline(p->vertices.begin(), p->vertices.end()),
-                        p->rgb,p->size_px,p->opacity,p->vehicle_heading_rad});
+                        p->rgb,p->size_px,p->opacity,angle,
+                        std::string(p->icon_key),std::string(p->label)});
                 }
                 auto* existing = map_->getStyle().getSource(id);
                 auto* geojson = existing ? existing->as<mbgl::style::GeoJSONSource>() : nullptr;
@@ -437,9 +486,11 @@ private:
     mbgl::gfx::RendererBackend& graphics_backend() {
         return window_ ? static_cast<mbgl::gfx::RendererBackend&>(*window_) : *frontend_->getBackend();
     }
+    runtime_style::Bindings bindings_;
+    std::map<std::string,std::shared_ptr<const EntityIcon>> images_;
     Json base_;
     bool loaded_ = false;
-    LayerOrder order_{Layer::boundaries, Layer::route, Layer::pois, Layer::aircraft, Layer::vehicle};
+    LayerOrder order_{Layer::boundaries, Layer::route, Layer::pois, Layer::entities, Layer::foreground};
     std::optional<BoundarySnapshot> boundaries_;
     std::map<std::string, std::vector<PrimitiveState>> cached_;
 };

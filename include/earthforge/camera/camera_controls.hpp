@@ -37,6 +37,11 @@ public:
      * @param icao Nonempty ICAO identity copied into the controller.
      */
     void track_aircraft(std::string icao);
+    /** @brief Track any visible entity, holding position during absence. @param id Stable key. */
+    void track_entity(std::string id);
+    /** @brief Apply generic tracking, retaining current zoom and orientation.
+     * @param entities Borrowed tracks. @return True if idle or accepted. */
+    bool advance_entities(const Entities& entities);
     /** @brief Suspend either follow mode after manual input. */
     void suspend();
     /** @brief Handle queued vehicle follow requests without undoing gestures.
@@ -53,6 +58,6 @@ private:
     MotionMath math_;
     double maximum_tilt_rad_;
     VehicleFollow vehicle_;
-    std::string aircraft_;
+    std::string target_id_;
 };
 }

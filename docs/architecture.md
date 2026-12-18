@@ -174,3 +174,11 @@ reads the deployed schema, relocates the approved offline sources and keeps the
 builder's basemap layers. EarthForge supplies the common overlay geometry and
 credits. No navigation service, ORC checkout or container daemon participates
 in the viewer loop.
+
+## Generic scene and runtime map styles
+
+[Entity and style contracts](entities-and-styling.md) describe the independent
+track inventory, legacy adapters, zoom rules and native binding lifetime.
+Generic rendering shares the ordered primitive, picking and seam handling
+paths. Each backend advertises map support by feature and property. The
+application owns theme persistence and chooses when to sample a live feed.

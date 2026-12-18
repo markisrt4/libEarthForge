@@ -57,7 +57,30 @@ MapPack open_map_pack(const std::filesystem::path& root) {
     Json layers = Json::array();
     for (const auto& layer : style.at("layers"))
         if (layer.value("type", "") == "background" || sources.contains(layer.value("source", "")))
-            layers.push_back(layer);
+        {
+            auto copy = layer;
+            const std::string id = copy.value("id","");
+            if (copy.value("type","")=="line") {
+                if (copy.value("source","")=="national-freeways" && id.starts_with("national-motorways") &&
+                    copy.value("minzoom",0.0)>2) copy["minzoom"]=2;
+                const double factor = id.starts_with("primary-roads") ? 0.76 :
+                    id.starts_with("secondary-roads") ? 0.62 :
+                    id.starts_with("residential-roads") ? 0.48 :
+                    id.starts_with("service-roads") || id=="paths" ? 0.36 : 1;
+                if (factor<1) {
+                    auto& opacity = copy["paint"]["line-opacity"];
+                    if (opacity.is_null()) opacity = factor;
+                    else if (opacity.is_number()) opacity = opacity.get<double>()*factor;
+                    else if (opacity.is_array() && opacity.size()>=5 && opacity[0]=="interpolate" &&
+                             opacity[2]==Json::array({"zoom"})) {
+                        // Keep zoom at the expression root as required by the style spec.
+                        for (std::size_t i=4; i<opacity.size(); i+=2)
+                            if (opacity[i].is_number()) opacity[i]=opacity[i].get<double>()*factor;
+                    }
+                }
+            }
+            layers.push_back(std::move(copy));
+        }
     return {boundaries, Json{{"version",8}, {"glyphs",style.at("glyphs")},
                              {"sources",sources}, {"layers",layers}}.dump()};
 }

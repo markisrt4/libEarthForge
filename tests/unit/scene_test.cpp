@@ -45,6 +45,14 @@ int main() {
             throw std::logic_error("Wrong screen-relative pan");
         return GeographicPoint{0.5,0.5};
     }}, pi/3);
+    Entity target;
+    target.id="station";
+    target.position={0.1,0.2};
+    scene.entities().update({&target,1});
+    controls.track_entity(target.id);
+    if (!controls.advance_entities(scene.entities()) || camera.pose.center!=target.position) return test_failure(13);
+    scene.entities().remove(target.id);
+    if (!controls.advance_entities(scene.entities()) || camera.pose.center!=target.position) return test_failure(14);
     OverlaySnapshot state;
     state.vehicle = VehicleFrame{{0.2,0.1}, {}};
     Aircraft plane{};

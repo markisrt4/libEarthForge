@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <stdexcept>
 
+#include "legacy_markers.hpp"
 namespace earthforge {
 void LayerLayout::reorder(std::array<Layer,5> order) {
     std::array<bool,5> seen{};
@@ -37,30 +38,53 @@ std::vector<OverlayPrimitive> overlay_primitives(const Overlays& overlays, const
         id = poi.id;
         marker(poi.position, poi_color(poi.category), poi.id == overlays.hovered() ? 25 : 19);
     }
-    layer = Layer::aircraft;
-    for (const auto& plane : scene.aircraft) {
-        id = plane.icao;
-        if (!plane.trail.empty()) result.push_back({plane.trail, 0xffca55, 2, 0.75, {}, layer, id});
-        marker(plane.position, plane.selected ? 0xffca55 : 0xffffff, 24*aircraft_scale(plane));
-        if (plane.altitude && plane.altitude->reference == AltitudeReference::ellipsoid)
-            result.back().height_m = plane.altitude->altitude_m;
-    }
-    layer = Layer::vehicle;
-    id = "vehicle";
-    if (scene.vehicle) {
-        const auto& vehicle = *scene.vehicle;
-        if (vehicle.heading_rad) {
-            marker(vehicle.position, 0x168bd1, 32);
-            result.back().vehicle_heading_rad = vehicle.heading_rad;
-        } else {
-            marker(vehicle.position, 0xffffff, 18);
-            marker(vehicle.position, 0x168bd1, 14);
+    append_legacy_markers(scene, result);
+    auto markers = entity_primitives(overlays.entities(),layout);
+    if (result.empty()) return markers;
+    result.insert(result.end(),markers.begin(),markers.end());
+    std::erase_if(result, [&](const auto& p) { return !layout.visible(p.layer); });
+    const auto before = [&](const auto& a, const auto& b) {
+        return layout.rank(a.layer) < layout.rank(b.layer);
+    };
+    if (!std::is_sorted(result.begin(),result.end(),before))
+        std::stable_sort(result.begin(),result.end(),before);
+    return result;
+}
+std::vector<OverlayPrimitive> entity_primitives(const Entities& inventory, const LayerLayout& layout) {
+    constexpr Layer layer = Layer::entities;
+    if (!layout.visible(layer)) return {};
+    std::vector<OverlayPrimitive> result;
+    result.reserve(inventory.tracks().size()+1);
+    std::string_view id;
+    auto marker = [&](const GeographicPoint& p, std::uint32_t rgb, double diameter_px) {
+        result.push_back({{&p,1},rgb,diameter_px,1,{},layer,id});
+    };
+    for (const auto& [key, track] : inventory.tracks()) {
+        const auto& e = track.display;
+        if (!e.visible || !inventory.visible(e.layer)) continue;
+        id = key;
+        const auto start = result.size();
+        if (track.history.size() > 1)
+            result.push_back({track.history, 0xffca55, 2, 0.75, {}, layer, id});
+        const auto image = inventory.icon(e.icon);
+        const double size = image ? std::max(image->width_px,image->height_px) : 14;
+        if (track.selected) marker(e.position,0xffca55,size+6);
+        marker(e.position,0xffffff,size);
+        auto& p = result.back();
+        p.icon = image;
+        p.icon_key = e.icon;
+        p.label = e.label;
+        if (image) p.heading_rad = e.heading_rad.value_or(0);
+        for (auto i=start; i<result.size(); ++i) {
+            result[i].priority = e.layer;
+            if (result[i].vertices.size()==1 && e.altitude &&
+                e.altitude->reference == AltitudeReference::ellipsoid)
+                result[i].height_m = e.altitude->altitude_m;
         }
     }
-    std::erase_if(result, [&](const auto& p) { return !layout.visible(p.layer); });
-    std::stable_sort(result.begin(), result.end(), [&](const auto& a, const auto& b) {
-        return layout.rank(a.layer) < layout.rank(b.layer);
-    });
+    const auto before = [](const auto& a, const auto& b) { return a.priority < b.priority; };
+    if (!std::is_sorted(result.begin(),result.end(),before))
+        std::stable_sort(result.begin(),result.end(),before);
     return result;
 }
 }

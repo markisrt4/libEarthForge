@@ -48,27 +48,39 @@ bool CameraControls::pan(double right_m, double up_m) {
 }
 
 void CameraControls::suspend() {
-    aircraft_.clear();
+    target_id_.clear();
     vehicle_.suspend();
 }
 void CameraControls::follow_vehicle() {
-    aircraft_.clear();
+    target_id_.clear();
     vehicle_.set_enabled(true);
 }
 void CameraControls::track_aircraft(std::string icao) {
-    if (icao.empty()) throw std::invalid_argument("Missing aircraft identity");
+    track_entity(std::move(icao));
+}
+void CameraControls::track_entity(std::string id) {
+    if (id.empty()) throw std::invalid_argument("Missing entity identity");
     vehicle_.suspend();
-    aircraft_ = std::move(icao);
+    target_id_ = std::move(id);
 }
 void CameraControls::camera_update(bool follow) {
     if (!follow) suspend();
-    else if (aircraft_.empty()) vehicle_.camera_update(true);
+    else if (target_id_.empty()) vehicle_.camera_update(true);
+}
+bool CameraControls::advance_entities(const Entities& entities) {
+    const auto it = entities.tracks().find(target_id_);
+    if (it == entities.tracks().end()) return true;
+    const auto& e = it->second.display;
+    if (!e.visible || !entities.visible(e.layer)) return true;
+    auto pose = camera_.view();
+    pose.center = e.position;
+    return camera_.set_view(pose);
 }
 bool CameraControls::advance(const OverlaySnapshot& state) {
     if (vehicle_.enabled() && state.vehicle) return vehicle_.apply(camera_, *state.vehicle);
-    if (!aircraft_.empty()) {
+    if (!target_id_.empty()) {
         for (const auto& plane : state.aircraft) {
-            if (plane.icao != aircraft_) continue;
+            if (plane.icao != target_id_) continue;
             auto pose = camera_.view();
             pose.center = plane.position;
             return camera_.set_view(pose);
