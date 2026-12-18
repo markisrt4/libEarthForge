@@ -1,5 +1,5 @@
 #pragma once
-#include "earthforge/geography/features.hpp"
+#include "earthforge/geography/feature_model.hpp"
 #include <stop_token>
 
 namespace earthforge {

@@ -1,5 +1,5 @@
 #pragma once
-#include "earthforge/geography/features.hpp"
+#include "earthforge/layers/geographic_style.hpp"
 #include "earthforge/geometry/antimeridian.hpp"
 #include <cstdio>
 #include <mbgl/style/layers/fill_extrusion_layer.hpp>

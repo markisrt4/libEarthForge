@@ -2,6 +2,7 @@
 #include "building_mesh.hpp"
 #include "earthforge/graphics/vehicle_marker.hpp"
 #include "earthforge/layers/boundary_style.hpp"
+#include "earthforge/layers/geographic_style.hpp"
 #include <algorithm>
 #include <cmath>
 #include <numbers>

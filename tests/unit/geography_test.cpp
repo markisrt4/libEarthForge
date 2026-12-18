@@ -1,5 +1,6 @@
 #include "../failure.hpp"
 #include "earthforge/geography/repository.hpp"
+#include "earthforge/layers/geographic_style.hpp"
 #include <atomic>
 #include <cmath>
 #include <numbers>
