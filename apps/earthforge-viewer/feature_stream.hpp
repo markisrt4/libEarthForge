@@ -24,7 +24,7 @@ class FeatureStream {
     unsigned requests_ = 0;                    ///< Visible requests submitted.
     unsigned cancelled_ = 0;                   ///< Pending requests superseded.
     double first_s_ = -1;                      ///< Seconds to first accepted snapshot.
-    std::stop_source stop_; ///< Cancellation source for the current view.
+    std::stop_source stop_;                    ///< Cancellation source for the current view.
   public:
     /** @brief Open the regional and optional national providers.
      * @param pack Archive paths borrowed during construction.

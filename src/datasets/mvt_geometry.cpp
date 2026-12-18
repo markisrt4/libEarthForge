@@ -188,8 +188,7 @@ void geometry(const std::vector<std::uint32_t>& words, unsigned type, unsigned e
         }
         Path path{point()};
         const auto line = take();
-        if ((line & 7U) != 2 || (line >> 3) < type - 1 ||
-            (line >> 3) > (words.size() - cursor) / 2)
+        if ((line & 7U) != 2 || (line >> 3) < type - 1 || (line >> 3) > (words.size() - cursor) / 2)
             throw std::runtime_error("invalid LineTo");
         for (unsigned i = 0; i < (line >> 3); ++i) {
             if ((i & 1023U) == 0 && budget.stop.stop_requested())

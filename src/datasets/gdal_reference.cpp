@@ -66,8 +66,7 @@ void reference(std::string_view bytes, TileKey key, std::stop_token stop, bool c
     const auto size = bytes.size();
     static std::atomic<unsigned long> serial{};
     MemoryTile file{"/vsimem/earthforge-" + std::to_string(++serial) + ".pbf"};
-    auto* handle =
-        VSIFileFromMemBuffer(file.path.c_str(), const_cast<GByte*>(blob), size, FALSE);
+    auto* handle = VSIFileFromMemBuffer(file.path.c_str(), const_cast<GByte*>(blob), size, FALSE);
     if (!handle)
         throw std::runtime_error("Cannot stage vector tile");
     VSIFCloseL(handle);
@@ -77,8 +76,8 @@ void reference(std::string_view bytes, TileKey key, std::stop_token stop, bool c
     const char* options[] = {x.c_str(), y.c_str(), z.c_str(), "CLIP=YES", nullptr};
     const char* drivers[] = {"MVT", nullptr};
     std::unique_ptr<GDALDataset, decltype(&GDALClose)> dataset(
-        static_cast<GDALDataset*>(GDALOpenEx(name.c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY,
-                                             drivers, options, nullptr)),
+        static_cast<GDALDataset*>(
+            GDALOpenEx(name.c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, drivers, options, nullptr)),
         GDALClose);
     if (!dataset)
         throw std::runtime_error("MVT decoding failed");

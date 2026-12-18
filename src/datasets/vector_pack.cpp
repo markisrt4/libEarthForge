@@ -170,12 +170,12 @@ class VectorPack final : public VectorTileProviderIf {
 #ifdef EARTHFORGE_GDAL_REFERENCE
                 if (options_.reference) {
                     mvt::reference(bytes, key, stop, corridors_, political_, tile);
-                    diagnostic.status = tile.content.empty() ? VectorStatus::empty
-                                                             : VectorStatus::decoded;
+                    diagnostic.status =
+                        tile.content.empty() ? VectorStatus::empty : VectorStatus::decoded;
                 } else
 #endif
-                    mvt::decode(bytes, key, stop, corridors_, political_,
-                                options_.points, tile, timing);
+                    mvt::decode(bytes, key, stop, corridors_, political_, options_.points, tile,
+                                timing);
             } else {
                 diagnostic.status = VectorStatus::empty;
             }
@@ -188,10 +188,10 @@ class VectorPack final : public VectorTileProviderIf {
             if (dynamic_cast<const mvt::Unsupported*>(&error))
                 diagnostic.status = VectorStatus::unsupported;
             diagnostic.reason = error.what();
-            throw std::runtime_error("dataset=" + diagnostic.dataset + " xyz=" +
-                                     std::to_string(key.x) + "/" + std::to_string(key.y) + "/" +
-                                     std::to_string(key.level) + " compression=" +
-                                     diagnostic.compression + " reason=" + error.what());
+            throw std::runtime_error(
+                "dataset=" + diagnostic.dataset + " xyz=" + std::to_string(key.x) + "/" +
+                std::to_string(key.y) + "/" + std::to_string(key.level) +
+                " compression=" + diagnostic.compression + " reason=" + error.what());
         }
     }
 };

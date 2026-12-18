@@ -19,7 +19,7 @@ FeatureTile sample() {
 /** @brief Count loads and simulate revision changes and read failures.
  */
 struct Source final : VectorTileProviderIf {
-    std::atomic<bool> transient = false; ///< Fail the next attempt once.
+    std::atomic<bool> transient = false;          ///< Fail the next attempt once.
     std::atomic<unsigned> loads = 0, version = 0; ///< Load count and simulated source generation.
     /** @brief Read the synthetic generation.
      * @return Decimal version string.

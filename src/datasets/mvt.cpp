@@ -190,8 +190,8 @@ void decode(std::string_view bytes, TileKey key, std::stop_token stop, bool corr
     Budget budget{stop};
     std::set<std::string> names;
     bool populated = false;
-    const auto prefix = std::to_string(key.level) + "/" + std::to_string(key.x) + "/" +
-                        std::to_string(key.y) + "/";
+    const auto prefix =
+        std::to_string(key.level) + "/" + std::to_string(key.x) + "/" + std::to_string(key.y) + "/";
     while (next(reader)) {
         if (stop.stop_requested())
             return;

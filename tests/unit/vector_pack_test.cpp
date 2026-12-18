@@ -38,19 +38,19 @@ std::string gzip(const std::string& input) {
 }
 std::string shapes() {
     // Extent 32. Outer (2,2)-(16,16), reverse courtyard (4,4)-(8,8), second outer.
-    const std::string rings{9, 4, 4, 26, 28, 0, 0, 28, 27, 0, 15,
-                            9, 4, 23, 26, 0, 8, 8, 0, 0, 7, 15,
-                            9, 24, 3, 26, 8, 0, 0, 8, 7, 0, 15};
-    const auto building = field(18, std::string{0, 0, 1, 1}) + std::string{24, 3} + field(34, rings);
+    const std::string rings{9, 4, 4, 26, 28, 0, 0,  28, 27, 0, 15, 9, 4, 23, 26, 0, 8,
+                            8, 0, 0, 7,  15, 9, 24, 3,  26, 8, 0,  0, 8, 7,  0,  15};
+    const auto building =
+        field(18, std::string{0, 0, 1, 1}) + std::string{24, 3} + field(34, rings);
     const auto buildings =
         field(26, std::string{120, 2, 40, 32} + field(10, "building") + field(18, building) +
                       field(26, "height") + field(26, "min_height") +
                       field(34, std::string{40, 20}) + field(34, std::string{48, 6}));
     // Extent 16. Buffered (-2,8)-(18,8), separate line (4,4)-(8,8).
-    const auto line = std::string{24, 2} + field(34, std::string{9, 3, 16, 10, 40, 0,
-                                                                 9, 27, 7, 10, 8, 8});
-    const auto borders = field(26, std::string{120, 2, 40, 16} + field(10, "boundary") +
-                                       field(18, line));
+    const auto line =
+        std::string{24, 2} + field(34, std::string{9, 3, 16, 10, 40, 0, 9, 27, 7, 10, 8, 8});
+    const auto borders =
+        field(26, std::string{120, 2, 40, 16} + field(10, "boundary") + field(18, line));
     const auto points = std::string{24, 1} + field(34, std::string{17, 0, 0, 16, 16});
     return buildings + borders +
            field(26, std::string{120, 2, 40, 16} + field(10, "poi") + field(18, points));
@@ -132,8 +132,13 @@ int main() {
     auto truncated = gzip(fixture());
     truncated.pop_back();
     const std::vector<std::string> samples{
-        gzip(fixture()), gzip(""), std::string{26, 8, 1}, truncated,
-        gzip(std::string(16777217, 'a')), shapes(), std::string{26, 2, 120, 3},
+        gzip(fixture()),
+        gzip(""),
+        std::string{26, 8, 1},
+        truncated,
+        gzip(std::string(16777217, 'a')),
+        shapes(),
+        std::string{26, 2, 120, 3},
         field(26, std::string{120, 2} + field(10, "building") +
                       field(18, std::string{24, 3} +
                                     field(34, std::string{9, 0, 0, 18, 0, 2, 2, 0, 15})))};
@@ -149,8 +154,9 @@ int main() {
         if (inserted != SQLITE_DONE)
             return test_failure(9);
     }
-    if (sqlite3_exec(db, "INSERT INTO tiles SELECT 4,15,15,tile_data FROM tiles "
-                         "WHERE zoom_level=4 AND tile_column=5",
+    if (sqlite3_exec(db,
+                     "INSERT INTO tiles SELECT 4,15,15,tile_data FROM tiles "
+                     "WHERE zoom_level=4 AND tile_column=5",
                      nullptr, nullptr, nullptr) != SQLITE_OK)
         return test_failure(19);
     owner.reset();
@@ -164,8 +170,8 @@ int main() {
         FeatureStream stream(pack);
     }
     auto timing = std::make_shared<VectorTiming>();
-    auto source = open_vector_pack(path, "test", "1", "Credit", false, true,
-                                   {timing, false, false});
+    auto source =
+        open_vector_pack(path, "test", "1", "Credit", false, true, {timing, false, false});
     auto tile = source->load({2, 1, 0}, {});
     if (!tile || tile->content.size() != 1 || tile->content[0].style() != MapFeature::freeway ||
         !tile->extent.contains(tile->content[0].paths.front().front()) ||
@@ -174,8 +180,7 @@ int main() {
         return test_failure(5);
     std::stop_source stop;
     stop.request_stop();
-    if (source->load({4, 0, 0}, stop.get_token()) ||
-        timing->last.status != VectorStatus::cancelled)
+    if (source->load({4, 0, 0}, stop.get_token()) || timing->last.status != VectorStatus::cancelled)
         return test_failure(10);
     for (unsigned x : {2U, 3U, 4U, 6U, 7U}) {
         try {
@@ -206,9 +211,8 @@ int main() {
         return test_failure(14);
     const auto& rows = multi->content;
     const auto& building = std::get<BuildingFeature>(rows[0].data);
-    if (building.height_m != 20 || building.minimum_height_m != 3 ||
-        rows[0].paths.size() != 2 || rows[1].paths.size() != 1 ||
-        rows[0].paths[0].front() != rows[0].paths[0].back() ||
+    if (building.height_m != 20 || building.minimum_height_m != 3 || rows[0].paths.size() != 2 ||
+        rows[1].paths.size() != 1 || rows[0].paths[0].front() != rows[0].paths[0].back() ||
         rows[2].paths[0].front().longitude_rad != multi->extent.southwest.longitude_rad ||
         rows[2].paths[0].back().longitude_rad != multi->extent.northeast.longitude_rad ||
         rows[4].paths[0].size() != 1 ||
