@@ -52,16 +52,24 @@ if(EARTHFORGE_ENABLE_GEOJSON OR EARTHFORGE_ENABLE_ORC OR EARTHFORGE_ENABLE_MAPLI
   find_package(nlohmann_json 3.10 CONFIG REQUIRED)
 endif()
 
-add_library(earthforge STATIC src/geometry/polyline_geometry.cpp src/layers/boundary_geometry_builder.cpp src/interfaces/boundary_provider_if.cpp src/layers/boundary_layer.cpp)
+find_package(Threads REQUIRED)
+add_library(earthforge_geography STATIC
+  src/geometry/polyline_geometry.cpp src/geometry/antimeridian.cpp
+  src/datasets/tile.cpp src/layers/boundary_geometry_builder.cpp
+  src/interfaces/boundary_provider_if.cpp src/layers/boundary_layer.cpp
+  src/geography/features.cpp src/geography/repository.cpp)
+target_compile_features(earthforge_geography PUBLIC cxx_std_20)
+target_include_directories(earthforge_geography PUBLIC include)
+target_link_libraries(earthforge_geography PRIVATE Threads::Threads)
+
+add_library(earthforge STATIC)
+target_link_libraries(earthforge PUBLIC earthforge_geography)
 target_sources(earthforge PRIVATE src/interfaces/camera_if.cpp src/interfaces/renderer_if.cpp)
 target_compile_features(earthforge PUBLIC cxx_std_20)
 target_include_directories(earthforge PUBLIC include)
 include(CTest)
 target_sources(earthforge PRIVATE src/layers/theme.cpp)
-find_package(Threads REQUIRED)
-target_sources(earthforge PRIVATE src/geography/features.cpp src/geography/repository.cpp
-  src/layers/geographic_style.cpp)
-target_link_libraries(earthforge PRIVATE Threads::Threads)
+target_sources(earthforge PRIVATE src/layers/geographic_style.cpp)
 if(TARGET nlohmann_json::nlohmann_json)
   target_compile_definitions(earthforge PUBLIC EARTHFORGE_THEME_JSON)
   target_sources(earthforge PRIVATE src/layers/theme_json.cpp)
@@ -106,7 +114,7 @@ if(EARTHFORGE_ENABLE_VECTOR_PACK)
   add_library(earthforge_vector STATIC src/datasets/vector_pack.cpp src/datasets/corridors.cpp
     src/datasets/mvt.cpp src/datasets/mvt_geometry.cpp src/datasets/vector_semantics.cpp)
   target_include_directories(earthforge_vector SYSTEM PRIVATE "${protozero}/include")
-  target_link_libraries(earthforge_vector PUBLIC earthforge PRIVATE ZLIB::ZLIB ${vector_sqlite}
+  target_link_libraries(earthforge_vector PUBLIC earthforge_geography PRIVATE ZLIB::ZLIB ${vector_sqlite}
     nlohmann_json::nlohmann_json)
   if(EARTHFORGE_GDAL_REFERENCE)
     find_package(GDAL 3.1 REQUIRED)
@@ -119,7 +127,7 @@ if(EARTHFORGE_ENABLE_VECTOR_PACK)
   target_link_libraries(vector_probe PRIVATE earthforge_vector)
   if(BUILD_TESTING)
     add_executable(vector_pack_test tests/unit/vector_pack_test.cpp)
-    target_link_libraries(vector_pack_test PRIVATE earthforge_vector ${vector_sqlite} ZLIB::ZLIB)
+    target_link_libraries(vector_pack_test PRIVATE earthforge_vector earthforge ${vector_sqlite} ZLIB::ZLIB)
     target_compile_definitions(vector_pack_test PRIVATE EARTHFORGE_VECTOR_FIXTURE="${CMAKE_CURRENT_BINARY_DIR}/fixtures/vector")
     add_test(NAME vector_pack COMMAND vector_pack_test)
   endif()
@@ -269,9 +277,8 @@ if(BUILD_TESTING)
   add_test(NAME vehicle_marker COMMAND vehicle_marker_test)
 endif()
 target_sources(earthforge PRIVATE src/camera/flight_camera.cpp)
-target_sources(earthforge PRIVATE src/geometry/antimeridian.cpp)
 target_sources(earthforge PRIVATE src/scene/picking.cpp)
-target_sources(earthforge PRIVATE src/datasets/tile.cpp src/interfaces/terrain_provider_if.cpp
+target_sources(earthforge PRIVATE src/interfaces/terrain_provider_if.cpp
   src/interfaces/imagery_provider_if.cpp src/interfaces/building_provider_if.cpp)
 
 if(BUILD_TESTING)
