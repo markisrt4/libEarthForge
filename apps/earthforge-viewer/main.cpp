@@ -39,6 +39,7 @@ struct Options {
     bool benchmark = false; ///< Emit aggregate timing report.
     unsigned frames = 0; ///< Zero keeps the window open until quit.
     bool fit_display = false; ///< Fit the requested aspect ratio to the usable display.
+    bool pixel_probe = false; ///< Report first-frame RGB/alpha samples before presentation.
     bool linear_window = false; ///< Diagnostic: disable automatic sRGB writes when supported.
     bool input_debug = false; ///< Log input event types and gesture delivery.
     bool touch_controls = false; ///< Optional in-window touch controls.
@@ -63,6 +64,7 @@ Options parse(int argc, char** argv) {
             options.fit_display = key == "--fit-display";
             continue;
         }
+        if (key == "--pixel-probe") { options.pixel_probe = true; continue; }
         if (key == "--linear-window") { options.linear_window = true; continue; }
         if (key == "--input-debug") { options.input_debug = true; continue; }
         if (key == "--touch-controls") { options.touch_controls = true; continue; }
@@ -188,6 +190,43 @@ void paint_controls(Viewport size, Fill fill) {
     }
 }
 // Resolve GL through SDL so the viewer does not acquire a new link dependency.
+// Diagnostic only: sample matching top-left pixel coordinates in both paths.
+void probe_pixels(Viewport size, const unsigned char* rgba, bool bottom_up, const char* label) {
+    std::array<double,4> sums{};
+    const auto count = std::size_t(size.width_px)*size.height_px;
+    for (std::size_t i=0;i<count;++i)
+        for (int c=0;c<4;++c) sums[c]+=rgba[4*i+c];
+    std::cerr << "EarthForge pixel probe " << label << " mean_rgba=";
+    for (double value:sums) std::cerr << value/count << ' ';
+    std::cerr << '\n';
+    for (unsigned y:{1u,3u,5u,7u}) for (unsigned x:{1u,3u,5u,7u}) {
+        const auto px=size.width_px*x/8, py=size.height_px*y/8;
+        const auto row=bottom_up?size.height_px-1-py:py;
+        const auto* pixel=rgba+4*(std::size_t(row)*size.width_px+px);
+        std::cerr << "pixel " << px << ',' << py << " rgba="
+                  << int(pixel[0]) << ',' << int(pixel[1]) << ',' << int(pixel[2]) << ',' << int(pixel[3]) << '\n';
+    }
+}
+void probe_gpu(Viewport size) {
+    using Query=void(*)(unsigned,int*);
+    using Bind=void(*)(unsigned,unsigned);
+    using Read=void(*)(int,int,int,int,unsigned,unsigned,void*);
+    using Error=unsigned(*)();
+    auto query=reinterpret_cast<Query>(SDL_GL_GetProcAddress("glGetIntegerv"));
+    auto bind=reinterpret_cast<Bind>(SDL_GL_GetProcAddress("glBindFramebuffer"));
+    auto read=reinterpret_cast<Read>(SDL_GL_GetProcAddress("glReadPixels"));
+    auto error=reinterpret_cast<Error>(SDL_GL_GetProcAddress("glGetError"));
+    if (!query || !bind || !read || !error) throw std::runtime_error("Missing pixel probe GL functions");
+    std::vector<unsigned char> pixels(4ULL*size.width_px*size.height_px);
+    int old=0;
+    query(0x8CAA,&old); // GL_READ_FRAMEBUFFER_BINDING
+    bind(0x8CA8,0); // GL_READ_FRAMEBUFFER
+    read(0,0,size.width_px,size.height_px,0x1908,0x1401,pixels.data());
+    const auto status=error();
+    bind(0x8CA8,static_cast<unsigned>(old));
+    if (status) throw std::runtime_error("GPU pixel probe GL error "+std::to_string(status));
+    probe_pixels(size,pixels.data(),true,"gpu");
+}
 void paint_gpu(Viewport size, bool controls) {
     using Enum = unsigned int;
     using Bool = unsigned char;
@@ -310,7 +349,14 @@ struct Controls {
             const auto& other = fingers.begin()->first == key ? std::next(fingers.begin())->second : fingers.begin()->second;
             const double before = std::hypot(old.first-other.first,old.second-other.second);
             const double after = std::hypot(position.first-other.first,position.second-other.second);
-            if (before > 4 && after > 4) zoom(std::clamp(std::log2(after/before),-0.5,0.5));
+            if (before > 4 && after > 4) {
+                const double angle_before = std::atan2(old.second-other.second,old.first-other.first);
+                const double angle_after = std::atan2(position.second-other.second,position.first-other.first);
+                const double twist = std::remainder(angle_after-angle_before,2*std::numbers::pi);
+                drag((position.first-old.first)/2,(position.second-old.second)/2);
+                zoom(std::clamp(std::log2(after/before),-0.5,0.5));
+                ground.orbit(-twist);
+            }
         }
     }
     /** @brief Process desktop and touch gestures.
@@ -455,6 +501,7 @@ void run(Options options) {
         gl_window ? SDL_GL_CreateContext(window.get()) : nullptr, SDL_GL_DeleteContext);
     require_sdl(!gl_window || bool(context));
     if (!gl_window) require_sdl(SDL_GetWindowSurface(window.get()) != nullptr);
+    bool probed=false;
     std::optional<MapWindow> host;
     if (options.gpu_window) {
         if (SDL_GL_SetSwapInterval(0) != 0)
@@ -480,7 +527,7 @@ void run(Options options) {
         host = MapWindow{
             [&, disable_srgb] { require_sdl(SDL_GL_MakeCurrent(window.get(), context.get()) == 0); if (options.linear_window) disable_srgb(0x8DB9); },
             [&] { SDL_GL_MakeCurrent(window.get(), nullptr); },
-            [&] { paint_gpu(size, options.touch_controls); SDL_GL_SwapWindow(window.get()); },
+            [&] { if (options.pixel_probe && !probed) { probe_gpu(size); probed=true; } paint_gpu(size, options.touch_controls); SDL_GL_SwapWindow(window.get()); },
             [](const char* name) { return SDL_GL_GetProcAddress(name); }};
         std::cerr << "EarthForge presentation: experimental GPU window\n";
     }
@@ -490,6 +537,7 @@ void run(Options options) {
         [&](Viewport viewport, std::span<const unsigned char> image) {
             if (image.size() != 4ULL*viewport.width_px*viewport.height_px)
                 throw std::runtime_error("Incomplete MapLibre frame");
+            if (options.pixel_probe && !probed) { probe_pixels(viewport,image.data(),false,"headless"); probed=true; }
             auto* surface = SDL_GetWindowSurface(window.get());
             require_sdl(surface != nullptr);
             if (surface->w != static_cast<int>(viewport.width_px) ||
