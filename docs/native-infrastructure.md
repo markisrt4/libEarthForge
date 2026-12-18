@@ -117,6 +117,22 @@ Reuse existing verified native artifacts. No vendor SDK recipe changed.
 ## Optional MVT archive decoding
 
 [Shared geography](shared-geography.md#optional-data-adapter-and-derived-cache)
-documents GDAL, SQLite and JSON requirements. The option defaults off.
+documents the native reader and optional GDAL reference. The vector target
+defaults off outside the native matrix and packaging jobs. Existing renderer
+profiles include SQLite and zlib development headers. For a standalone
+provisioned environment provide SQLite3, zlib and nlohmann/json 3.10 or
+newer. On Debian these correspond to `libsqlite3-dev`, `zlib1g-dev` and
+`nlohmann-json3-dev`. On Termux use the provisioned equivalents and clang++.
+Only reference builds require GDAL 3.1+ with the MVT driver. A backend
+can independently bring a transitive GDAL dependency.
+
+The root `dependencies.env` is hashed wholesale by `scripts/sdk.py`. To
+preserve existing SDK identities, consumer-only pins live in
+`third_party/dependencies.env`. The vector target checks the protozero
+revision and SHA-256 of the concatenated lowercase SHA-256 header digests
+in filename order. Updating requires reviewing the upstream source,
+retaining both licenses, reapplying the marked tenth-byte overflow check,
+and updating the revision and digest together. Headers are private to
+the adapter. Normal configuration and compilation require no download.
 Globe rendering uses the tessellator from the existing OpenSceneGraph
 distribution through its osgUtil component. No SDK pins or recipes changed.

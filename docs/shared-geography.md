@@ -44,8 +44,12 @@ Each repository owns one serialized worker and one provider. The worker
 processes up to 32 queued requests of up to 4096 visible and 4096 prefetch
 keys each. A stop request cancels publication cooperatively. Driver calls
 must finish before cancellation takes effect. A cancelled request normally
-returns null. Missing coverage yields an empty or partial snapshot. Errors
-propagate through the future. Prefetch runs after visible publication,
+returns null. Missing coverage yields an empty or partial snapshot. Each failed
+load gets one immediate retry. Failed entries never enter the negative
+cache. A mixed request can return healthy tiles. When all available tiles
+fail, the future propagates the error and the viewer retains its last
+accepted geography. It retries a stationary view after one and two seconds.
+A changed center cancels the old request and resets that allowance. Prefetch runs after visible publication,
 yields between tiles and tolerates missing or unreadable speculative tiles.
 Destruction stops the worker and joins before provider release.
 
@@ -126,18 +130,51 @@ dashes, label placement and rendering order can differ between backends.
 
 ## Optional data adapter and derived cache
 
-Enable `EARTHFORGE_ENABLE_VECTOR_PACK` to link `earthforge_vector` with
-GDAL 3.1+ including MVT, SQLite3 and the existing nlohmann/json package.
-Use verified dependencies already available in the selected environment.
-This option is off by default. No native rendering SDK rebuild is required.
+Enable `EARTHFORGE_ENABLE_VECTOR_PACK` to link `earthforge_vector` with SQLite,
+zlib and nlohmann/json. The default decoder for this target uses the private
+protozero reader. See [offline provisioning](native-infrastructure.md#optional-mvt-archive-decoding).
 
-The adapter opens the trusted local SQLite file read-only with immutable
-semantics. XYZ requests are converted to TMS rows. Decoding uses GDAL virtual
-memory, including gzip input, with explicit X, Y and Z. Coordinates pass
-through Web Mercator metres to WGS84 radians at ingress. The schema mapping
-recognizes transportation, boundary and building layers. Plain and gzip MVT
-are supported by design. Other encodings and custom field schemas need their
-own providers. Keep untrusted databases outside this interface.
+The pinned MapLibre source lists protozero and vector-tile submodules.
+Its verified export omits the reader headers. The linked MLT archive
+implements a different tile format. Depending on renderer internals would
+couple standalone decoding to one SDK build. vtzero 1.1.0 (BSD-2-Clause)
+offers a portable, header-only MVT visitor over protozero. Its geometry
+cursor deliberately narrows invalid accumulated coordinates to int32.
+Enforcing our limits before that step would require extra traversal or a
+fork. We use protozero 1.8.0 directly for protobuf wire traversal and packed
+values. It borrows message views and adds no generated code or linked
+runtime. EarthForge owns MVT schema validation and command handling, so
+updates must include malformed-input and specification fixtures. Distribute
+the BSD notice and the Apache-2.0 terms for the Folly-derived varint code
+in `third_party/protozero`. The viewer package includes both.
+
+For a trusted immutable archive, a bound SQLite query converts XYZ to TMS
+with `row = 2^z - 1 - y`. The statement owns the blob until conversion ends.
+The provider accepts plain bytes or one complete gzip member. Limits are
+8 MiB compressed, 16 MiB plain, 256 layers, 50,000 source features, two
+million tag and geometry integers, 50,000 source and emitted parts combined
+and a 16 MiB metadata copy allowance. These are separate limits. Temporary
+vectors and allocator overhead add to process memory. Coordinates accumulate
+in signed 64-bit storage with a magnitude limit of 2^24 tile units.
+
+MVT v2 layers supply their own extent E (default 4096). X increases east
+and Y south. Clip buffered geometry in tile coordinates before converting
+`u = (x + local_x/E)/2^z`, `v = (y + local_y/E)/2^z` to WGS84 radians
+`lon = π(2u - 1)`, `lat = atan(sinh(π(1 - 2v)))`. Lines split at disconnected
+runs. Positive signed area starts an exterior and negative area appends a
+hole. Rings close explicitly. Rectangular ring clipping does not repair
+self-intersections or split every disconnected intersection of a concave
+footprint. Check these cases against real data before release.
+
+Typed scalar fields normalize to locale-independent text for the existing
+attribute map. The classifier retains transportation, boundary and building
+semantics. Enable `VectorOptions::points` for custom POI points and
+multipoints. Other layer schemas are validated and filtered. An optional
+`VectorTiming` records the last lookup status, dataset revision, address,
+compression and reason. Read it only after serialized access completes.
+Keep precise addresses and deployment identifiers out of shared logs.
+Unsupported versions and malformed payloads throw. Missing coverage or
+cancellation returns no tile. An empty tile is a successful lookup.
 
 For national archives use `open_vector_pack(file, id, checksum, credit, true)`
 wrapped in `generalized_corridors`. At missing levels 2 and 3 the provider
@@ -154,48 +191,76 @@ persistent use. Files publish by same-directory rename after a complete
 write. The cache covers only derived corridor tiles. Operators own disk
 cleanup and access permissions. The SDK never writes to its source archives.
 
-## Static review and qualification
+## Maintainer validation
 
-Static review covered coordinate conversion, XYZ inversion, read-only open,
-cache ownership and shutdown, attribution, shared-edge queries, threshold
-changes, native resource lifetime and default-path compatibility. No build,
-test, validation script, formatting check, benchmark or hardware run was
-performed. Confirm GDAL driver availability and SQLite symbol compatibility
-in the selected SDK combination, especially with MapLibre's bundled SQLite.
-Review source data terms before distributing a derived cache. Preserve
-OpenStreetMap attribution and ODbL obligations and applicable Census and
-Natural Earth credits. GDAL uses an MIT-style license, SQLite is public
-domain and nlohmann/json uses MIT. Check enabled GDAL driver dependencies
-and OSG notices for packaged distributions.
-
-Use the Bash functions and safe branch sync in
-[maintainer qualification](entities-and-styling.md#maintainer-qualification).
-With the quality environment active on a provisioned host, run
+Qualification is pending. Preserve OSM attribution and ODbL obligations,
+applicable Census and Natural Earth credits, and the SDK notices. Review
+SQLite symbol resolution with MapLibre's bundled archive and confirm that
+ordinary vector rendering has no direct GDAL dependency. Use a provisioned
+quality environment. Preserve any local timestamp correction before syncing.
+Stop for an unfinished merge or overlapping local changes.
 
 ```bash
-earthforge_sync &&
-export EARTHFORGE_CI_OPTIONAL=1 EARTHFORGE_VENV="$PWD/.venv" &&
-earthforge_capture bash -c 'forge-ci doctor && forge-ci validate' &&
-EARTHFORGE_CI_VECTOR_PACK=1 earthforge_capture forge-ci validate
+if ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+    git fetch origin &&
+    git switch feature/orc-component-migration &&
+    git pull --ff-only
+fi
 ```
 
-For native checks set `EARTHFORGE_CI_VECTOR_PACK=1` together with
-`EARTHFORGE_CI_NATIVE=maplibre`, `osgearth` or `cesium` on the appropriate
-provisioned host. Reuse the existing incremental viewer preset. For example,
-on a Termux host already provisioned with the optional dependencies, run
+After successful sync and integration of the reviewed commits, use the
+[maintainer capture helper](entities-and-styling.md#maintainer-qualification)
+when collecting output. In the existing quality environment run
 
 ```bash
-earthforge_sync &&
-earthforge_capture bash -c 'cmake --preset viewer-termux -DEARTHFORGE_ENABLE_VECTOR_PACK=ON && cmake --build --preset viewer-termux --parallel 2' &&
-earthforge_capture bash scripts/viewer-termux.sh --gpu-window --shared-geography --theme-editor
+export EARTHFORGE_CI_OPTIONAL=1 EARTHFORGE_CI_VECTOR_PACK=1 EARTHFORGE_VENV="$PWD/.venv"
+forge-ci doctor && forge-ci validate
 ```
 
-Compare the same route, viewport, theme and 30-second stress runs with and
-without shared streaming. Record first frame, frame percentiles, CPU, RSS,
-GPU swaps, readbacks and source changes. Test missing national coverage,
-rapid panning, cancellation, fractional zoom thresholds, building holes,
-unknown heights, border visibility, independent simultaneous views and credit
-display. Check pack checksums before and after. The viewer uses the center
-tile plus a two-tile radius and one prefetch ring, with source zoom capped
-at 14. Very wide or tilted views may exceed that window. Verify coverage
-and the 16.67 ms frame target on each target before enabling by default.
+For an incremental viewer build select one verified preset. Substitute
+`viewer-termux`, `viewer-osgearth` or `viewer-cesium` as appropriate.
+
+```bash
+preset=viewer-maplibre
+cmake --preset "$preset" -DEARTHFORGE_ENABLE_VECTOR_PACK=ON -DEARTHFORGE_GDAL_REFERENCE=OFF &&
+cmake --build --preset "$preset" --parallel 2 --target earthforge-viewer vector_pack_test vector_probe &&
+ctest --preset "$preset" --output-on-failure -R '^vector_pack$'
+```
+
+For parity on a GDAL-equipped validation host reuse the navigation tree.
+
+```bash
+cmake --preset navigation -DEARTHFORGE_ENABLE_VECTOR_PACK=ON -DEARTHFORGE_GDAL_REFERENCE=ON &&
+cmake --build --preset navigation --parallel 2 --target vector_pack_test vector_probe &&
+ctest --preset navigation --output-on-failure -R '^vector_pack$'
+```
+
+The fixtures define expectations independently of GDAL. Compare corresponding
+fragment counts, attributes and vertex positions with a tolerance of 1e-10
+radians. Inspect differences in ring ordering, clipping and driver coercion
+before deciding which result is correct.
+
+Use an immutable pack and locally selected representative XYZ addresses.
+Supply a real credit and checksum. The probe repeats each direct provider
+lookup 20 times without the repository LRU. Append `--reference` to the
+navigation probe for the same inputs. Only native decoding separates
+geometry and conversion times. Totals include SQLite and allocation costs.
+
+```bash
+"build/$preset/vector_probe" "$ARCHIVE" regional "$REVISION" "$CREDIT" "$Z" "$X" "$Y"
+"build/$preset/earthforge-viewer" --backend maplibre --map-pack "$EARTHFORGE_MAP_PACK" \
+    --scenario data/detroit.scenario --width 1280 --height 720 --gpu-window \
+    --shared-geography --benchmark --seconds 30 --stress-entities 500
+```
+
+Compare identical packs, trajectories, viewports, themes and entity counts
+on Termux ARM64, Pi 5 and Linux x86-64. Repeat without shared streaming.
+Record compiler, GPU, driver, cold and warm runs, peak RSS, CPU, tile and
+feature throughput, first accepted snapshot from stream construction,
+cache hits and misses, superseded requests, failures and retries. Exercise
+rapid camera changes and a stationary failed view. Frame processing and
+presentation intervals measure application wall time through presentation.
+They do not measure GPU execution alone. Confirm direct swaps, readback
+counts, the 16.67 ms frame target, corridor fallback and attribution. Verify
+unchanged pack checksums. The viewer requests radius two plus a prefetch
+ring through zoom 14. Very wide or tilted views can exceed this window.
