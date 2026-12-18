@@ -16,7 +16,8 @@ struct OverlayPrimitive {
     std::string_view id{};      ///< Stable identity borrowed from the snapshot.
     double height_m = 0;        ///< Height above the WGS84 ellipsoid for elevated markers.
     std::shared_ptr<const EntityIcon> icon{}; ///< Optional immutable artwork.
-    std::string_view icon_key{}, label{};     ///< Borrowed sprite key and caption.
+    std::string_view icon_key{};              ///< Borrowed sprite identity.
+    std::string_view label{};                 ///< Borrowed display caption.
     std::optional<double> heading_rad{};      ///< Generic rotation clockwise from true north.
     int priority = 0;                         ///< Logical entity layer.
 };

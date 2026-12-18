@@ -14,7 +14,8 @@ enum class AircraftKind { standard, light, rotor };
 using AircraftAltitude = EntityAltitude;
 /** @brief WGS84 track with optional true heading clockwise from north. */
 struct Aircraft {
-    std::string icao, callsign;                 ///< Stable transponder identity and display label.
+    std::string icao;                           ///< Stable transponder identity.
+    std::string callsign;                       ///< Aircraft display label.
     GeographicPoint position;                   ///< Current WGS84 surface location.
     AircraftKind kind = AircraftKind::standard; ///< Aircraft display category.
     std::optional<AircraftAltitude> altitude;   ///< Optional reported altitude.
@@ -27,17 +28,19 @@ struct Aircraft {
 };
 /** @brief Active ground route in WGS84 radians. Empty geometry clears the line. */
 struct Route {
-    Polyline points; ///< Route shape in travel order.
-    std::optional<GeographicPoint> destination,
-        maneuver;            ///< Optional destination and next instruction anchors.
-    std::string instruction; ///< Maneuver label supplied by navigation.
-    bool off_route = false;  ///< Whether the vehicle deviates from the route.
-    bool complete = false;   ///< Suppress next maneuver after arrival.
+    Polyline points;                            ///< Route shape in travel order.
+    std::optional<GeographicPoint> destination; ///< Destination anchor.
+    std::optional<GeographicPoint> maneuver;    ///< Next instruction anchor.
+    std::string instruction;                    ///< Maneuver label supplied by navigation.
+    bool off_route = false;                     ///< Whether the vehicle deviates from the route.
+    bool complete = false;                      ///< Suppress next maneuver after arrival.
 };
 /** @brief Visible search result at a WGS84 ground position. */
 struct Poi {
-    std::string id, label, category; ///< Stable search key, display label and style key.
-    GeographicPoint position;        ///< Current WGS84 surface location.
+    std::string id;           ///< Stable search identity.
+    std::string label;        ///< Search result display label.
+    std::string category;     ///< Semantic style key.
+    GeographicPoint position; ///< Current WGS84 surface location.
 };
 /** @brief Independent layers published as a single update. */
 struct OverlaySnapshot {

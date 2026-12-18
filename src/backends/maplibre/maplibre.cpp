@@ -658,7 +658,7 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
     mbgl::util::AsyncTask invalidate_{[this] {
         if (window_frontend_)
             window_frontend_->render();
-    }};                              ///< Deferred window redraw.
+    }}; ///< Deferred window redraw.
     std::unique_ptr<mbgl::Map> map_; ///< Native map owned by the renderer.
     /** @brief Select the active rendering context.
      * @return Borrowed window or headless backend.

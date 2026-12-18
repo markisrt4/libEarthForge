@@ -23,10 +23,17 @@ std::unique_ptr<RendererIf> make_maplibre(CreditSink credit, ImageSink image,
  * The host context and window must outlive the renderer. Activation must throw on failure.
  */
 struct MapWindow {
-    std::function<void()> activate, deactivate, swap;
-    std::function<void*(const char*)> proc;
+    std::function<void()> activate;         ///< Activate the host GL context.
+    std::function<void()> deactivate;       ///< Release the active GL context.
+    std::function<void()> swap;             ///< Present the completed frame.
+    std::function<void*(const char*)> proc; ///< Resolve a GL function by name.
 };
-/** @brief Experimental direct window renderer; no CPU image transfer. */
+/** @brief Experimental direct window renderer; no CPU image transfer.
+ * @param credit Required host attribution display.
+ * @param window Host-owned GL context and presentation callbacks.
+ * @param base_style Optional local style from open_map_pack.
+ * @return Renderer using the host-owned window and GL context.
+ */
 std::unique_ptr<RendererIf> make_maplibre_window(CreditSink credit, MapWindow window,
                                                  std::string base_style = {});
 /** @brief Create an osgEarth window on the calling thread.

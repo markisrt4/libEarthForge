@@ -4,6 +4,7 @@
 #include <stdexcept>
 
 namespace earthforge {
+/** @brief JSON representation used for theme serialization. */
 using Json = nlohmann::json;
 std::string export_theme(const Theme& theme) {
     Json rules = Json::array();
