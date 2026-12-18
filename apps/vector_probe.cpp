@@ -35,7 +35,18 @@ int main(int argc, char** argv) try {
     std::size_t features = 0;
     constexpr unsigned passes = 20;
     for (unsigned i = 0; i < passes; ++i) {
-        auto tile = provider->load(key, {});
+        std::optional<FeatureTile> tile;
+        try {
+            tile = provider->load(key, {});
+        } catch (const std::runtime_error&) {
+            const auto& failure = timing->last;
+            const auto status = failure.status == VectorStatus::unsupported ? "unsupported"
+                                : failure.status == VectorStatus::archive   ? "archive"
+                                                                            : "malformed";
+            std::cerr << "status=" << status << " compression=" << failure.compression
+                      << " reason=" << failure.reason << '\n';
+            return 1;
+        }
         if (!tile) {
             std::cout << "status=missing\n";
             return 0;
@@ -55,6 +66,9 @@ int main(int argc, char** argv) try {
         std::cout << " peak_rss_kib=" << usage.ru_maxrss;
 #endif
     std::cout << '\n';
+} catch (const std::filesystem::filesystem_error&) {
+    std::cerr << "Archive path unavailable\n";
+    return 1;
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
     return 1;

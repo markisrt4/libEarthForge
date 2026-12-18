@@ -25,9 +25,10 @@ Point intersection(Point a, Point b, unsigned axis, double edge) {
 
 /** @brief Clip an open representation of a closed ring against the tile.
  * @param ring Local coordinates. @param extent Width and height.
+ * @param stop Cancellation between vertex batches.
  * @return Ring without a repeated end point.
  */
-Path clip(Path ring, double extent) {
+Path clip(Path ring, double extent, std::stop_token stop) {
     for (unsigned axis : {0U, 1U}) {
         for (double edge : {0., extent}) {
             if (ring.empty())
@@ -35,7 +36,12 @@ Path clip(Path ring, double extent) {
             Path result;
             auto inside = [&](Point p) { return edge == 0 ? p[axis] >= 0 : p[axis] <= edge; };
             Point last = ring.back();
+            std::size_t visited = 0;
             for (Point p : ring) {
+                if ((visited++ & 1023U) == 0 && stop.stop_requested())
+                    return {};
+                if (result.size() >= 2000000)
+                    throw std::runtime_error("clipped ring limit");
                 if (inside(last) != inside(p))
                     result.push_back(intersection(last, p, axis, edge));
                 if (inside(p))
@@ -65,11 +71,14 @@ double area(const Path& ring) {
 }
 
 /** @brief Clip each segment independently and split disconnected runs.
- * @param line Source vertices. @param extent Tile width. @param emit Consume visible runs.
+ * @param line Source vertices. @param extent Tile width.
+ * @param stop Cancellation between segment batches. @param emit Consume visible runs.
  */
-void lines(const Path& line, double extent, auto emit) {
+void lines(const Path& line, double extent, std::stop_token stop, auto emit) {
     Path run;
     for (std::size_t i = 1; i < line.size(); ++i) {
+        if ((i & 1023U) == 0 && stop.stop_requested())
+            return;
         Point a = line[i - 1], b = line[i];
         bool visible = true;
         for (unsigned axis : {0U, 1U}) {
@@ -130,6 +139,8 @@ void geometry(const std::vector<std::uint32_t>& words, unsigned type, unsigned e
         const auto before = Clock::now();
         constexpr double pi = std::numbers::pi;
         for (auto [x, y] : path) {
+            if ((output.size() & 1023U) == 0 && budget.stop.stop_requested())
+                return;
             const double u = (key.x + x / extent) / width;
             const double v = (key.y + y / extent) / width;
             output.push_back({pi * (2 * u - 1), std::atan(std::sinh(pi * (1 - 2 * v)))});
@@ -165,6 +176,8 @@ void geometry(const std::vector<std::uint32_t>& words, unsigned type, unsigned e
         budget.parts -= count;
         if (type == 1) {
             for (unsigned i = 0; i < count; ++i) {
+                if ((i & 1023U) == 0 && budget.stop.stop_requested())
+                    return;
                 auto p = point();
                 if (p[0] >= 0 && p[0] <= extent && p[1] >= 0 && p[1] <= extent)
                     emit(Path{p});
@@ -175,7 +188,8 @@ void geometry(const std::vector<std::uint32_t>& words, unsigned type, unsigned e
         }
         Path path{point()};
         const auto line = take();
-        if ((line & 7U) != 2 || (line >> 3) < type - 1 || (line >> 3) > (words.size() - cursor) / 2)
+        if ((line & 7U) != 2 || (line >> 3) < type - 1 ||
+            (line >> 3) > (words.size() - cursor) / 2)
             throw std::runtime_error("invalid LineTo");
         for (unsigned i = 0; i < (line >> 3); ++i) {
             if ((i & 1023U) == 0 && budget.stop.stop_requested())
@@ -187,7 +201,7 @@ void geometry(const std::vector<std::uint32_t>& words, unsigned type, unsigned e
         }
         if (type == 2) {
             if (source)
-                lines(path, extent, emit);
+                lines(path, extent, budget.stop, emit);
             continue;
         }
         if (take() != 15 || path.front() == path.back())
@@ -199,7 +213,7 @@ void geometry(const std::vector<std::uint32_t>& words, unsigned type, unsigned e
         exterior = true;
         if (!source)
             continue;
-        path = clip(std::move(path), extent);
+        path = clip(std::move(path), extent, budget.stop);
         const bool valid = path.size() >= 3 && area(path) != 0;
         if (!hole)
             visible = valid;

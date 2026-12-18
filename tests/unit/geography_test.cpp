@@ -19,6 +19,7 @@ FeatureTile sample() {
 /** @brief Count loads and simulate revision changes and read failures.
  */
 struct Source final : VectorTileProviderIf {
+    std::atomic<bool> transient = false; ///< Fail the next attempt once.
     std::atomic<unsigned> loads = 0, version = 0; ///< Load count and simulated source generation.
     /** @brief Read the synthetic generation.
      * @return Decimal version string.
@@ -33,7 +34,7 @@ struct Source final : VectorTileProviderIf {
         if (stop.stop_requested())
             return {};
         ++loads;
-        if (key.y == 1)
+        if (transient.exchange(false) || key.y == 1)
             throw std::runtime_error("Synthetic failure");
         return sample();
     }
@@ -121,6 +122,13 @@ int main() {
     if (mixed.get()->tiles().size() != 1 || good.get()->tiles()[0] != next->tiles()[0] ||
         repository.statistics().retries != 2 || repository.statistics().failures != 4)
         return test_failure(13);
+    counter->transient = true;
+    auto request = [&] { return repository.request({{1, 1, 0}}).get(); };
+    auto caller = std::async(std::launch::async, request);
+    auto concurrent = request();
+    if (caller.get()->tiles().front() != concurrent->tiles().front() ||
+        repository.statistics().retries != 3 || repository.statistics().failures != 5)
+        return test_failure(14);
     FeatureRepository uncached(std::make_unique<Source>(), 0);
     auto held = uncached.request({key}).get();
     if (held->tiles()[0] == uncached.request({key}).get()->tiles()[0] ||
