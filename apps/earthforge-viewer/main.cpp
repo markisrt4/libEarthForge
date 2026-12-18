@@ -35,6 +35,7 @@ struct Options {
     std::string pack; ///< Optional complete ORC map-builder output directory.
     Viewport size{1280, 720}; ///< Fixed drawable dimensions in pixels.
     unsigned seconds = 0; ///< Wall-clock benchmark duration.
+    unsigned vehicle_hz = 20, aircraft_hz = 5, trail_hz = 2; ///< Recorded telemetry and trail sample rates.
     unsigned stress_aircraft = 0; ///< Maximum synthetic traffic inventory.
     bool benchmark = false; ///< Emit aggregate timing report.
     unsigned frames = 0; ///< Zero keeps the window open until quit.
@@ -86,9 +87,14 @@ Options parse(int argc, char** argv) {
         else if (key == "--height") options.size.height_px = positive(argv[i]);
         else if (key == "--seconds") options.seconds = positive(argv[i]);
         else if (key == "--stress-aircraft") options.stress_aircraft = positive(argv[i]);
+        else if (key == "--vehicle-hz") options.vehicle_hz = positive(argv[i]);
+        else if (key == "--aircraft-hz") options.aircraft_hz = positive(argv[i]);
+        else if (key == "--trail-hz") options.trail_hz = positive(argv[i]);
         else if (key == "--frames") options.frames = positive(argv[i]);
         else throw std::invalid_argument("Unknown option " + std::string(key));
     }
+    if (options.vehicle_hz > 60 || options.aircraft_hz > 60 || options.trail_hz > 60)
+        throw std::invalid_argument("Telemetry rates must be 1 through 60 Hz");
     if (options.size.width_px > 16384 || options.size.height_px > 16384)
         throw std::invalid_argument("Maximum dimension is 16384 pixels");
     if (options.stress_aircraft > 250 || options.seconds > 300 ||
@@ -453,6 +459,65 @@ void stress_traffic(Overlays& overlays, const RecordedFrame& frame, std::size_t 
     }
     overlays.update_aircraft(std::move(traffic));
 }
+// Recorded samples permit look-ahead interpolation; live feeds must not assume future fixes.
+GeographicPoint interpolate_point(GeographicPoint a, GeographicPoint b, double f) {
+    return {std::remainder(a.longitude_rad+f*std::remainder(b.longitude_rad-a.longitude_rad,2*std::numbers::pi),2*std::numbers::pi),
+            std::lerp(a.latitude_rad,b.latitude_rad,f)};
+}
+std::optional<double> interpolate_angle(std::optional<double> a,std::optional<double> b,double f) {
+    if (!a || !b) return a;
+    return *a+f*std::remainder(*b-*a,2*std::numbers::pi);
+}
+struct Playback {
+    const std::vector<RecordedFrame>& frames;
+    unsigned vehicle_hz, aircraft_hz, trail_hz;
+    std::size_t cycle=0, vehicle_slot=0, aircraft_slot=0, trail_slot=0;
+    unsigned vehicle_updates=0, aircraft_updates=0, trail_updates=0, interpolated=0;
+    bool initialized=false;
+    Polyline trail;
+    struct Sample { const RecordedFrame& a; const RecordedFrame& b; double fraction; std::size_t slot; };
+    Sample sample(double t,unsigned hz) const {
+        const auto slot=static_cast<std::size_t>(t*hz);
+        const auto index=[&](std::size_t n) { return std::min(frames.size()-1,n*60/hz); };
+        const auto i=index(slot), j=index(slot+1);
+        const double f=i==j?0:std::clamp((t*60-i)/double(j-i),0.0,1.0);
+        return {frames[i],frames[j],f,slot};
+    }
+    void advance(Overlays& overlays,double elapsed,bool stress) {
+        const double duration=frames.size()/60.0;
+        const auto next_cycle=static_cast<std::size_t>(elapsed/duration);
+        const double t=std::fmod(elapsed,duration);
+        const bool reset=!initialized || next_cycle!=cycle;
+        cycle=next_cycle;
+        const auto v=sample(t,vehicle_hz);
+        const auto a=sample(t,aircraft_hz);
+        const auto h=sample(t,trail_hz);
+        if (reset || v.slot!=vehicle_slot) { ++vehicle_updates; vehicle_slot=v.slot; }
+        if (reset || a.slot!=aircraft_slot) { ++aircraft_updates; aircraft_slot=a.slot; }
+        overlays.update_vehicle(VehicleFrame{interpolate_point(v.a.vehicle.position,v.b.vehicle.position,v.fraction),
+            interpolate_angle(v.a.vehicle.heading_rad,v.b.vehicle.heading_rad,v.fraction)});
+        if (!stress) {
+            if (reset) trail.clear();
+            if (reset || h.slot!=trail_slot) {
+                ++trail_updates; trail_slot=h.slot;
+                if (trail.empty() || trail.back()!=h.a.plane.position) trail.push_back(h.a.plane.position);
+                if (trail.size()>256) trail.erase(trail.begin());
+            }
+            auto plane=a.a.plane;
+            plane.position=interpolate_point(plane.position,a.b.plane.position,a.fraction);
+            plane.heading_rad=interpolate_angle(plane.heading_rad,a.b.plane.heading_rad,a.fraction);
+            plane.course_rad=interpolate_angle(plane.course_rad,a.b.plane.course_rad,a.fraction);
+            plane.roll_rad=interpolate_angle(plane.roll_rad,a.b.plane.roll_rad,a.fraction);
+            if (plane.pitch_rad && a.b.plane.pitch_rad) plane.pitch_rad=std::lerp(*plane.pitch_rad,*a.b.plane.pitch_rad,a.fraction);
+            if (plane.altitude && a.b.plane.altitude && plane.altitude->reference==a.b.plane.altitude->reference)
+                plane.altitude->altitude_m=std::lerp(plane.altitude->altitude_m,a.b.plane.altitude->altitude_m,a.fraction);
+            if (trail.size()>1) plane.trail=trail;
+            overlays.update_aircraft({std::move(plane)});
+        }
+        if (v.fraction>0 || (!stress && a.fraction>0)) ++interpolated;
+        initialized=true;
+    }
+};
 void run(Options options) {
     const auto startup_begin = Clock::now();
     MapPack pack;
@@ -588,6 +653,7 @@ void run(Options options) {
     bool stopped = false;
     unsigned count = 0, fps = 0;
     std::string previous_title;
+    Playback playback{frames,options.vehicle_hz,options.aircraft_hz,options.trail_hz};
     for (std::size_t tick = 0; !options.frames || tick < options.frames; ++tick) {
         const auto frame_start = Clock::now();
         if (options.seconds && frame_start-benchmark_start >= std::chrono::seconds(options.seconds)) break;
@@ -597,11 +663,11 @@ void run(Options options) {
             if (!controls.handle(event, size)) { stopped = true; break; }
         }
         if (stopped) break;
-        const auto index = tick % frames.size();
-        if (!index) scene.overlays().update_aircraft({});
-        scene.overlays().update_vehicle(frames[index].vehicle);
-        if (options.stress_aircraft) stress_traffic(scene.overlays(), frames[index], tick, options.stress_aircraft);
-        else scene.overlays().update_track(frames[index].plane);
+        const double playback_s=std::chrono::duration<double>(frame_start-benchmark_start).count();
+        const auto sample_tick=static_cast<std::size_t>(playback_s*60);
+        const auto index=sample_tick%frames.size();
+        playback.advance(scene.overlays(),playback_s,options.stress_aircraft!=0);
+        if (options.stress_aircraft) stress_traffic(scene.overlays(), frames[index], sample_tick, options.stress_aircraft);
         const auto& snapshot = scene.overlays().snapshot();
         if (controls.flight) {
             const auto status = track_flight(*camera, snapshot, "ABC123", *controls.flight,
@@ -650,6 +716,9 @@ void run(Options options) {
         }
         std::this_thread::sleep_until(deadline);
     }
+    std::cerr << "EarthForge playback vehicle_samples=" << playback.vehicle_updates
+              << " aircraft_sample_slots=" << playback.aircraft_updates << " trail_samples=" << playback.trail_updates
+              << " interpolated_frames=" << playback.interpolated << " stress=" << (options.stress_aircraft!=0) << '\n';
     if (!timing_ready) std::cerr << "EarthForge startup timing not stable before exit; frames=" << completed << " peak_processing_ms=" << startup_peak_ms << '\n';
     if (options.benchmark) {
         const double elapsed = std::chrono::duration<double>(Clock::now()-benchmark_start).count();
