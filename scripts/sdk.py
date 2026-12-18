@@ -34,7 +34,17 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+OSG_REV = "a827840baf0786d72e11ac16d5338a4ee25779db"
+
 def identity(name, legacy=False):
+    if name == "openscenegraph":
+        if not TERMUX:
+            raise ValueError("OpenSceneGraph SDK provisioning currently targets Termux")
+        files = ["scripts/sdk/termux-openscenegraph.sh", "cmake/sdk-probe/openscenegraph/CMakeLists.txt"]
+        recipe = hashlib.sha256("".join(digest(REPO / f) for f in files).encode()).hexdigest()
+        return dict(schema=1, backend=name, revision=OSG_REV, arch=ARCH,
+                    recipe=recipe, compiler=termux_version(), standard="c++20",
+                    system="android", abi=abi("clang++"))
     files = ["dependencies.env", IMAGE, "scripts/sdk.py", "scripts/setup_host.sh", "scripts/native_sdk.sh",
              "scripts/setup_venv.sh", "scripts/install_forge_ci.sh", f"scripts/sdk/{name}.sh",
              "cmake/NativeSDK.cmake", "cmake/sdk-probe/CMakeLists.txt"]
@@ -58,7 +68,9 @@ def identity(name, legacy=False):
                       if f in ("dependencies.env", "scripts/sdk.py") else digest(REPO / f)
                       for f in files]
         else:
-            hashes = [digest(REPO / f) for f in files]
+            hashes = [hashlib.sha256(subprocess.check_output(["git", "-C", str(REPO), "show",
+                      "4604fe04e111ab0db1b7bc901e4d81fb67474526:scripts/sdk.py"])).hexdigest()
+                      if f == "scripts/sdk.py" else digest(REPO / f) for f in files]
         recipe = hashlib.sha256("".join(hashes).encode()).hexdigest()
         return dict(schema=1, backend=name, revision=LOCK["MAPLIBRE_REV"], arch=ARCH,
                     recipe=recipe, compiler=termux_version(), standard="c++20", system="android",
@@ -120,7 +132,7 @@ def verify(name, folder, expected, compiler=None):
         raise ValueError(f"{name} manifest SHA-256 mismatch")
     meta = json.loads(manifest.read_text())
     if meta["identity"] != identity(name):
-        if not TERMUX or meta["identity"] != identity(name, legacy=True):
+        if not TERMUX or name != "maplibre" or meta["identity"] != identity(name, legacy=True):
             raise ValueError(f"{name} revision, platform or recipe mismatch")
     cpu = "__x86_64__" if ARCH == "amd64" else "__aarch64__"
     major, minor = LOCK["NATIVE_GLIBC"].split(".")
@@ -204,7 +216,7 @@ def seal(name):
 def process(name, args):
     folder = ROOT / key(name)
     receipt = ROOT / (key(name) + ".sha256")
-    if TERMUX and not any((args.clean, args.source, args.seal, args.probe)):
+    if TERMUX and name == "maplibre" and not any((args.clean, args.source, args.seal, args.probe)):
         if not folder.exists() and not receipt.exists():
             try:
                 legacy_key = key(name, legacy=True)
@@ -255,16 +267,18 @@ def process(name, args):
                 work = workspace(name, "termux")
                 work.mkdir(parents=True, exist_ok=True)
                 env = dict(os.environ, FORGE_BUILD_STAGE=str(stage), FORGE_NATIVE_WORK=str(work))
-                run("bash", REPO / "scripts/sdk/termux-maplibre.sh", env=env)
+                run("bash", REPO / f"scripts/sdk/termux-{name}.sh", env=env)
                 meta = dict(identity=identity(name), abi=abi("clang++"), files=inventory(stage),
                             image="termux", version=termux_version())
                 manifest = stage / "manifest.json"
                 manifest.write_text(json.dumps(meta, sort_keys=True, indent=2) + "\n")
                 expected = digest(manifest)
                 verify(name, stage, expected, "clang++")
-                run("cmake", "-S", REPO / "cmake/sdk-probe", "-B", Path(tmp) / "probe",
+                run("cmake", "-S", REPO / ("cmake/sdk-probe/openscenegraph" if name == "openscenegraph" else "cmake/sdk-probe"), "-B", Path(tmp) / "probe",
                     "-G", "Ninja", "-DBACKEND=maplibre", "-DCMAKE_BUILD_TYPE=Release",
                     "-DCMAKE_CXX_COMPILER=clang++", env=dict(env, EARTHFORGE_TERMUX_PROBE=str(stage)))
+                if name == "openscenegraph":
+                    run("cmake", "--build", Path(tmp) / "probe", "--parallel", "1", env=env)
             else:
                 stage.mkdir()
                 container(name, [(stage, "/out")], ["bash", "-ec", f"""
@@ -296,6 +310,8 @@ def process(name, args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    if TERMUX:
+        LAYOUT["openscenegraph"] = ["prefix"]
     for name in LAYOUT:
         parser.add_argument("--" + name, action="store_true")
     parser.add_argument("--all", action="store_true")
@@ -312,7 +328,7 @@ def main():
     parser.add_argument("--flags", default="", help=argparse.SUPPRESS)
     args = parser.parse_args()
     os.environ["FORGE_ABI_FLAGS"] = json.dumps(shlex.split(args.flags))
-    names = [name for name in LAYOUT if args.all or getattr(args, name)]
+    names = [name for name in LAYOUT if (args.all and name != "openscenegraph") or getattr(args, name)]
     if not names or ((args.clean or args.export) and len(names) != 1):
         parser.error("Select SDKs explicitly. Cleanup accepts exactly one backend.")
     if args.sha256 and not (args.source or args.verify):

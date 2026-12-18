@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.24)
+project(EarthForgeOpenSceneGraphProbe LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(OSG_DIR "$ENV{EARTHFORGE_TERMUX_PROBE}/prefix")
+find_package(OpenSceneGraph 3.6.5 REQUIRED COMPONENTS osg osgDB osgViewer osgUtil)
+add_executable(osg_probe main.cpp)
+target_include_directories(osg_probe PRIVATE ${OPENSCENEGRAPH_INCLUDE_DIRS})
+target_link_libraries(osg_probe PRIVATE ${OPENSCENEGRAPH_LIBRARIES})
