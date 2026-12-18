@@ -49,6 +49,7 @@ namespace detail {
                 b = *p++; val |= ((static_cast<uint64_t>(b) & 0x7fU) << 42U); if (b >= 0) { break; }
                 b = *p++; val |= ((static_cast<uint64_t>(b) & 0x7fU) << 49U); if (b >= 0) { break; }
                 b = *p++; val |= ((static_cast<uint64_t>(b) & 0x7fU) << 56U); if (b >= 0) { break; }
+                // EarthForge MAR-122: reject high bits outside the uint64 wire range.
                 b = *p++; val |= ((static_cast<uint64_t>(b) & 0x01U) << 63U); if (b == 0 || b == 1) { break; }
                 throw varint_too_long_exception{};
             } while (false);
