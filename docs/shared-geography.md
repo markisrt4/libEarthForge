@@ -68,6 +68,32 @@ map theme based on this table alone. Native architecture and size actions
 in Forge CI 0.11.1 are advertised but unimplemented; track generic support
 in Forge CI rather than adding EarthForge-specific audit tooling.
 
+## Source audit: geographic model and cartography
+
+Inspection of src/geography/features.cpp, src/backends/maplibre/geography.hpp,
+src/layers/boundary_geometry_builder.cpp and src/datasets/geojson_boundary_provider.cpp
+establishes the following additional boundaries.
+
+- geographic_draws resolves default road colors, integer-zoom widths, visibility,
+  extrusion and ordering. Its default freeway RGB is 0xefb674. Isolate this
+  experimental cartographic policy from independent geographic queries.
+- publish_geography reconstructs a MapLibre GeoJSON feature collection from
+  decoded features, converts radians to degrees, splits line paths and replaces
+  the native source. Do not use this as the normal MapLibre base-map path.
+- Geography builds a latitude-sorted envelope index with prefix maximum north
+  bounds. nearby returns envelope candidates, not exact nearest-road distances;
+  containing tests polygon rings. Retain independent query semantics and do not
+  advertise routing or exact proximity capabilities.
+- Boundary geometry builds shared edges by exact normalized endpoint matching.
+  It is not a general topology repair engine. Retain explicit emphasis and
+  disputed-boundary policy; compare ORC callers before consolidating.
+- State polygons and boundary line snapshots are distinct representations for
+  containment and presentation. Review repeated parsing and storage, but do not
+  delete either representation solely because both originate from GeoJSON.
+
+These findings are source inspection, not measured performance or proof of
+upstream equivalence. No implementation is cleared for deletion.
+
 ## From offline data to two views
 
 The core accepts applications' own attributed features without GDAL, a
