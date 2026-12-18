@@ -2,12 +2,12 @@
 #include "earthforge/datasets/map_pack.hpp"
 #include <fstream>
 #include <nlohmann/json.hpp>
+#include <stdexcept>
 #include <string_view>
 #include <utility>
-#include <stdexcept>
 
 namespace earthforge {
-MapPack open_map_pack(const std::filesystem::path& root,bool shared) {
+MapPack open_map_pack(const std::filesystem::path& root, bool shared) {
     namespace fs = std::filesystem;
     using Json = nlohmann::json;
     const auto base = fs::canonical(root);
@@ -35,15 +35,18 @@ MapPack open_map_pack(const std::filesystem::path& root,bool shared) {
     asset(glyphs / "KlokanTech Noto Sans CJK Regular/0-255.pbf");
     style["glyphs"] = "file://" + glyphs.string() + "/{fontstack}/{range}.pbf";
     // Only known offline sources enter the renderer. EarthForge owns dynamic overlays.
-    fs::path regional,national;
+    fs::path regional, national;
     Json sources = Json::object();
     for (const auto* id : {"openroad", "national-freeways"}) {
         if (std::string_view(id) == "national-freeways" && !style.at("sources").contains(id))
             continue;
-        const auto file = asset(std::string("maps/vector/") +
-            (std::string_view(id) == "openroad" ? "openroadcode.mbtiles" : "us-freeways.mbtiles"));
-        if (std::string_view(id)=="openroad") regional=file;
-        else national=file;
+        const auto file = asset(std::string("maps/vector/") + (std::string_view(id) == "openroad"
+                                                                   ? "openroadcode.mbtiles"
+                                                                   : "us-freeways.mbtiles"));
+        if (std::string_view(id) == "openroad")
+            regional = file;
+        else
+            national = file;
         std::ifstream stream(file, std::ios::binary);
         char header[16]{};
         if (!stream.read(header, sizeof header) ||
@@ -53,42 +56,56 @@ MapPack open_map_pack(const std::filesystem::path& root,bool shared) {
             throw std::invalid_argument("Expected ORC vector source");
         sources[id] = {{"type", "vector"}, {"url", "mbtiles://" + file.string()}};
     }
-    for (const auto& [id, name] : {std::pair{"reference-land", "world_land.geojson"},
-                                   std::pair{"reference-lakes", "world_lakes.geojson"},
-                                   std::pair{"subdivision-labels", "us_ca_subdivision_labels.geojson"}})
-        sources[id] = {{"type","geojson"}, {"data","file://" + asset(boundaries / name).string()}};
+    for (const auto& [id, name] :
+         {std::pair{"reference-land", "world_land.geojson"},
+          std::pair{"reference-lakes", "world_lakes.geojson"},
+          std::pair{"subdivision-labels", "us_ca_subdivision_labels.geojson"}})
+        sources[id] = {{"type", "geojson"},
+                       {"data", "file://" + asset(boundaries / name).string()}};
     Json layers = Json::array();
     for (const auto& layer : style.at("layers"))
-        if (layer.value("type", "") == "background" || sources.contains(layer.value("source", "")))
-        {
+        if (layer.value("type", "") == "background" ||
+            sources.contains(layer.value("source", ""))) {
             auto copy = layer;
-            const std::string id = copy.value("id","");
-            if (shared && (id.starts_with("buildings") || id.starts_with("motorways") ||
-                id.starts_with("national-motorways") || id.starts_with("primary-roads") ||
-                id.starts_with("secondary-roads") || id.starts_with("residential-roads") ||
-                id.starts_with("service-roads") || id=="paths")) continue;
-            if (copy.value("type","")=="line") {
-                if (copy.value("source","")=="national-freeways" && id.starts_with("national-motorways") &&
-                    copy.value("minzoom",0.0)>2) copy["minzoom"]=2;
-                const double factor = id.starts_with("primary-roads") ? 0.76 :
-                    id.starts_with("secondary-roads") ? 0.62 :
-                    id.starts_with("residential-roads") ? 0.48 :
-                    id.starts_with("service-roads") || id=="paths" ? 0.36 : 1;
-                if (factor<1) {
+            const std::string id = copy.value("id", "");
+            if (shared &&
+                (id.starts_with("buildings") || id.starts_with("motorways") ||
+                 id.starts_with("national-motorways") || id.starts_with("primary-roads") ||
+                 id.starts_with("secondary-roads") || id.starts_with("residential-roads") ||
+                 id.starts_with("service-roads") || id == "paths"))
+                continue;
+            if (copy.value("type", "") == "line") {
+                if (copy.value("source", "") == "national-freeways" &&
+                    id.starts_with("national-motorways") && copy.value("minzoom", 0.0) > 2)
+                    copy["minzoom"] = 2;
+                const double factor = id.starts_with("primary-roads")                    ? 0.76
+                                      : id.starts_with("secondary-roads")                ? 0.62
+                                      : id.starts_with("residential-roads")              ? 0.48
+                                      : id.starts_with("service-roads") || id == "paths" ? 0.36
+                                                                                         : 1;
+                if (factor < 1) {
                     auto& opacity = copy["paint"]["line-opacity"];
-                    if (opacity.is_null()) opacity = factor;
-                    else if (opacity.is_number()) opacity = opacity.get<double>()*factor;
-                    else if (opacity.is_array() && opacity.size()>=5 && opacity[0]=="interpolate" &&
-                             opacity[2]==Json::array({"zoom"})) {
+                    if (opacity.is_null())
+                        opacity = factor;
+                    else if (opacity.is_number())
+                        opacity = opacity.get<double>() * factor;
+                    else if (opacity.is_array() && opacity.size() >= 5 &&
+                             opacity[0] == "interpolate" && opacity[2] == Json::array({"zoom"})) {
                         // Keep zoom at the expression root as required by the style spec.
-                        for (std::size_t i=4; i<opacity.size(); i+=2)
-                            if (opacity[i].is_number()) opacity[i]=opacity[i].get<double>()*factor;
+                        for (std::size_t i = 4; i < opacity.size(); i += 2)
+                            if (opacity[i].is_number())
+                                opacity[i] = opacity[i].get<double>() * factor;
                     }
                 }
             }
             layers.push_back(std::move(copy));
         }
-    return {boundaries, Json{{"version",8}, {"glyphs",style.at("glyphs")},
-                             {"sources",sources}, {"layers",layers}}.dump(),regional,national};
+    return {boundaries,
+            Json{{"version", 8},
+                 {"glyphs", style.at("glyphs")},
+                 {"sources", sources},
+                 {"layers", layers}}
+                .dump(),
+            regional, national};
 }
-}
+} // namespace earthforge

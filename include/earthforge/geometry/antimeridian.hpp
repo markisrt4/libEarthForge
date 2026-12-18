@@ -14,4 +14,4 @@ GeographicPoint topology_point(GeographicPoint point) noexcept;
  * @throws std::invalid_argument Invalid path.
  */
 std::vector<Polyline> split_antimeridian(std::span<const GeographicPoint> path);
-}
+} // namespace earthforge

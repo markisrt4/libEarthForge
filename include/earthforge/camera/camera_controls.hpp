@@ -7,7 +7,7 @@ namespace earthforge {
  * are resolved by identity on each frame, never by retained feature pointers.
  */
 class CameraControls {
-public:
+  public:
     /** @brief Bind controls to a live map camera.
      * @param camera Borrowed camera.
      * @param math Navigation functions used for ground displacement.
@@ -53,11 +53,12 @@ public:
      * @return True when idle or applied. Missing targets hold the last camera position.
      */
     bool advance(const OverlaySnapshot& state);
-private:
+
+  private:
     CameraIf& camera_;
     MotionMath math_;
     double maximum_tilt_rad_;
     VehicleFollow vehicle_;
     std::string target_id_;
 };
-}
+} // namespace earthforge

@@ -4,30 +4,30 @@
 #ifdef EARTHFORGE_VECTOR_PACK
 #include "feature_stream.hpp"
 #endif
-#include "earthforge/scene/entity_adapters.hpp"
-#include "earthforge/datasets/map_pack.hpp"
 #include "earthforge/backends/native.hpp"
 #include "earthforge/camera/camera_controls.hpp"
 #include "earthforge/camera/navigation_runtime.hpp"
 #include "earthforge/datasets/geojson_boundary_provider.hpp"
+#include "earthforge/datasets/map_pack.hpp"
+#include "earthforge/scene/entity_adapters.hpp"
 #include "earthforge/scene/scene.hpp"
 #include <SDL.h>
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <iostream>
-#include <numbers>
-#include <stdexcept>
-#include <thread>
-#include <numeric>
-#include <sys/resource.h>
-#include <cstdio>
 #include <map>
-#include <utility>
-#include <array>
+#include <numbers>
+#include <numeric>
 #include <set>
+#include <stdexcept>
+#include <sys/resource.h>
+#include <thread>
+#include <utility>
 
 namespace {
 using namespace earthforge;
@@ -35,24 +35,25 @@ using Clock = std::chrono::steady_clock;
 
 /** @brief Launch settings shared across the three native engines. */
 struct Options {
-    std::string backend, scenario; ///< Engine and optional offline paths.
+    std::string backend, scenario;                  ///< Engine and optional offline paths.
     std::string boundaries = EARTHFORGE_BOUNDARIES; ///< Directory of attributed GeoJSON files.
-    std::string pack; ///< Optional complete ORC map-builder output directory.
+    std::string pack;         ///< Optional complete ORC map-builder output directory.
     Viewport size{1280, 720}; ///< Fixed drawable dimensions in pixels.
-    unsigned seconds = 0; ///< Wall-clock benchmark duration.
-    unsigned vehicle_hz = 20, aircraft_hz = 5, trail_hz = 2; ///< Recorded telemetry and trail sample rates.
+    unsigned seconds = 0;     ///< Wall-clock benchmark duration.
+    unsigned vehicle_hz = 20, aircraft_hz = 5,
+             trail_hz = 2;        ///< Recorded telemetry and trail sample rates.
     unsigned stress_entities = 0; ///< Maximum synthetic traffic inventory.
-    bool shared = false; ///< Stream shared feature tiles.
-    bool editor = false; ///< Enable keyboard styling.
-    bool benchmark = false; ///< Emit aggregate timing report.
-    unsigned frames = 0; ///< Zero keeps the window open until quit.
-    bool fit_display = false; ///< Fit the requested aspect ratio to the usable display.
-    bool pixel_probe = false; ///< Report first-frame RGB/alpha samples before presentation.
-    bool linear_window = false; ///< Diagnostic: disable automatic sRGB writes when supported.
-    bool input_debug = false; ///< Log input event types and gesture delivery.
-    bool touch_controls = false; ///< Optional in-window touch controls.
-    bool gpu_window = false; ///< Experimental direct MapLibre presentation.
-    bool software = false; ///< Request Mesa software rendering.
+    bool shared = false;          ///< Stream shared feature tiles.
+    bool editor = false;          ///< Enable keyboard styling.
+    bool benchmark = false;       ///< Emit aggregate timing report.
+    unsigned frames = 0;          ///< Zero keeps the window open until quit.
+    bool fit_display = false;     ///< Fit the requested aspect ratio to the usable display.
+    bool pixel_probe = false;     ///< Report first-frame RGB/alpha samples before presentation.
+    bool linear_window = false;   ///< Diagnostic: disable automatic sRGB writes when supported.
+    bool input_debug = false;     ///< Log input event types and gesture delivery.
+    bool touch_controls = false;  ///< Optional in-window touch controls.
+    bool gpu_window = false;      ///< Experimental direct MapLibre presentation.
+    bool software = false;        ///< Request Mesa software rendering.
 };
 
 unsigned positive(std::string_view text) {
@@ -74,18 +75,36 @@ Options parse(int argc, char** argv) {
         }
         if (key == "--shared-geography") {
 #ifdef EARTHFORGE_VECTOR_PACK
-            options.shared=true;
+            options.shared = true;
             continue;
 #else
             throw std::invalid_argument("Shared geography requires EARTHFORGE_ENABLE_VECTOR_PACK");
 #endif
         }
-        if (key == "--theme-editor") { options.editor = true; continue; }
-        if (key == "--pixel-probe") { options.pixel_probe = true; continue; }
-        if (key == "--linear-window") { options.linear_window = true; continue; }
-        if (key == "--input-debug") { options.input_debug = true; continue; }
-        if (key == "--touch-controls") { options.touch_controls = true; continue; }
-        if (key == "--gpu-window") { options.gpu_window = true; continue; }
+        if (key == "--theme-editor") {
+            options.editor = true;
+            continue;
+        }
+        if (key == "--pixel-probe") {
+            options.pixel_probe = true;
+            continue;
+        }
+        if (key == "--linear-window") {
+            options.linear_window = true;
+            continue;
+        }
+        if (key == "--input-debug") {
+            options.input_debug = true;
+            continue;
+        }
+        if (key == "--touch-controls") {
+            options.touch_controls = true;
+            continue;
+        }
+        if (key == "--gpu-window") {
+            options.gpu_window = true;
+            continue;
+        }
         if (key == "--benchmark") {
             options.benchmark = true;
             continue;
@@ -94,20 +113,34 @@ Options parse(int argc, char** argv) {
             options.software = true;
             continue;
         }
-        if (++i == argc) throw std::invalid_argument("Missing option value");
-        if (key == "--backend") options.backend = argv[i];
-        else if (key == "--scenario") options.scenario = argv[i];
-        else if (key == "--map-pack") options.pack = argv[i];
-        else if (key == "--boundaries") options.boundaries = argv[i];
-        else if (key == "--width") options.size.width_px = positive(argv[i]);
-        else if (key == "--height") options.size.height_px = positive(argv[i]);
-        else if (key == "--seconds") options.seconds = positive(argv[i]);
-        else if (key == "--stress-aircraft" || key == "--stress-entities") options.stress_entities = positive(argv[i]);
-        else if (key == "--vehicle-hz" || key == "--lead-hz") options.vehicle_hz = positive(argv[i]);
-        else if (key == "--aircraft-hz" || key == "--relay-hz") options.aircraft_hz = positive(argv[i]);
-        else if (key == "--trail-hz") options.trail_hz = positive(argv[i]);
-        else if (key == "--frames") options.frames = positive(argv[i]);
-        else throw std::invalid_argument("Unknown option " + std::string(key));
+        if (++i == argc)
+            throw std::invalid_argument("Missing option value");
+        if (key == "--backend")
+            options.backend = argv[i];
+        else if (key == "--scenario")
+            options.scenario = argv[i];
+        else if (key == "--map-pack")
+            options.pack = argv[i];
+        else if (key == "--boundaries")
+            options.boundaries = argv[i];
+        else if (key == "--width")
+            options.size.width_px = positive(argv[i]);
+        else if (key == "--height")
+            options.size.height_px = positive(argv[i]);
+        else if (key == "--seconds")
+            options.seconds = positive(argv[i]);
+        else if (key == "--stress-aircraft" || key == "--stress-entities")
+            options.stress_entities = positive(argv[i]);
+        else if (key == "--vehicle-hz" || key == "--lead-hz")
+            options.vehicle_hz = positive(argv[i]);
+        else if (key == "--aircraft-hz" || key == "--relay-hz")
+            options.aircraft_hz = positive(argv[i]);
+        else if (key == "--trail-hz")
+            options.trail_hz = positive(argv[i]);
+        else if (key == "--frames")
+            options.frames = positive(argv[i]);
+        else
+            throw std::invalid_argument("Unknown option " + std::string(key));
     }
     if (options.vehicle_hz > 60 || options.aircraft_hz > 60 || options.trail_hz > 60)
         throw std::invalid_argument("Telemetry rates must be 1 through 60 Hz");
@@ -116,7 +149,8 @@ Options parse(int argc, char** argv) {
     if (options.stress_entities > 5000 || options.seconds > 300 ||
         (options.benchmark && (!options.frames && !options.seconds)) ||
         (options.benchmark && options.frames > 18000))
-        throw std::invalid_argument("Benchmark requires bounded frames or seconds; maximum 5000 entities, 300 seconds or 18000 frames");
+        throw std::invalid_argument("Benchmark requires bounded frames or seconds; maximum 5000 "
+                                    "entities, 300 seconds or 18000 frames");
     if (options.touch_controls && options.backend != "maplibre")
         throw std::invalid_argument("--touch-controls currently requires maplibre");
     if (options.gpu_window && options.backend != "maplibre")
@@ -127,11 +161,14 @@ Options parse(int argc, char** argv) {
 std::vector<RecordedFrame> populate(Scene& scene, const Options& options) {
     {
         constexpr auto kind = DatasetKind::boundaries;
-        Catalog files(options.boundaries, {
-            {"states", "U.S. Census Bureau 2024", kind, "us_state_boundaries.geojson"},
-            {"countries", "Natural Earth 5.1.2", kind, "world_country_boundaries.geojson"},
-            {"provinces", "Natural Earth 5.1.2", kind, "ca_province_territory_boundaries.geojson"}});
-        GeoJsonBoundaryProvider provider(read_boundary_documents(files, "states", "countries", "provinces"));
+        Catalog files(
+            options.boundaries,
+            {{"states", "U.S. Census Bureau 2024", kind, "us_state_boundaries.geojson"},
+             {"countries", "Natural Earth 5.1.2", kind, "world_country_boundaries.geojson"},
+             {"provinces", "Natural Earth 5.1.2", kind,
+              "ca_province_territory_boundaries.geojson"}});
+        GeoJsonBoundaryProvider provider(
+            read_boundary_documents(files, "states", "countries", "provinces"));
         scene.load_boundaries(provider);
     }
     std::vector<RecordedFrame> frames;
@@ -139,11 +176,11 @@ std::vector<RecordedFrame> populate(Scene& scene, const Options& options) {
         for (int i = 0; i < 1800; ++i) {
             RecordedFrame sample{};
             const double t = i / 60.0;
-            sample.vehicle = {{-1.8171 + t*0.000007, 0.8549}, std::numbers::pi/2};
+            sample.vehicle = {{-1.8171 + t * 0.000007, 0.8549}, std::numbers::pi / 2};
             auto& plane = sample.plane;
             plane.icao = "ABC123";
-            plane.position = {-1.8174 + t*0.00003, 0.855};
-            plane.heading_rad = plane.course_rad = std::numbers::pi/2;
+            plane.position = {-1.8174 + t * 0.00003, 0.855};
+            plane.heading_rad = plane.course_rad = std::numbers::pi / 2;
             plane.pitch_rad = plane.roll_rad = 0;
             plane.altitude = AircraftAltitude{1200, AltitudeReference::ellipsoid};
             frames.push_back(sample);
@@ -165,18 +202,25 @@ std::vector<RecordedFrame> populate(Scene& scene, const Options& options) {
 }
 
 void require_sdl(bool success) {
-    if (!success) throw std::runtime_error(SDL_GetError());
+    if (!success)
+        throw std::runtime_error(SDL_GetError());
 }
 
-std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::string& style, CreditSink credit, ImageSink image, std::optional<MapWindow> window) {
+std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::string& style,
+                                         CreditSink credit, ImageSink image,
+                                         std::optional<MapWindow> window) {
 #ifdef EARTHFORGE_MAPLIBRE
-    if (name == "maplibre") return window ? make_maplibre_window(credit, std::move(*window), style) : make_maplibre(credit, image, style);
+    if (name == "maplibre")
+        return window ? make_maplibre_window(credit, std::move(*window), style)
+                      : make_maplibre(credit, image, style);
 #endif
 #ifdef EARTHFORGE_OSGEARTH
-    if (name == "osgearth") return make_osgearth(credit, true);
+    if (name == "osgearth")
+        return make_osgearth(credit, true);
 #endif
 #ifdef EARTHFORGE_CESIUM
-    if (name == "cesium") return make_cesium_native(credit, true);
+    if (name == "cesium")
+        return make_cesium_native(credit, true);
 #endif
     (void)window;
     (void)style;
@@ -187,119 +231,142 @@ std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::str
 
 /** @brief Event state shared by map and globe surfaces. */
 // Shared drawing and hit-test geometry, in top-left drawable pixels.
-std::array<SDL_Rect,4> control_rects(Viewport size) {
-    const int side = std::min({56, int(size.width_px)/5, int(size.height_px)/5});
-    const int gap = std::max(1, side/8);
-    std::array<SDL_Rect,4> result{};
-    for (int i=0;i<4;++i)
-        result[i] = {int(size.width_px)-side-gap, gap+i*(side+gap), side, side};
+std::array<SDL_Rect, 4> control_rects(Viewport size) {
+    const int side = std::min({56, int(size.width_px) / 5, int(size.height_px) / 5});
+    const int gap = std::max(1, side / 8);
+    std::array<SDL_Rect, 4> result{};
+    for (int i = 0; i < 4; ++i)
+        result[i] = {int(size.width_px) - side - gap, gap + i * (side + gap), side, side};
     return result;
 }
-template<class Fill>
-void paint_controls(Viewport size, Fill fill) {
-    const char* glyphs[] = {"010111010","000111000","111100110100100","101111111111101"};
+template <class Fill> void paint_controls(Viewport size, Fill fill) {
+    const char* glyphs[] = {"010111010", "000111000", "111100110100100", "101111111111101"};
     const auto rects = control_rects(size);
-    for (int i=0;i<4;++i) {
+    for (int i = 0; i < 4; ++i) {
         const auto r = rects[i];
-        if (r.w < 10) continue;
-        fill(r, 10,109,255);
-        fill(SDL_Rect{r.x+2,r.y+2,r.w-4,r.h-4},5,5,5);
-        const int rows = i<2 ? 3 : 5;
-        const int cell = std::max(1,r.w/8);
-        for (int y=0;y<rows;++y) for (int x=0;x<3;++x)
-            if (glyphs[i][y*3+x]=='1')
-                fill(SDL_Rect{r.x+(r.w-3*cell)/2+x*cell,r.y+(r.h-rows*cell)/2+y*cell,cell,cell},223,230,240);
+        if (r.w < 10)
+            continue;
+        fill(r, 10, 109, 255);
+        fill(SDL_Rect{r.x + 2, r.y + 2, r.w - 4, r.h - 4}, 5, 5, 5);
+        const int rows = i < 2 ? 3 : 5;
+        const int cell = std::max(1, r.w / 8);
+        for (int y = 0; y < rows; ++y)
+            for (int x = 0; x < 3; ++x)
+                if (glyphs[i][y * 3 + x] == '1')
+                    fill(SDL_Rect{r.x + (r.w - 3 * cell) / 2 + x * cell,
+                                  r.y + (r.h - rows * cell) / 2 + y * cell, cell, cell},
+                         223, 230, 240);
     }
 }
 // Resolve GL through SDL so the viewer does not acquire a new link dependency.
 // Diagnostic only: sample matching top-left pixel coordinates in both paths.
 void probe_pixels(Viewport size, const unsigned char* rgba, bool bottom_up, const char* label) {
-    std::array<double,4> sums{};
-    const auto count = std::size_t(size.width_px)*size.height_px;
-    for (std::size_t i=0;i<count;++i)
-        for (int c=0;c<4;++c) sums[c]+=rgba[4*i+c];
+    std::array<double, 4> sums{};
+    const auto count = std::size_t(size.width_px) * size.height_px;
+    for (std::size_t i = 0; i < count; ++i)
+        for (int c = 0; c < 4; ++c)
+            sums[c] += rgba[4 * i + c];
     std::cerr << "EarthForge pixel probe " << label << " mean_rgba=";
-    for (double value:sums) std::cerr << value/count << ' ';
+    for (double value : sums)
+        std::cerr << value / count << ' ';
     std::cerr << '\n';
-    for (unsigned y:{1u,3u,5u,7u}) for (unsigned x:{1u,3u,5u,7u}) {
-        const auto px=size.width_px*x/8, py=size.height_px*y/8;
-        const auto row=bottom_up?size.height_px-1-py:py;
-        const auto* pixel=rgba+4*(std::size_t(row)*size.width_px+px);
-        std::cerr << "pixel " << px << ',' << py << " rgba="
-                  << int(pixel[0]) << ',' << int(pixel[1]) << ',' << int(pixel[2]) << ',' << int(pixel[3]) << '\n';
-    }
+    for (unsigned y : {1u, 3u, 5u, 7u})
+        for (unsigned x : {1u, 3u, 5u, 7u}) {
+            const auto px = size.width_px * x / 8, py = size.height_px * y / 8;
+            const auto row = bottom_up ? size.height_px - 1 - py : py;
+            const auto* pixel = rgba + 4 * (std::size_t(row) * size.width_px + px);
+            std::cerr << "pixel " << px << ',' << py << " rgba=" << int(pixel[0]) << ','
+                      << int(pixel[1]) << ',' << int(pixel[2]) << ',' << int(pixel[3]) << '\n';
+        }
 }
 void probe_gpu(Viewport size) {
-    using Query=void(*)(unsigned,int*);
-    using Bind=void(*)(unsigned,unsigned);
-    using Read=void(*)(int,int,int,int,unsigned,unsigned,void*);
-    using Error=unsigned(*)();
-    auto query=reinterpret_cast<Query>(SDL_GL_GetProcAddress("glGetIntegerv"));
-    auto bind=reinterpret_cast<Bind>(SDL_GL_GetProcAddress("glBindFramebuffer"));
-    auto read=reinterpret_cast<Read>(SDL_GL_GetProcAddress("glReadPixels"));
-    auto error=reinterpret_cast<Error>(SDL_GL_GetProcAddress("glGetError"));
-    if (!query || !bind || !read || !error) throw std::runtime_error("Missing pixel probe GL functions");
-    std::vector<unsigned char> pixels(4ULL*size.width_px*size.height_px);
-    int old=0;
-    query(0x8CAA,&old); // GL_READ_FRAMEBUFFER_BINDING
-    bind(0x8CA8,0); // GL_READ_FRAMEBUFFER
-    read(0,0,size.width_px,size.height_px,0x1908,0x1401,pixels.data());
-    const auto status=error();
-    bind(0x8CA8,static_cast<unsigned>(old));
-    if (status) throw std::runtime_error("GPU pixel probe GL error "+std::to_string(status));
-    probe_pixels(size,pixels.data(),true,"gpu");
+    using Query = void (*)(unsigned, int*);
+    using Bind = void (*)(unsigned, unsigned);
+    using Read = void (*)(int, int, int, int, unsigned, unsigned, void*);
+    using Error = unsigned (*)();
+    auto query = reinterpret_cast<Query>(SDL_GL_GetProcAddress("glGetIntegerv"));
+    auto bind = reinterpret_cast<Bind>(SDL_GL_GetProcAddress("glBindFramebuffer"));
+    auto read = reinterpret_cast<Read>(SDL_GL_GetProcAddress("glReadPixels"));
+    auto error = reinterpret_cast<Error>(SDL_GL_GetProcAddress("glGetError"));
+    if (!query || !bind || !read || !error)
+        throw std::runtime_error("Missing pixel probe GL functions");
+    std::vector<unsigned char> pixels(4ULL * size.width_px * size.height_px);
+    int old = 0;
+    query(0x8CAA, &old); // GL_READ_FRAMEBUFFER_BINDING
+    bind(0x8CA8, 0);     // GL_READ_FRAMEBUFFER
+    read(0, 0, size.width_px, size.height_px, 0x1908, 0x1401, pixels.data());
+    const auto status = error();
+    bind(0x8CA8, static_cast<unsigned>(old));
+    if (status)
+        throw std::runtime_error("GPU pixel probe GL error " + std::to_string(status));
+    probe_pixels(size, pixels.data(), true, "gpu");
 }
 void paint_gpu(Viewport size, bool controls) {
     using Enum = unsigned int;
     using Bool = unsigned char;
     auto get = [](const char* name) {
         auto* p = SDL_GL_GetProcAddress(name);
-        if (!p) throw std::runtime_error(std::string("Missing GL function: ")+name);
+        if (!p)
+            throw std::runtime_error(std::string("Missing GL function: ") + name);
         return p;
     };
-    auto integer = reinterpret_cast<void(*)(Enum,int*)>(get("glGetIntegerv"));
-    auto boolean = reinterpret_cast<void(*)(Enum,Bool*)>(get("glGetBooleanv"));
-    auto floating = reinterpret_cast<void(*)(Enum,float*)>(get("glGetFloatv"));
-    auto enabled = reinterpret_cast<Bool(*)(Enum)>(get("glIsEnabled"));
-    auto enable = reinterpret_cast<void(*)(Enum)>(get("glEnable"));
-    auto disable = reinterpret_cast<void(*)(Enum)>(get("glDisable"));
-    auto mask = reinterpret_cast<void(*)(Bool,Bool,Bool,Bool)>(get("glColorMask"));
-    auto color = reinterpret_cast<void(*)(float,float,float,float)>(get("glClearColor"));
-    auto scissor = reinterpret_cast<void(*)(int,int,int,int)>(get("glScissor"));
-    auto clear = reinterpret_cast<void(*)(Enum)>(get("glClear"));
-    auto bind = reinterpret_cast<void(*)(Enum,unsigned)>(get("glBindFramebuffer"));
-    constexpr Enum scissor_test=0x0C11, color_buffer=0x4000, draw_framebuffer=0x8CA9;
+    auto integer = reinterpret_cast<void (*)(Enum, int*)>(get("glGetIntegerv"));
+    auto boolean = reinterpret_cast<void (*)(Enum, Bool*)>(get("glGetBooleanv"));
+    auto floating = reinterpret_cast<void (*)(Enum, float*)>(get("glGetFloatv"));
+    auto enabled = reinterpret_cast<Bool (*)(Enum)>(get("glIsEnabled"));
+    auto enable = reinterpret_cast<void (*)(Enum)>(get("glEnable"));
+    auto disable = reinterpret_cast<void (*)(Enum)>(get("glDisable"));
+    auto mask = reinterpret_cast<void (*)(Bool, Bool, Bool, Bool)>(get("glColorMask"));
+    auto color = reinterpret_cast<void (*)(float, float, float, float)>(get("glClearColor"));
+    auto scissor = reinterpret_cast<void (*)(int, int, int, int)>(get("glScissor"));
+    auto clear = reinterpret_cast<void (*)(Enum)>(get("glClear"));
+    auto bind = reinterpret_cast<void (*)(Enum, unsigned)>(get("glBindFramebuffer"));
+    constexpr Enum scissor_test = 0x0C11, color_buffer = 0x4000, draw_framebuffer = 0x8CA9;
     int old_box[4], old_fb;
     Bool old_mask[4];
     float old_color[4];
-    integer(0x0C10,old_box); integer(0x8CA6,&old_fb);
-    boolean(0x0C23,old_mask); floating(0x0C22,old_color);
-    const bool was_scissor=enabled(scissor_test);
-    bind(draw_framebuffer,0);
+    integer(0x0C10, old_box);
+    integer(0x8CA6, &old_fb);
+    boolean(0x0C23, old_mask);
+    floating(0x0C22, old_color);
+    const bool was_scissor = enabled(scissor_test);
+    bind(draw_framebuffer, 0);
     // Preserve RGB and force opaque alpha for X11 compositing.
-    disable(scissor_test); mask(0,0,0,1); color(0,0,0,1); clear(color_buffer);
+    disable(scissor_test);
+    mask(0, 0, 0, 1);
+    color(0, 0, 0, 1);
+    clear(color_buffer);
     if (controls) {
-        enable(scissor_test); mask(1,1,1,1);
-        paint_controls(size,[&](SDL_Rect r,int red,int green,int blue) {
-            scissor(r.x,int(size.height_px)-r.y-r.h,r.w,r.h);
-            color(red/255.f,green/255.f,blue/255.f,1); clear(color_buffer);
+        enable(scissor_test);
+        mask(1, 1, 1, 1);
+        paint_controls(size, [&](SDL_Rect r, int red, int green, int blue) {
+            scissor(r.x, int(size.height_px) - r.y - r.h, r.w, r.h);
+            color(red / 255.f, green / 255.f, blue / 255.f, 1);
+            clear(color_buffer);
         });
     }
-    color(old_color[0],old_color[1],old_color[2],old_color[3]);
-    mask(old_mask[0],old_mask[1],old_mask[2],old_mask[3]);
-    scissor(old_box[0],old_box[1],old_box[2],old_box[3]);
-    if (was_scissor) enable(scissor_test); else disable(scissor_test);
-    bind(draw_framebuffer,static_cast<unsigned>(old_fb));
+    color(old_color[0], old_color[1], old_color[2], old_color[3]);
+    mask(old_mask[0], old_mask[1], old_mask[2], old_mask[3]);
+    scissor(old_box[0], old_box[1], old_box[2], old_box[3]);
+    if (was_scissor)
+        enable(scissor_test);
+    else
+        disable(scissor_test);
+    bind(draw_framebuffer, static_cast<unsigned>(old_fb));
 }
 
+/** @brief Route viewer gestures to the current camera mode.
+ */
 struct Controls {
-    CameraIf& camera; ///< Borrowed until the renderer is destroyed.
-    CameraControls ground; ///< Shared navigation controller.
+    CameraIf& camera;                 ///< Borrowed until the renderer is destroyed.
+    CameraControls ground;            ///< Shared navigation controller.
     std::optional<FlightMode> flight; ///< Active free-eye tracking mode.
-    std::map<std::pair<SDL_TouchID, SDL_FingerID>, std::pair<double,double>> fingers;
-    bool input_debug = false;
-    bool embedded = false, button_drag = false;
-    std::set<std::pair<SDL_TouchID, SDL_FingerID>> button_fingers;
+    std::map<std::pair<SDL_TouchID, SDL_FingerID>, std::pair<double, double>>
+        fingers;                                ///< Active contact positions by device and finger.
+    bool input_debug = false;                   ///< Log viewer gestures.
+    bool embedded = false, button_drag = false; ///< Embedded controls and active mouse capture.
+    std::set<std::pair<SDL_TouchID, SDL_FingerID>>
+        button_fingers;        ///< Contacts consumed by viewer buttons.
     std::string mode = "Lead"; ///< Visible mode or capability message.
 
     /** @brief Translate a drag in pixels to ground motion.
@@ -309,7 +376,7 @@ struct Controls {
     void drag(double dx, double dy) {
         const auto view = camera.view();
         const double scale = ground_metres_per_pixel(view);
-        if (ground.pan(-dx*scale, dy*scale)) {
+        if (ground.pan(-dx * scale, dy * scale)) {
             flight.reset();
             mode = "manual";
         }
@@ -322,13 +389,18 @@ struct Controls {
         const auto limits = camera.limits();
         view.zoom_level = std::clamp(view.zoom_level + delta, limits.minimum_zoom_level,
                                      limits.maximum_zoom_level);
-        if (!flight) camera.set_view(view);
+        if (!flight)
+            camera.set_view(view);
     }
+    /** @brief Resume tracking the lead entity.
+     */
     void follow() {
         flight.reset();
         ground.track_entity("lead");
         mode = "Lead";
     }
+    /** @brief Suspend tracking and reset bearing to true north.
+     */
     void north() {
         flight.reset();
         ground.suspend();
@@ -337,28 +409,51 @@ struct Controls {
         view.bearing_rad = 0;
         camera.set_view(view);
     }
-    bool button(double x,double y,Viewport size) {
-        if (!embedded) return false;
-        const auto rects=control_rects(size);
-        for (int i=0;i<4;++i) {
-            const auto r=rects[i];
-            if (x<r.x || y<r.y || x>=r.x+r.w || y>=r.y+r.h) continue;
-            if (i==0) zoom(0.5);
-            if (i==1) zoom(-0.5);
-            if (i==2) follow();
-            if (i==3) north();
+    /** @brief Dispatch a press to the embedded controls.
+     * @param x Horizontal pixel coordinate.
+     * @param y Vertical pixel coordinate.
+     * @param size Drawable dimensions.
+     * @return Whether a button handled the press.
+     */
+    bool button(double x, double y, Viewport size) {
+        if (!embedded)
+            return false;
+        const auto rects = control_rects(size);
+        for (int i = 0; i < 4; ++i) {
+            const auto r = rects[i];
+            if (x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h)
+                continue;
+            if (i == 0)
+                zoom(0.5);
+            if (i == 1)
+                zoom(-0.5);
+            if (i == 2)
+                follow();
+            if (i == 3)
+                north();
             return true;
         }
         return false;
     }
+    /** @brief Track contacts for navigation and button gestures.
+     * @param event SDL touch event.
+     * @param size Drawable dimensions in pixels.
+     */
     void touch(const SDL_TouchFingerEvent& event, Viewport size) {
-        const auto key = std::pair{event.touchId,event.fingerId};
-        if (event.type == SDL_FINGERUP) { fingers.erase(key); button_fingers.erase(key); return; }
-        const auto position = std::pair{double(event.x)*size.width_px,double(event.y)*size.height_px};
-        if (event.type == SDL_FINGERDOWN && button(position.first,position.second,size)) {
-            button_fingers.insert(key); return;
+        const auto key = std::pair{event.touchId, event.fingerId};
+        if (event.type == SDL_FINGERUP) {
+            fingers.erase(key);
+            button_fingers.erase(key);
+            return;
         }
-        if (button_fingers.contains(key)) return;
+        const auto position =
+            std::pair{double(event.x) * size.width_px, double(event.y) * size.height_px};
+        if (event.type == SDL_FINGERDOWN && button(position.first, position.second, size)) {
+            button_fingers.insert(key);
+            return;
+        }
+        if (button_fingers.contains(key))
+            return;
         if (event.type == SDL_FINGERDOWN || !fingers.contains(key)) {
             fingers[key] = position;
             return;
@@ -366,17 +461,22 @@ struct Controls {
         const auto old = fingers.at(key);
         fingers[key] = position;
         if (fingers.size() == 1) {
-            drag(position.first-old.first,position.second-old.second);
+            drag(position.first - old.first, position.second - old.second);
         } else if (fingers.size() == 2) {
-            const auto& other = fingers.begin()->first == key ? std::next(fingers.begin())->second : fingers.begin()->second;
-            const double before = std::hypot(old.first-other.first,old.second-other.second);
-            const double after = std::hypot(position.first-other.first,position.second-other.second);
+            const auto& other = fingers.begin()->first == key ? std::next(fingers.begin())->second
+                                                              : fingers.begin()->second;
+            const double before = std::hypot(old.first - other.first, old.second - other.second);
+            const double after =
+                std::hypot(position.first - other.first, position.second - other.second);
             if (before > 4 && after > 4) {
-                const double angle_before = std::atan2(old.second-other.second,old.first-other.first);
-                const double angle_after = std::atan2(position.second-other.second,position.first-other.first);
-                const double twist = std::remainder(angle_after-angle_before,2*std::numbers::pi);
-                drag((position.first-old.first)/2,(position.second-old.second)/2);
-                zoom(std::clamp(std::log2(after/before),-0.5,0.5));
+                const double angle_before =
+                    std::atan2(old.second - other.second, old.first - other.first);
+                const double angle_after =
+                    std::atan2(position.second - other.second, position.first - other.first);
+                const double twist =
+                    std::remainder(angle_after - angle_before, 2 * std::numbers::pi);
+                drag((position.first - old.first) / 2, (position.second - old.second) / 2);
+                zoom(std::clamp(std::log2(after / before), -0.5, 0.5));
                 ground.orbit(-twist);
             }
         }
@@ -387,34 +487,47 @@ struct Controls {
      * @return False when the user requests exit.
      */
     bool handle(const SDL_Event& event, Viewport size) {
-        if (event.type == SDL_QUIT) return false;
+        if (event.type == SDL_QUIT)
+            return false;
         if (input_debug && (event.type == SDL_FINGERDOWN || event.type == SDL_FINGERUP ||
-            event.type == SDL_FINGERMOTION || event.type == SDL_MULTIGESTURE ||
-            event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEWHEEL ||
-            event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP))
-            std::cerr << "EarthForge input type=" << event.type << " active_fingers=" << fingers.size() << '\n';
-        if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
-            { fingers.clear(); button_fingers.clear(); button_drag=false; }
-        if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT && event.button.which != SDL_TOUCH_MOUSEID)
-            button_drag=button(event.button.x,event.button.y,size);
-        if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) button_drag=false;
+                            event.type == SDL_FINGERMOTION || event.type == SDL_MULTIGESTURE ||
+                            event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEWHEEL ||
+                            event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP))
+            std::cerr << "EarthForge input type=" << event.type
+                      << " active_fingers=" << fingers.size() << '\n';
+        if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+            fingers.clear();
+            button_fingers.clear();
+            button_drag = false;
+        }
+        if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT &&
+            event.button.which != SDL_TOUCH_MOUSEID)
+            button_drag = button(event.button.x, event.button.y, size);
+        if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT)
+            button_drag = false;
         if (event.type == SDL_MOUSEMOTION && event.motion.which != SDL_TOUCH_MOUSEID &&
-            !button_drag && (event.motion.state & SDL_BUTTON_LMASK)) drag(event.motion.xrel, event.motion.yrel);
+            !button_drag && (event.motion.state & SDL_BUTTON_LMASK))
+            drag(event.motion.xrel, event.motion.yrel);
         if (event.type == SDL_MOUSEWHEEL) {
             const double direction = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1 : 1;
-            zoom(direction*event.wheel.preciseY*0.25);
+            zoom(direction * event.wheel.preciseY * 0.25);
         }
-        if (event.type == SDL_MULTIGESTURE && fingers.size()<2 && event.mgesture.numFingers==2)
-            zoom(event.mgesture.dDist*8);
-        if (event.type == SDL_FINGERDOWN || event.type == SDL_FINGERUP || event.type == SDL_FINGERMOTION)
+        if (event.type == SDL_MULTIGESTURE && fingers.size() < 2 && event.mgesture.numFingers == 2)
+            zoom(event.mgesture.dDist * 8);
+        if (event.type == SDL_FINGERDOWN || event.type == SDL_FINGERUP ||
+            event.type == SDL_FINGERMOTION)
             touch(event.tfinger, size);
-        if (event.type != SDL_KEYDOWN) return true;
+        if (event.type != SDL_KEYDOWN)
+            return true;
         const auto key = event.key.keysym.sym;
-        if (key == SDLK_ESCAPE) return false;
+        if (key == SDLK_ESCAPE)
+            return false;
         if (key == SDLK_v || key == SDLK_a) {
             flight.reset();
-            if (key == SDLK_v) ground.track_entity("lead");
-            else ground.track_entity("ABC123");
+            if (key == SDLK_v)
+                ground.track_entity("lead");
+            else
+                ground.track_entity("ABC123");
             mode = key == SDLK_v ? "Lead" : "Relay";
         } else if (key == SDLK_c || key == SDLK_o || key == SDLK_k) {
             if (!camera.limits().flight) {
@@ -422,16 +535,21 @@ struct Controls {
                 return true;
             }
             ground.suspend();
-            flight = key == SDLK_c ? FlightMode::chase :
-                     key == SDLK_o ? FlightMode::orbit : FlightMode::cockpit;
+            flight = key == SDLK_c   ? FlightMode::chase
+                     : key == SDLK_o ? FlightMode::orbit
+                                     : FlightMode::cockpit;
             mode = key == SDLK_c ? "chase" : key == SDLK_o ? "orbit" : "cockpit";
         } else if (!flight) {
-            if (key == SDLK_LEFT || key == SDLK_RIGHT) ground.orbit(key == SDLK_LEFT ? -0.1 : 0.1);
+            if (key == SDLK_LEFT || key == SDLK_RIGHT)
+                ground.orbit(key == SDLK_LEFT ? -0.1 : 0.1);
             if (key == SDLK_UP || key == SDLK_DOWN)
                 ground.tilt(camera.view().pitch_rad + (key == SDLK_UP ? 0.1 : -0.1));
-            if (key == SDLK_EQUALS || key == SDLK_PLUS || key == SDLK_KP_PLUS) zoom(0.25);
-            if (key == SDLK_MINUS || key == SDLK_KP_MINUS) zoom(-0.25);
-            if (key == SDLK_n) north();
+            if (key == SDLK_EQUALS || key == SDLK_PLUS || key == SDLK_KP_PLUS)
+                zoom(0.25);
+            if (key == SDLK_MINUS || key == SDLK_KP_MINUS)
+                zoom(-0.25);
+            if (key == SDLK_n)
+                north();
         }
         return true;
     }
@@ -441,120 +559,176 @@ double milliseconds(Clock::duration elapsed) {
     return std::chrono::duration<double, std::milli>(elapsed).count();
 }
 void report_samples(const char* name, std::vector<double> samples) {
-    if (samples.empty()) return;
+    if (samples.empty())
+        return;
     std::sort(samples.begin(), samples.end());
     const auto percentile = [&](double p) {
-        return samples.at(static_cast<std::size_t>(std::ceil(p*samples.size()))-1);
+        return samples.at(static_cast<std::size_t>(std::ceil(p * samples.size())) - 1);
     };
-    const auto tail = std::max<std::size_t>(1, (samples.size()+99)/100);
-    const double slow = std::accumulate(samples.end()-tail, samples.end(), 0.0)/tail;
-    std::cerr << name << " mean_ms=" << std::accumulate(samples.begin(), samples.end(), 0.0)/samples.size()
+    const auto tail = std::max<std::size_t>(1, (samples.size() + 99) / 100);
+    const double slow = std::accumulate(samples.end() - tail, samples.end(), 0.0) / tail;
+    std::cerr << name << " mean_ms="
+              << std::accumulate(samples.begin(), samples.end(), 0.0) / samples.size()
               << " p50_ms=" << percentile(0.5) << " p95_ms=" << percentile(0.95)
               << " p99_ms=" << percentile(0.99) << " max_ms=" << samples.back()
-              << " slowest_1pct_equivalent_fps=" << (slow > 0 ? 1000/slow : 0) << '\n';
+              << " slowest_1pct_equivalent_fps=" << (slow > 0 ? 1000 / slow : 0) << '\n';
 }
+/** @brief Generate viewer marker artwork.
+ * @param green Green channel intensity.
+ * @return North-facing premultiplied sprite.
+ */
 EntityIcon pointer_icon(std::uint8_t green) {
-    EntityIcon icon{24,24,std::vector<std::uint8_t>(24*24*4)};
-    for (int y=1; y<23; ++y) for (int x=0; x<24; ++x) {
-        const double dx=std::abs(x-11.5);
-        if (dx>y*0.47 || y>17+dx*0.5) continue;
-        auto* pixel=icon.rgba.data()+4*(24*y+x);
-        pixel[0]=dx>y*0.4 ? 255 : 32;
-        pixel[1]=green;
-        pixel[2]=255;
-        pixel[3]=255;
-    }
+    EntityIcon icon{24, 24, std::vector<std::uint8_t>(24 * 24 * 4)};
+    for (int y = 1; y < 23; ++y)
+        for (int x = 0; x < 24; ++x) {
+            const double dx = std::abs(x - 11.5);
+            if (dx > y * 0.47 || y > 17 + dx * 0.5)
+                continue;
+            auto* pixel = icon.rgba.data() + 4 * (24 * y + x);
+            pixel[0] = dx > y * 0.4 ? 255 : 32;
+            pixel[1] = green;
+            pixel[2] = 255;
+            pixel[3] = 255;
+        }
     return icon;
 }
+/** @brief Cycle synthetic traffic density and selection at a simulated 60 Hz.
+ */
 struct Stress {
-    unsigned previous=0;
-    std::string selected;
-    std::vector<Entity> batch;
+    unsigned previous = 0;     ///< Previous synthetic population.
+    std::string selected;      ///< Highlighted synthetic track ID.
+    std::vector<Entity> batch; ///< Reusable report storage.
+    /** @brief Update synthetic tracks for a display tick.
+     * @param entities Mutable scene inventory.
+     * @param center WGS84 traffic center in radians.
+     * @param tick Elapsed simulation ticks.
+     * @param maximum Peak track count.
+     */
     void advance(Entities& entities, GeographicPoint center, std::size_t tick, unsigned maximum) {
-        const unsigned phase=(tick/60)%3;
-        const unsigned count=phase==0 ? 0 : phase==1 ? (maximum+1)/2 : maximum;
-        for (unsigned i=count; i<previous; ++i) entities.remove(std::to_string(i));
-        previous=count;
+        const unsigned phase = (tick / 60) % 3;
+        const unsigned count = phase == 0 ? 0 : phase == 1 ? (maximum + 1) / 2 : maximum;
+        for (unsigned i = count; i < previous; ++i)
+            entities.remove(std::to_string(i));
+        previous = count;
         batch.resize(count);
-        for (unsigned i=0; i<count; ++i) {
-            auto& e=batch[i];
-            e.id=std::to_string(i);
-            e.update_hz=60;
-            e.timestamp_s=tick/60.0;
-            const double angle=i*2.399963+tick*0.002;
-            const double radius=0.0002+0.000015*(i%30);
-            e.position={std::remainder(center.longitude_rad+radius*std::cos(angle),2*std::numbers::pi),
-                        std::clamp(center.latitude_rad+radius*std::sin(angle),
-                                   -std::numbers::pi/2,std::numbers::pi/2)};
+        for (unsigned i = 0; i < count; ++i) {
+            auto& e = batch[i];
+            e.id = std::to_string(i);
+            e.update_hz = 60;
+            e.timestamp_s = tick / 60.0;
+            const double angle = i * 2.399963 + tick * 0.002;
+            const double radius = 0.0002 + 0.000015 * (i % 30);
+            e.position = {std::remainder(center.longitude_rad + radius * std::cos(angle),
+                                         2 * std::numbers::pi),
+                          std::clamp(center.latitude_rad + radius * std::sin(angle),
+                                     -std::numbers::pi / 2, std::numbers::pi / 2)};
         }
         entities.update(batch);
-        if (!selected.empty() && entities.tracks().contains(selected)) entities.select(selected,false);
-        selected=count ? batch[tick/60%count].id : std::string{};
-        if (count) entities.select(selected,true);
+        if (!selected.empty() && entities.tracks().contains(selected))
+            entities.select(selected, false);
+        selected = count ? batch[tick / 60 % count].id : std::string{};
+        if (count)
+            entities.select(selected, true);
     }
 };
+/** @brief Sample recorded vehicle, aircraft and trail feeds independently.
+ */
 struct Playback {
-    const std::vector<RecordedFrame>& frames;
-    unsigned vehicle_hz, aircraft_hz, trail_hz;
-    std::size_t cycle=0, vehicle_slot=0, aircraft_slot=0, trail_slot=0;
-    unsigned vehicle_updates=0, aircraft_updates=0, trail_updates=0, interpolated=0;
-    bool initialized=false;
-    Polyline trail;
-    struct Sample { const RecordedFrame& a; const RecordedFrame& b; double fraction; std::size_t slot; };
-    Sample sample(double t,unsigned hz) const {
-        const auto slot=static_cast<std::size_t>(t*hz);
-        const auto index=[&](std::size_t n) { return std::min(frames.size()-1,n*60/hz); };
-        const auto i=index(slot), j=index(slot+1);
-        const double f=i==j?0:std::clamp((t*60-i)/double(j-i),0.0,1.0);
-        return {frames[i],frames[j],f,slot};
+    const std::vector<RecordedFrame>& frames; ///< Borrowed 60 Hz recording.
+    unsigned vehicle_hz, aircraft_hz,
+        trail_hz; ///< Vehicle, aircraft and history sampling frequencies in hertz.
+    std::size_t cycle = 0, vehicle_slot = 0, aircraft_slot = 0,
+                trail_slot = 0; ///< Playback cycle and most recent feed slots.
+    unsigned vehicle_updates = 0, aircraft_updates = 0, trail_updates = 0,
+             interpolated = 0; ///< Feed update counts and interpolated frame count.
+    bool initialized = false;  ///< Whether a first sample has been published.
+    Polyline trail;            ///< Bounded aircraft history in WGS84 radians.
+    /** @brief Borrow recording endpoints for one feed interval.
+     */
+    struct Sample {
+        const RecordedFrame& a; ///< Earlier recording endpoint.
+        const RecordedFrame& b; ///< Later endpoint, equal to a at the recording end.
+        double fraction;        ///< Interpolation weight in the closed unit interval.
+        std::size_t slot;       ///< Feed tick within the cycle.
+    };
+    /** @brief Locate a feed interval in the recording.
+     * @param t Seconds within the playback cycle.
+     * @param hz Feed frequency in hertz.
+     * @return Borrowed frames and interpolation weight.
+     */
+    Sample sample(double t, unsigned hz) const {
+        const auto slot = static_cast<std::size_t>(t * hz);
+        const auto index = [&](std::size_t n) { return std::min(frames.size() - 1, n * 60 / hz); };
+        const auto i = index(slot), j = index(slot + 1);
+        const double f = i == j ? 0 : std::clamp((t * 60 - i) / double(j - i), 0.0, 1.0);
+        return {frames[i], frames[j], f, slot};
     }
-    OverlaySnapshot flight_state;
-    void advance(Entities& entities,double elapsed,bool stress) {
-        const double duration=frames.size()/60.0;
-        const auto next_cycle=static_cast<std::size_t>(elapsed/duration);
-        const double t=std::fmod(elapsed,duration);
-        const bool reset=!initialized || next_cycle!=cycle;
-        cycle=next_cycle;
-        const auto v=sample(t,vehicle_hz);
-        const auto a=sample(t,aircraft_hz);
-        const auto h=sample(t,trail_hz);
-        if (reset || v.slot!=vehicle_slot) { ++vehicle_updates; vehicle_slot=v.slot; }
-        if (reset || a.slot!=aircraft_slot) { ++aircraft_updates; aircraft_slot=a.slot; }
-        auto lead=interpolate_entity(ground_entity(v.a.vehicle,"lead",0,vehicle_hz),
-                                     ground_entity(v.b.vehicle,"lead",1,vehicle_hz),v.fraction);
-        lead.icon="pointer";
-        lead.label="Lead";
-        lead.layer=1;
-        lead.timestamp_s=elapsed;
-        entities.update({&lead,1});
+    OverlaySnapshot flight_state; ///< Compatibility snapshot for the flight camera.
+    /** @brief Update sampled poses and bounded history.
+     * @param entities Mutable scene inventory.
+     * @param elapsed Playback time in seconds.
+     * @param stress Skip recorded aircraft during synthetic traffic runs.
+     */
+    void advance(Entities& entities, double elapsed, bool stress) {
+        const double duration = frames.size() / 60.0;
+        const auto next_cycle = static_cast<std::size_t>(elapsed / duration);
+        const double t = std::fmod(elapsed, duration);
+        const bool reset = !initialized || next_cycle != cycle;
+        cycle = next_cycle;
+        const auto v = sample(t, vehicle_hz);
+        const auto a = sample(t, aircraft_hz);
+        const auto h = sample(t, trail_hz);
+        if (reset || v.slot != vehicle_slot) {
+            ++vehicle_updates;
+            vehicle_slot = v.slot;
+        }
+        if (reset || a.slot != aircraft_slot) {
+            ++aircraft_updates;
+            aircraft_slot = a.slot;
+        }
+        auto lead =
+            interpolate_entity(ground_entity(v.a.vehicle, "lead", 0, vehicle_hz),
+                               ground_entity(v.b.vehicle, "lead", 1, vehicle_hz), v.fraction);
+        lead.icon = "pointer";
+        lead.label = "Lead";
+        lead.layer = 1;
+        lead.timestamp_s = elapsed;
+        entities.update({&lead, 1});
         if (!stress) {
-            auto target=interpolate_entity(airborne_entity(a.a.plane,0,aircraft_hz),
-                                           airborne_entity(a.b.plane,1,aircraft_hz),a.fraction);
-            target.icon="relay";
-            target.label="Relay";
-            target.timestamp_s=elapsed;
-            entities.update({&target,1});
-            if (reset) trail.clear();
-            if (reset || h.slot!=trail_slot) {
+            auto target =
+                interpolate_entity(airborne_entity(a.a.plane, 0, aircraft_hz),
+                                   airborne_entity(a.b.plane, 1, aircraft_hz), a.fraction);
+            target.icon = "relay";
+            target.label = "Relay";
+            target.timestamp_s = elapsed;
+            entities.update({&target, 1});
+            if (reset)
+                trail.clear();
+            if (reset || h.slot != trail_slot) {
                 ++trail_updates;
-                trail_slot=h.slot;
-                if (trail.empty() || trail.back()!=h.a.plane.position) trail.push_back(h.a.plane.position);
-                if (trail.size()>256) trail.erase(trail.begin());
-                entities.set_history(target.id,trail,256);
+                trail_slot = h.slot;
+                if (trail.empty() || trail.back() != h.a.plane.position)
+                    trail.push_back(h.a.plane.position);
+                if (trail.size() > 256)
+                    trail.erase(trail.begin());
+                entities.set_history(target.id, trail, 256);
             }
             // Only the compatibility flight camera consumes the aviation snapshot.
-            auto plane=a.a.plane;
-            plane.position=target.position;
-            plane.heading_rad=target.heading_rad;
-            plane.pitch_rad=target.pitch_rad;
-            plane.roll_rad=target.roll_rad;
-            plane.altitude=target.altitude;
+            auto plane = a.a.plane;
+            plane.position = target.position;
+            plane.heading_rad = target.heading_rad;
+            plane.pitch_rad = target.pitch_rad;
+            plane.roll_rad = target.roll_rad;
+            plane.altitude = target.altitude;
             if (plane.course_rad && a.b.plane.course_rad)
-                *plane.course_rad+=a.fraction*std::remainder(*a.b.plane.course_rad-*plane.course_rad,2*std::numbers::pi);
-            flight_state.aircraft={std::move(plane)};
+                *plane.course_rad +=
+                    a.fraction *
+                    std::remainder(*a.b.plane.course_rad - *plane.course_rad, 2 * std::numbers::pi);
+            flight_state.aircraft = {std::move(plane)};
         }
-        if (v.fraction>0 || (!stress && a.fraction>0)) ++interpolated;
-        initialized=true;
+        if (v.fraction > 0 || (!stress && a.fraction > 0))
+            ++interpolated;
+        initialized = true;
     }
 };
 void run(Options options) {
@@ -563,17 +737,18 @@ void run(Options options) {
         throw std::invalid_argument("--shared-geography requires --map-pack");
     MapPack pack;
     if (!options.pack.empty()) {
-        pack = open_map_pack(options.pack,options.shared);
+        pack = open_map_pack(options.pack, options.shared);
         options.boundaries = pack.boundaries.string();
     }
 #ifdef EARTHFORGE_VECTOR_PACK
     std::optional<FeatureStream> stream;
-    if (options.shared) stream.emplace(pack);
+    if (options.shared)
+        stream.emplace(pack);
 #endif
     const auto pack_ready = Clock::now();
     Scene scene;
-    scene.entities().register_icon("pointer",pointer_icon(156));
-    scene.entities().register_icon("relay",pointer_icon(240));
+    scene.entities().register_icon("pointer", pointer_icon(156));
+    scene.entities().register_icon("relay", pointer_icon(240));
     ThemeEditor editor;
     Stress stress;
     const auto frames = populate(scene, options);
@@ -583,9 +758,9 @@ void run(Options options) {
         SDL_Rect usable{};
         if (SDL_GetDisplayUsableBounds(0, &usable) == 0 && usable.w > 0 && usable.h > 0) {
             // Leave room for window-manager decorations and never upscale the target.
-            const double scale = std::min({1.0,
-                std::max(1, usable.w - 30) / static_cast<double>(size.width_px),
-                std::max(1, usable.h - 30) / static_cast<double>(size.height_px)});
+            const double scale =
+                std::min({1.0, std::max(1, usable.w - 30) / static_cast<double>(size.width_px),
+                          std::max(1, usable.h - 30) / static_cast<double>(size.height_px)});
             size.width_px = std::max(1u, static_cast<unsigned>(size.width_px * scale));
             size.height_px = std::max(1u, static_cast<unsigned>(size.height_px * scale));
         } else {
@@ -596,7 +771,8 @@ void run(Options options) {
     const bool globe = options.backend != "maplibre";
     const bool gl_window = globe || options.gpu_window;
     if (options.gpu_window) {
-        require_sdl(SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES) == 0);
+        require_sdl(SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES) ==
+                    0);
         require_sdl(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3) == 0);
         require_sdl(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0) == 0);
         require_sdl(SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24) == 0);
@@ -607,92 +783,124 @@ void run(Options options) {
     if (globe) {
         require_sdl(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3) == 0);
         require_sdl(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3) == 0);
-        require_sdl(SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY) == 0);
+        require_sdl(SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,
+                                        SDL_GL_CONTEXT_PROFILE_COMPATIBILITY) == 0);
         require_sdl(SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24) == 0);
     }
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
         SDL_CreateWindow("EarthForge", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                         size.width_px, size.height_px, gl_window ? SDL_WINDOW_OPENGL : 0), SDL_DestroyWindow);
+                         size.width_px, size.height_px, gl_window ? SDL_WINDOW_OPENGL : 0),
+        SDL_DestroyWindow);
     require_sdl(bool(window));
     std::unique_ptr<void, decltype(&SDL_GL_DeleteContext)> context(
         gl_window ? SDL_GL_CreateContext(window.get()) : nullptr, SDL_GL_DeleteContext);
     require_sdl(!gl_window || bool(context));
-    if (!gl_window) require_sdl(SDL_GetWindowSurface(window.get()) != nullptr);
-    unsigned probe_frame=0;
+    if (!gl_window)
+        require_sdl(SDL_GetWindowSurface(window.get()) != nullptr);
+    unsigned probe_frame = 0;
     std::optional<MapWindow> host;
     if (options.gpu_window) {
         if (SDL_GL_SetSwapInterval(0) != 0)
             std::cerr << "EarthForge: unable to disable swap interval: " << SDL_GetError() << '\n';
-        int w=0,h=0;
+        int w = 0, h = 0;
         SDL_GL_GetDrawableSize(window.get(), &w, &h);
         if (w != static_cast<int>(size.width_px) || h != static_cast<int>(size.height_px))
             throw std::runtime_error("GPU drawable size differs from requested viewport");
-        int alpha=0;
-        require_sdl(SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE,&alpha)==0);
+        int alpha = 0;
+        require_sdl(SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &alpha) == 0);
         std::cerr << "EarthForge window alpha bits=" << alpha << '\n';
-        using Toggle = void(*)(unsigned);
-        using Query = void(*)(unsigned,unsigned,unsigned,int*);
+        using Toggle = void (*)(unsigned);
+        using Query = void (*)(unsigned, unsigned, unsigned, int*);
         auto disable_srgb = reinterpret_cast<Toggle>(SDL_GL_GetProcAddress("glDisable"));
-        auto query_encoding = reinterpret_cast<Query>(SDL_GL_GetProcAddress("glGetFramebufferAttachmentParameteriv"));
+        auto query_encoding =
+            reinterpret_cast<Query>(SDL_GL_GetProcAddress("glGetFramebufferAttachmentParameteriv"));
         const bool write_control = SDL_GL_ExtensionSupported("GL_EXT_sRGB_write_control");
-        int encoding=0;
-        if (query_encoding) query_encoding(0x8D40,0x0405,0x8210,&encoding);
+        int encoding = 0;
+        if (query_encoding)
+            query_encoding(0x8D40, 0x0405, 0x8210, &encoding);
         std::cerr << "EarthForge window color encoding=0x" << std::hex << encoding << std::dec
                   << " srgb_write_control=" << write_control << '\n';
         if (options.linear_window && (!write_control || !disable_srgb))
             throw std::runtime_error("--linear-window requires GL_EXT_sRGB_write_control");
-        host = MapWindow{
-            [&, disable_srgb] { require_sdl(SDL_GL_MakeCurrent(window.get(), context.get()) == 0); if (options.linear_window) disable_srgb(0x8DB9); },
-            [&] { SDL_GL_MakeCurrent(window.get(), nullptr); },
-            [&] { if (options.pixel_probe && (++probe_frame==1 || probe_frame==60 || probe_frame==120)) { std::cerr << "Probe frame=" << probe_frame << '\n'; probe_gpu(size); } paint_gpu(size, options.touch_controls); SDL_GL_SwapWindow(window.get()); },
-            [](const char* name) { return SDL_GL_GetProcAddress(name); }};
+        host = MapWindow{[&, disable_srgb] {
+                             require_sdl(SDL_GL_MakeCurrent(window.get(), context.get()) == 0);
+                             if (options.linear_window)
+                                 disable_srgb(0x8DB9);
+                         },
+                         [&] { SDL_GL_MakeCurrent(window.get(), nullptr); },
+                         [&] {
+                             if (options.pixel_probe &&
+                                 (++probe_frame == 1 || probe_frame == 60 || probe_frame == 120)) {
+                                 std::cerr << "Probe frame=" << probe_frame << '\n';
+                                 probe_gpu(size);
+                             }
+                             paint_gpu(size, options.touch_controls);
+                             SDL_GL_SwapWindow(window.get());
+                         },
+                         [](const char* name) { return SDL_GL_GetProcAddress(name); }};
         std::cerr << "EarthForge presentation: experimental GPU window\n";
     }
     const auto window_ready = Clock::now();
     std::string credit;
-    auto renderer = renderer_for(options.backend, pack.style, [&](std::string_view text) { credit = text;
-            if (!pack.style.empty() && !globe && text.find("OpenStreetMap")==std::string_view::npos) credit += " · © OpenStreetMap contributors · ODbL"; },
+    auto renderer = renderer_for(
+        options.backend, pack.style,
+        [&](std::string_view text) {
+            credit = text;
+            if (!pack.style.empty() && !globe &&
+                text.find("OpenStreetMap") == std::string_view::npos)
+                credit += " · © OpenStreetMap contributors · ODbL";
+        },
         [&](Viewport viewport, std::span<const unsigned char> image) {
-            if (image.size() != 4ULL*viewport.width_px*viewport.height_px)
+            if (image.size() != 4ULL * viewport.width_px * viewport.height_px)
                 throw std::runtime_error("Incomplete MapLibre frame");
-            if (options.pixel_probe && (++probe_frame==1 || probe_frame==60 || probe_frame==120)) { std::cerr << "Probe frame=" << probe_frame << '\n'; probe_pixels(viewport,image.data(),false,"headless"); }
+            if (options.pixel_probe &&
+                (++probe_frame == 1 || probe_frame == 60 || probe_frame == 120)) {
+                std::cerr << "Probe frame=" << probe_frame << '\n';
+                probe_pixels(viewport, image.data(), false, "headless");
+            }
             auto* surface = SDL_GetWindowSurface(window.get());
             require_sdl(surface != nullptr);
             if (surface->w != static_cast<int>(viewport.width_px) ||
                 surface->h != static_cast<int>(viewport.height_px))
                 throw std::runtime_error("Unexpected window surface dimensions");
             require_sdl(SDL_LockSurface(surface) == 0);
-            const int converted = SDL_ConvertPixels(surface->w, surface->h,
-                SDL_PIXELFORMAT_RGBA32, image.data(), 4*viewport.width_px,
+            const int converted = SDL_ConvertPixels(
+                surface->w, surface->h, SDL_PIXELFORMAT_RGBA32, image.data(), 4 * viewport.width_px,
                 surface->format->format, surface->pixels, surface->pitch);
             SDL_UnlockSurface(surface);
             require_sdl(converted == 0);
-            if (options.touch_controls) paint_controls(viewport,[&](SDL_Rect r,int red,int green,int blue) {
-                require_sdl(SDL_FillRect(surface,&r,SDL_MapRGB(surface->format,red,green,blue))==0);
-            });
+            if (options.touch_controls)
+                paint_controls(viewport, [&](SDL_Rect r, int red, int green, int blue) {
+                    require_sdl(SDL_FillRect(surface, &r,
+                                             SDL_MapRGB(surface->format, red, green, blue)) == 0);
+                });
             require_sdl(SDL_UpdateWindowSurface(window.get()) == 0);
-        }, std::move(host));
+        },
+        std::move(host));
     auto* camera = renderer->camera();
     if (!camera || !camera->set_view({frames.front().vehicle.position, 12, 0, 0}))
         throw std::runtime_error("Initial camera outside backend limits");
-    Controls controls{*camera, CameraControls(*camera, navigation_math(), camera->limits().maximum_tilt_rad), {}};
+    Controls controls{
+        *camera, CameraControls(*camera, navigation_math(), camera->limits().maximum_tilt_rad), {}};
     controls.ground.track_entity("lead");
     controls.input_debug = options.input_debug;
     controls.embedded = options.touch_controls;
-    if (gl_window) require_sdl(SDL_GL_MakeCurrent(window.get(), context.get()) == 0);
+    if (gl_window)
+        require_sdl(SDL_GL_MakeCurrent(window.get(), context.get()) == 0);
     const auto caps = renderer->capabilities();
-    const std::string capabilities = std::string(caps.offscreen ? "offscreen" : "window") +
+    const std::string capabilities =
+        std::string(caps.offscreen ? "offscreen" : "window") +
         (caps.styled_boundaries ? " borders" : "") + (caps.overlay_primitives ? " overlays" : "") +
         (camera->limits().flight ? " chase/orbit/cockpit" : " map only");
     auto start = Clock::now();
     const auto benchmark_start = start;
-    std::cerr << "EarthForge startup pack_ms=" << milliseconds(pack_ready-startup_begin)
-              << " scene_ms=" << milliseconds(scene_ready-pack_ready)
-              << " window_ms=" << milliseconds(window_ready-scene_ready)
-              << " renderer_camera_ms=" << milliseconds(start-window_ready) << '\n';
-    unsigned stable_frames=0;
-    bool timing_ready=false;
-    double startup_peak_ms=0;
+    std::cerr << "EarthForge startup pack_ms=" << milliseconds(pack_ready - startup_begin)
+              << " scene_ms=" << milliseconds(scene_ready - pack_ready)
+              << " window_ms=" << milliseconds(window_ready - scene_ready)
+              << " renderer_camera_ms=" << milliseconds(start - window_ready) << '\n';
+    unsigned stable_frames = 0;
+    bool timing_ready = false;
+    double startup_peak_ms = 0;
     rusage usage_start{};
     const bool usage_available = getrusage(RUSAGE_SELF, &usage_start) == 0;
     std::vector<double> processing, intervals;
@@ -702,72 +910,92 @@ void run(Options options) {
     bool stopped = false;
     unsigned count = 0, fps = 0;
     std::string previous_title;
-    Playback playback{frames,options.vehicle_hz,options.aircraft_hz,options.trail_hz};
+    Playback playback{frames, options.vehicle_hz, options.aircraft_hz, options.trail_hz};
     for (std::size_t tick = 0; !options.frames || tick < options.frames; ++tick) {
         const auto frame_start = Clock::now();
-        if (options.seconds && frame_start-benchmark_start >= std::chrono::seconds(options.seconds)) break;
+        if (options.seconds &&
+            frame_start - benchmark_start >= std::chrono::seconds(options.seconds))
+            break;
         const auto deadline = frame_start + std::chrono::nanoseconds(16666667);
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
-            if (options.editor && event.type==SDL_KEYDOWN && editor.handle(event.key,*renderer)) continue;
-            if (!controls.handle(event, size)) { stopped = true; break; }
+            if (options.editor && event.type == SDL_KEYDOWN && editor.handle(event.key, *renderer))
+                continue;
+            if (!controls.handle(event, size)) {
+                stopped = true;
+                break;
+            }
         }
-        if (stopped) break;
-        const double playback_s=std::chrono::duration<double>(frame_start-benchmark_start).count();
-        const auto sample_tick=static_cast<std::size_t>(playback_s*60);
-        const auto index=sample_tick%frames.size();
-        playback.advance(scene.entities(),playback_s,options.stress_entities!=0);
+        if (stopped)
+            break;
+        const double playback_s =
+            std::chrono::duration<double>(frame_start - benchmark_start).count();
+        const auto sample_tick = static_cast<std::size_t>(playback_s * 60);
+        const auto index = sample_tick % frames.size();
+        playback.advance(scene.entities(), playback_s, options.stress_entities != 0);
         if (options.stress_entities)
-            stress.advance(scene.entities(),frames[index].vehicle.position,sample_tick,options.stress_entities);
+            stress.advance(scene.entities(), frames[index].vehicle.position, sample_tick,
+                           options.stress_entities);
         const auto& snapshot = playback.flight_state;
         if (controls.flight && options.stress_entities) {
             controls.follow();
         }
         if (controls.flight) {
             const auto status = track_flight(*camera, snapshot, "ABC123", *controls.flight,
-                                              index/60.0, navigation_flight_view);
+                                             index / 60.0, navigation_flight_view);
             if (status != FlightResult::applied)
-                throw std::runtime_error("Flight pose rejected: " + std::to_string(static_cast<int>(status)));
-        } else if (!controls.ground.advance_entities(scene.entities())) throw std::runtime_error("Tracking rejected");
+                throw std::runtime_error("Flight pose rejected: " +
+                                         std::to_string(static_cast<int>(status)));
+        } else if (!controls.ground.advance_entities(scene.entities()))
+            throw std::runtime_error("Tracking rejected");
 #ifdef EARTHFORGE_VECTOR_PACK
-        if (stream) stream->advance(*renderer,camera->view());
+        if (stream)
+            stream->advance(*renderer, camera->view());
 #endif
-        if (!scene.render(*renderer, size)) throw std::runtime_error("Backend rejected scene");
-        if (globe) SDL_GL_SwapWindow(window.get());
+        if (!scene.render(*renderer, size))
+            throw std::runtime_error("Backend rejected scene");
+        if (globe)
+            SDL_GL_SwapWindow(window.get());
         ++completed;
         if (!timing_ready) {
-            const auto presented=Clock::now();
-            const double cost=milliseconds(presented-frame_start);
-            startup_peak_ms=std::max(startup_peak_ms,cost);
-            if (completed==1) std::cerr << "EarthForge startup first_present_ms=" << milliseconds(presented-startup_begin) << '\n';
-            stable_frames=presented<=deadline ? stable_frames+1 : 0;
-            if (stable_frames>=30) {
-                timing_ready=true;
-                std::cerr << "EarthForge startup timing_stable_ms=" << milliseconds(presented-startup_begin)
-                          << " frames=" << completed << " peak_processing_ms=" << startup_peak_ms << '\n';
+            const auto presented = Clock::now();
+            const double cost = milliseconds(presented - frame_start);
+            startup_peak_ms = std::max(startup_peak_ms, cost);
+            if (completed == 1)
+                std::cerr << "EarthForge startup first_present_ms="
+                          << milliseconds(presented - startup_begin) << '\n';
+            stable_frames = presented <= deadline ? stable_frames + 1 : 0;
+            if (stable_frames >= 30) {
+                timing_ready = true;
+                std::cerr << "EarthForge startup timing_stable_ms="
+                          << milliseconds(presented - startup_begin) << " frames=" << completed
+                          << " peak_processing_ms=" << startup_peak_ms << '\n';
             }
         }
         if (options.benchmark) {
             const auto presented = Clock::now();
-            if (!previous_present) first_frame_ms = milliseconds(presented-benchmark_start);
+            if (!previous_present)
+                first_frame_ms = milliseconds(presented - benchmark_start);
             else {
-                processing.push_back(milliseconds(presented-frame_start));
-                intervals.push_back(milliseconds(presented-*previous_present));
-                if (presented > deadline) ++missed;
+                processing.push_back(milliseconds(presented - frame_start));
+                intervals.push_back(milliseconds(presented - *previous_present));
+                if (presented > deadline)
+                    ++missed;
             }
             previous_present = presented;
         }
         ++count;
         const auto now = Clock::now();
-        const double seconds = std::chrono::duration<double>(now-start).count();
+        const double seconds = std::chrono::duration<double>(now - start).count();
         if (seconds >= 0.5) {
-            fps = static_cast<unsigned>(std::lround(count/seconds));
+            fps = static_cast<unsigned>(std::lround(count / seconds));
             count = 0;
             start = now;
         }
         const auto title = "EarthForge | " + options.backend + " | " + std::to_string(fps) +
-            " FPS | " + (timing_ready ? "" : "warming | ") + controls.mode + " | " + credit + " | " + capabilities +
-            (options.editor ? " | " + editor.status : "");
+                           " FPS | " + (timing_ready ? "" : "warming | ") + controls.mode + " | " +
+                           credit + " | " + capabilities +
+                           (options.editor ? " | " + editor.status : "");
         if (previous_title != title) {
             SDL_SetWindowTitle(window.get(), title.c_str());
             previous_title = title;
@@ -775,39 +1003,49 @@ void run(Options options) {
         std::this_thread::sleep_until(deadline);
     }
     std::cerr << "EarthForge playback vehicle_samples=" << playback.vehicle_updates
-              << " aircraft_sample_slots=" << playback.aircraft_updates << " trail_samples=" << playback.trail_updates
-              << " interpolated_frames=" << playback.interpolated << " stress=" << (options.stress_entities!=0) << '\n';
-    if (!timing_ready) std::cerr << "EarthForge startup timing not stable before exit; frames=" << completed << " peak_processing_ms=" << startup_peak_ms << '\n';
+              << " aircraft_sample_slots=" << playback.aircraft_updates
+              << " trail_samples=" << playback.trail_updates
+              << " interpolated_frames=" << playback.interpolated
+              << " stress=" << (options.stress_entities != 0) << '\n';
+    if (!timing_ready)
+        std::cerr << "EarthForge startup timing not stable before exit; frames=" << completed
+                  << " peak_processing_ms=" << startup_peak_ms << '\n';
     if (options.benchmark) {
-        const double elapsed = std::chrono::duration<double>(Clock::now()-benchmark_start).count();
+        const double elapsed =
+            std::chrono::duration<double>(Clock::now() - benchmark_start).count();
         std::cerr << "===== EarthForge benchmark =====\n"
                   << "frames=" << completed << " elapsed_s=" << elapsed
-                  << " loop_fps=" << completed/elapsed << " first_frame_ms=" << first_frame_ms
+                  << " loop_fps=" << completed / elapsed << " first_frame_ms=" << first_frame_ms
                   << " warm_missed_deadlines=" << missed << " interrupted=" << stopped
-                  << " stress_aircraft_max=" << options.stress_entities << " stress_entities_max=" << options.stress_entities << '\n';
+                  << " stress_aircraft_max=" << options.stress_entities
+                  << " stress_entities_max=" << options.stress_entities << '\n';
         report_samples("warm_processing", processing);
         report_samples("presentation_interval", intervals);
         const double interval_sum = std::accumulate(intervals.begin(), intervals.end(), 0.0);
-        if (interval_sum > 0) std::cerr << "warm_presentation_fps=" << 1000*intervals.size()/interval_sum << '\n';
+        if (interval_sum > 0)
+            std::cerr << "warm_presentation_fps=" << 1000 * intervals.size() / interval_sum << '\n';
         rusage usage{};
         if (usage_available && getrusage(RUSAGE_SELF, &usage) == 0) {
-            const auto seconds = [](timeval t) { return t.tv_sec + t.tv_usec/1000000.0; };
-            const double cpu = seconds(usage.ru_utime)+seconds(usage.ru_stime)
-                -seconds(usage_start.ru_utime)-seconds(usage_start.ru_stime);
-            std::cerr << "process_cpu_s=" << cpu << " cpu_percent_one_core=" << 100*cpu/elapsed
+            const auto seconds = [](timeval t) { return t.tv_sec + t.tv_usec / 1000000.0; };
+            const double cpu = seconds(usage.ru_utime) + seconds(usage.ru_stime) -
+                               seconds(usage_start.ru_utime) - seconds(usage_start.ru_stime);
+            std::cerr << "process_cpu_s=" << cpu << " cpu_percent_one_core=" << 100 * cpu / elapsed
                       << " process_peak_rss_kib=" << usage.ru_maxrss << '\n';
         }
     }
 }
-}
+} // namespace
 
 int main(int argc, char** argv) try {
     const auto options = parse(argc, argv);
-    if (options.backend.empty()) throw std::invalid_argument("Specify --backend maplibre|osgearth|cesium");
-    if (options.software) require_sdl(SDL_setenv("LIBGL_ALWAYS_SOFTWARE", "1", 1) == 0);
+    if (options.backend.empty())
+        throw std::invalid_argument("Specify --backend maplibre|osgearth|cesium");
+    if (options.software)
+        require_sdl(SDL_setenv("LIBGL_ALWAYS_SOFTWARE", "1", 1) == 0);
     std::string error;
     auto navigation = earthforge::NavigationRuntime::start(error);
-    if (!navigation) throw std::runtime_error(error);
+    if (!navigation)
+        throw std::runtime_error(error);
     if (options.backend == "maplibre" && !options.gpu_window)
         SDL_SetHintWithPriority(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0", SDL_HINT_OVERRIDE);
     require_sdl(SDL_Init(SDL_INIT_VIDEO) == 0);

@@ -7,7 +7,7 @@ namespace earthforge {
  * Keep one owner alive until all navigation clients and calling threads have stopped.
  */
 class NavigationRuntime {
-public:
+  public:
     /** @brief Initialize and check NavigationForge imports.
      * @param error Diagnostic on failure, cleared on success.
      * @return Owner, or null if initialization or import failed.
@@ -24,7 +24,8 @@ public:
      * @return Unavailable because assignment is deleted.
      */
     NavigationRuntime& operator=(const NavigationRuntime& other) = delete;
-private:
+
+  private:
     NavigationRuntime() = default;
     bool owned_ = false;
     void* thread_state_ = nullptr;
@@ -37,4 +38,4 @@ private:
  * @throws std::runtime_error Interpreter or projection unavailable.
  */
 FlightView navigation_flight_view(const Aircraft& plane, FlightMode mode, double elapsed_s);
-}
+} // namespace earthforge

@@ -1,22 +1,22 @@
 #pragma once
-#include "earthforge/interfaces/boundary_provider_if.hpp"
 #include "earthforge/datasets/catalog.hpp"
-#include <optional>
 #include "earthforge/geography/features.hpp"
+#include "earthforge/interfaces/boundary_provider_if.hpp"
+#include <optional>
 
 namespace earthforge {
 /** @brief Census state selected for an additional complete outline. */
 struct StateEmphasis {
     std::string geoid; ///< Two-character Census state identifier.
-    std::string name; ///< Display name for the outline.
+    std::string name;  ///< Display name for the outline.
 };
 
 /** @brief Owned UTF-8 GeoJSON collections in the OpenRoadCode boundary schema. */
 struct BoundaryDocuments {
-    std::string states; ///< Census FeatureCollection of state polygons.
-    std::string countries; ///< World line features classified by FEATURECLA.
-    std::string provinces; ///< Canadian line features.
-    std::string attribution; ///< Complete source credits for display.
+    std::string states;                    ///< Census FeatureCollection of state polygons.
+    std::string countries;                 ///< World line features classified by FEATURECLA.
+    std::string provinces;                 ///< Canadian line features.
+    std::string attribution;               ///< Complete source credits for display.
     std::optional<StateEmphasis> emphasis; ///< Additional state outline if requested.
 };
 
@@ -32,8 +32,9 @@ struct BoundaryDocuments {
  * @throws std::runtime_error Unreadable or empty asset.
  */
 BoundaryDocuments read_boundary_documents(const Catalog& catalog, const std::string& states,
-    const std::string& countries, const std::string& provinces,
-    std::optional<StateEmphasis> emphasis = std::nullopt);
+                                          const std::string& countries,
+                                          const std::string& provinces,
+                                          std::optional<StateEmphasis> emphasis = std::nullopt);
 
 /** @brief Preserve state polygons, holes and original tags for jurisdiction queries.
  * @param documents Source Census collection and credits. @return Query-only polygon lease.
@@ -44,7 +45,7 @@ FeatureLease retain_states(const BoundaryDocuments& documents);
  * No file access, background workers or retained caller references.
  */
 class GeoJsonBoundaryProvider final : public BoundaryProviderIf {
-public:
+  public:
     /** @brief Take ownership of the input documents.
      * @param documents Reviewed 50-state polygons, world and provincial lines, and credit.
      */
@@ -55,7 +56,8 @@ public:
      * @throws std::invalid_argument Invalid JSON, unsupported schema or invalid geometry.
      */
     BoundarySnapshot load() override;
-private:
+
+  private:
     BoundaryDocuments documents_;
 };
-}
+} // namespace earthforge

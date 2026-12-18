@@ -17,26 +17,30 @@ using ImageSink = std::function<void(Viewport, std::span<const unsigned char>)>;
  * @param base_style Optional local style from open_map_pack.
  * @return Headless backend owned and destroyed on this thread.
  */
-std::unique_ptr<RendererIf> make_maplibre(CreditSink credit, ImageSink image, std::string base_style = {});
+std::unique_ptr<RendererIf> make_maplibre(CreditSink credit, ImageSink image,
+                                          std::string base_style = {});
 /** @brief Host-owned GL window callbacks; all calls occur on the renderer thread.
  * The host context and window must outlive the renderer. Activation must throw on failure.
  */
 struct MapWindow {
     std::function<void()> activate, deactivate, swap;
-    std::function<void* (const char*)> proc;
+    std::function<void*(const char*)> proc;
 };
 /** @brief Experimental direct window renderer; no CPU image transfer. */
-std::unique_ptr<RendererIf> make_maplibre_window(CreditSink credit, MapWindow window, std::string base_style = {});
+std::unique_ptr<RendererIf> make_maplibre_window(CreditSink credit, MapWindow window,
+                                                 std::string base_style = {});
 /** @brief Create an osgEarth window on the calling thread.
  * @param credit Required host attribution display.
- * @param embedded Use a current host GL context. Host presents each frame and outlives the renderer.
+ * @param embedded Use a current host GL context. Host presents each frame and outlives the
+ * renderer.
  * @return Renderer owning its viewer and map node.
  */
 std::unique_ptr<RendererIf> make_osgearth(CreditSink credit, bool embedded = false);
 /** @brief Create a Cesium Native WGS84 globe with OpenSceneGraph drawing.
  * @param credit Required host attribution display.
- * @param embedded Use a current host GL context. Host presents each frame and outlives the renderer.
+ * @param embedded Use a current host GL context. Host presents each frame and outlives the
+ * renderer.
  * @return Renderer owning its viewer and ellipsoid mesh.
  */
 std::unique_ptr<RendererIf> make_cesium_native(CreditSink credit, bool embedded = false);
-}
+} // namespace earthforge

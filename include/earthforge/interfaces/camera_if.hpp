@@ -12,9 +12,9 @@ namespace earthforge {
  */
 struct MapCamera {
     GeographicPoint center; ///< Surface target in WGS84 radians.
-    double zoom_level; ///< Dimensionless map level.
-    double bearing_rad; ///< Clockwise rotation from true north.
-    double pitch_rad; ///< Angle from nadir toward the horizon.
+    double zoom_level;      ///< Dimensionless map level.
+    double bearing_rad;     ///< Clockwise rotation from true north.
+    double pitch_rad;       ///< Angle from nadir toward the horizon.
     /** @brief Compare stored values exactly.
      * @param other Value in the same representation.
      * @return True if all fields match.
@@ -31,18 +31,18 @@ double ground_metres_per_pixel(const MapCamera& view) noexcept;
 /** @brief WGS84 eye and active forward/right/down orientation in local north/east/down. */
 struct FlightView {
     GeographicPoint eye; ///< Geodetic eye position in radians.
-    double altitude_m; ///< Signed height above WGS84 ellipsoid.
-    double heading_rad; ///< Clockwise from north.
-    double pitch_rad; ///< Positive above the horizon.
-    double roll_rad; ///< Positive right wing down.
+    double altitude_m;   ///< Signed height above WGS84 ellipsoid.
+    double heading_rad;  ///< Clockwise from north.
+    double pitch_rad;    ///< Positive above the horizon.
+    double roll_rad;     ///< Positive right wing down.
 };
 
 /** @brief Inclusive operating range of a surface-target camera. */
 struct CameraLimits {
     double minimum_zoom_level = std::numeric_limits<double>::lowest(); ///< Lowest map level.
-    double maximum_zoom_level = std::numeric_limits<double>::max(); ///< Highest map level.
-    double maximum_latitude_rad = std::numbers::pi/2; ///< Absolute latitude limit.
-    double maximum_tilt_rad = std::numbers::pi/2; ///< Maximum angle from nadir.
+    double maximum_zoom_level = std::numeric_limits<double>::max();    ///< Highest map level.
+    double maximum_latitude_rad = std::numbers::pi / 2;                ///< Absolute latitude limit.
+    double maximum_tilt_rad = std::numbers::pi / 2; ///< Maximum angle from nadir.
     bool flight = false; ///< Supports geodetic eye poses with full attitude.
 };
 
@@ -51,7 +51,7 @@ struct CameraLimits {
  * operations or cancellation are exposed through this interface.
  */
 class CameraIf {
-public:
+  public:
     /** @brief Release camera resources on the owning thread. */
     virtual ~CameraIf();
 
@@ -78,11 +78,12 @@ public:
     bool set_view(const MapCamera& view);
 
     /** @brief Observe the actual view, including changes from native gestures.
-     * @return Retained map pose by value during flight, otherwise current map pose in the same frame as set_view.
+     * @return Retained map pose by value during flight, otherwise current map pose in the same
+     * frame as set_view.
      */
     virtual MapCamera view() const = 0;
 
-private:
+  private:
     virtual bool apply_flight(const FlightView&) { return false; }
     /** @brief Apply a validated pose without silently clamping backend limits.
      * @param view Borrowed request valid only for this call.
@@ -90,4 +91,4 @@ private:
      */
     virtual bool apply_view(const MapCamera& view) = 0;
 };
-}
+} // namespace earthforge

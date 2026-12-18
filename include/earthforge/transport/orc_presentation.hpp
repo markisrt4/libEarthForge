@@ -1,6 +1,6 @@
 #pragma once
-#include "earthforge/scene/vehicle_motion.hpp"
 #include "earthforge/scene/overlays.hpp"
+#include "earthforge/scene/vehicle_motion.hpp"
 #include <string>
 #include <string_view>
 
@@ -14,7 +14,7 @@ bool apply_orc_overlay(std::string_view payload, Overlays& overlays);
 
 /** @brief Single-threaded ORC map.command payload adapter. The host owns transport. */
 class OrcPresentation {
-public:
+  public:
     /** @brief Bind visual motion. @param math Host navigation functions. */
     explicit OrcPresentation(MotionMath math) : motion_(math) {}
     /** @brief Handle one camera, follow or position JSON payload.
@@ -39,11 +39,12 @@ public:
      * @return Legacy JSON or null while gated, unchanged or throttled.
      */
     std::optional<std::string> feedback(const CameraIf& camera, double now_s);
-private:
+
+  private:
     VehicleMotion motion_;
     VehicleFollow follow_;
     bool ready_ = false;
     std::optional<MapCamera> last_;
     double last_s_ = 0;
 };
-}
+} // namespace earthforge

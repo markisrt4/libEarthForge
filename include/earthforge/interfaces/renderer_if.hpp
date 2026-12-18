@@ -1,29 +1,29 @@
 #pragma once
+#include "earthforge/diagnostics/render_statistics.hpp"
 #include "earthforge/geography/features.hpp"
 #include "earthforge/interfaces/camera_if.hpp"
 #include "earthforge/layers/boundary_layer.hpp"
 #include "earthforge/scene/overlay_primitives.hpp"
 #include <cstdint>
-#include "earthforge/diagnostics/render_statistics.hpp"
 
 namespace earthforge {
 /** @brief Output dimensions in framebuffer pixels. */
 struct Viewport {
-    std::uint32_t width_px; ///< Framebuffer width.
+    std::uint32_t width_px;  ///< Framebuffer width.
     std::uint32_t height_px; ///< Framebuffer height.
 };
 
 /** @brief Supported presentation features and graphics context families. */
 struct RendererCapabilities {
-    bool styled_boundaries = false; ///< Can draw attributed paths with semantic strokes.
-    bool offscreen = false; ///< Can render outside a visible window.
-    bool headless = false; ///< Can run without a host window.
-    bool desktop_gl = false; ///< Supports desktop OpenGL.
-    bool open_gl_es = false; ///< Supports OpenGL ES.
+    bool styled_boundaries = false;  ///< Can draw attributed paths with semantic strokes.
+    bool offscreen = false;          ///< Can render outside a visible window.
+    bool headless = false;           ///< Can run without a host window.
+    bool desktop_gl = false;         ///< Supports desktop OpenGL.
+    bool open_gl_es = false;         ///< Supports OpenGL ES.
     bool overlay_primitives = false; ///< Supports dynamic lines and markers.
-    bool entity_icons = false; ///< Supports custom artwork instead of fallback points.
-    bool entity_labels = false; ///< Has a glyph source for entity captions.
-    bool geography = false; ///< Accepts shared geographic snapshots.
+    bool entity_icons = false;       ///< Supports custom artwork instead of fallback points.
+    bool entity_labels = false;      ///< Has a glyph source for entity captions.
+    bool geography = false;          ///< Accepts shared geographic snapshots.
 };
 
 /** @brief Synchronous frame submission on the renderer's owning thread.
@@ -32,7 +32,7 @@ struct RendererCapabilities {
  * outstanding native work at destruction. No caller cancellation is needed.
  */
 class RendererIf {
-public:
+  public:
     /** @brief Shut down the backend and release its resources. */
     virtual ~RendererIf();
 
@@ -46,7 +46,10 @@ public:
     bool set_geography(std::shared_ptr<const Geography> snapshot);
     /** @brief Query active feature support after the first frame.
      * @param feature Semantic group. @return Available properties. */
-    virtual StyleSupport style_support(MapFeature feature) const noexcept { (void)feature; return {}; }
+    virtual StyleSupport style_support(MapFeature feature) const noexcept {
+        (void)feature;
+        return {};
+    }
     /** @brief Queue supported properties for the next frame. @param theme Requested overrides.
      * @return False for partial or absent support. */
     bool set_theme(Theme theme);
@@ -80,32 +83,44 @@ public:
     bool render(Viewport viewport, const BoundaryLayer* boundaries = nullptr,
                 const Overlays* overlays = nullptr, const LayerLayout& layout = {});
 
-protected:
+  protected:
     /** @brief Inspect the retained snapshot. @return Borrowed view or null. */
     const Geography* geography() const { return geography_.get(); }
-    /** @brief Resolve shared layer support. @param feature Paint group. @return Supported properties. */
+    /** @brief Resolve shared layer support. @param feature Paint group. @return Supported
+     * properties. */
     StyleSupport geographic_support(MapFeature feature) const noexcept;
-    /** @brief Include retained feature credits. @param snapshot Optional boundaries. @return Combined text. */
+    /** @brief Include retained feature credits. @param snapshot Optional boundaries. @return
+     * Combined text. */
     std::string credits(const BoundarySnapshot* snapshot) const;
     /** @brief Check whether native geographic resources need rebuilding.
      * @param zoom Current map level. @return True on content, theme or LOD change.
      */
     bool geography_changed(double zoom) const;
     /** @brief Mark successful native publication. @param zoom Current map level. */
-    void geography_applied(double zoom) { geographic_zoom_=zoom; }
-private:
-    std::shared_ptr<const Geography> geography_;
-    std::array<StyleSupport,feature_names.size()> geographic_support_{};
-    std::vector<double> thresholds_;
-    std::optional<double> geographic_zoom_;
+    void geography_applied(double zoom) { geographic_zoom_ = zoom; }
+
+  private:
+    std::shared_ptr<const Geography> geography_; ///< Snapshot retained across frames.
+    std::array<StyleSupport, feature_names.size()>
+        geographic_support_{};       ///< Supported paint channels by feature.
+    std::vector<double> thresholds_; ///< Sorted unique zoom transitions for retained geometry.
+    std::optional<double> geographic_zoom_; ///< Last published zoom, empty after invalidation.
+    /** @brief Prepare common primitives and submit them synchronously.
+     * @param viewport Framebuffer dimensions in pixels.
+     * @param boundaries Optional borrowed boundary layer.
+     * @param overlays Optional legacy presentation state.
+     * @param entities Optional generic tracks.
+     * @param layout Visibility and stacking order.
+     * @return Whether the backend submitted the frame.
+     */
     bool render_impl(Viewport viewport, const BoundaryLayer* boundaries, const Overlays* overlays,
                      const Entities* entities, const LayerLayout& layout);
-    Theme theme_;
-    RenderStatistics statistics_;
+    Theme theme_;                 ///< Requested per-view styling.
+    RenderStatistics statistics_; ///< Host submission counters.
     // Owned by this renderer only. Retain one route across frames and share its
     // split geometry between the outline and fill without borrowing scene memory.
-    Polyline route_;
-    std::vector<Polyline> route_segments_;
+    Polyline route_;                       ///< Owned input for route reuse.
+    std::vector<Polyline> route_segments_; ///< Date-line splits shared by outline and fill.
     /** @brief Submit a supported frame with common strokes and visible attribution.
      * @param viewport Validated output size.
      * @param boundaries Nonempty snapshot borrowed for this call, or null to clear.
@@ -117,4 +132,4 @@ private:
                               std::span<const OverlayPrimitive> primitives,
                               std::size_t boundary_index) = 0;
 };
-}
+} // namespace earthforge

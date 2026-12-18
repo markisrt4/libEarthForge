@@ -14,4 +14,4 @@ using Project = osg::Vec3d (*)(GeographicPoint, double height_m);
  */
 std::unique_ptr<RendererIf> globe(CreditSink credit, osg::ref_ptr<osg::Node> surface,
                                   Project project, bool embedded);
-}
+} // namespace earthforge::detail

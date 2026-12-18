@@ -6,7 +6,7 @@
 namespace earthforge {
 /** @brief Synchronous imagery source on the calling thread. No retained request or workers. */
 class ImageryProviderIf {
-public:
+  public:
     /** @brief Release source resources after the last load returns. */
     virtual ~ImageryProviderIf();
     /** @brief Read a single attributed tile with cooperative cancellation.
@@ -17,4 +17,4 @@ public:
      */
     virtual std::optional<Tile<Imagery>> load(TileKey key, std::stop_token stop = {}) = 0;
 };
-}
+} // namespace earthforge

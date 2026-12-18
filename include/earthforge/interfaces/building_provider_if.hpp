@@ -6,7 +6,7 @@
 namespace earthforge {
 /** @brief Synchronous building source on the calling thread. No retained request or workers. */
 class BuildingProviderIf {
-public:
+  public:
     /** @brief Release source resources after the last load returns. */
     virtual ~BuildingProviderIf();
     /** @brief Read a single attributed tile with cooperative cancellation.
@@ -15,6 +15,7 @@ public:
      * @return Owned SI payload or null for unavailable coverage or cancellation.
      * @throws std::runtime_error Invalid content or I/O failure.
      */
-    virtual std::optional<Tile<std::vector<Building>>> load(TileKey key, std::stop_token stop = {}) = 0;
+    virtual std::optional<Tile<std::vector<Building>>> load(TileKey key,
+                                                            std::stop_token stop = {}) = 0;
 };
-}
+} // namespace earthforge

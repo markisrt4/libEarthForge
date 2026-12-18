@@ -13,14 +13,14 @@ struct ScreenPoint {
 using ProjectPoint = std::function<std::optional<ScreenPoint>(GeographicPoint, double height_m)>;
 /** @brief Owned identity and distance to the centerline of a hit. */
 struct FeatureHit {
-    Layer layer; ///< Layer owning the feature.
-    std::string id; ///< Snapshot identity copied for safe retention.
+    Layer layer;        ///< Layer owning the feature.
+    std::string id;     ///< Snapshot identity copied for safe retention.
     double distance_px; ///< Distance to marker center or line.
 };
 
 /** @brief Owned scene state for a single renderer thread. No background work. */
 class Scene {
-public:
+  public:
     /** @brief Access generic tracks. @return Scene-owned inventory. */
     Entities& entities() { return overlays_.entities(); }
     /** @brief Load a complete attributed layer before publication.
@@ -60,9 +60,10 @@ public:
      * @return False for unsupported content.
      */
     bool render(RendererIf& renderer, Viewport viewport) const;
-private:
+
+  private:
     LayerLayout layout_;
     BoundaryLayer boundaries_;
     Overlays overlays_;
 };
-}
+} // namespace earthforge

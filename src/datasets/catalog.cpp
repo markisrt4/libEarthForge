@@ -6,7 +6,8 @@ namespace earthforge {
 namespace fs = std::filesystem;
 Catalog::Catalog(const fs::path& root, std::vector<Dataset> files) {
     const auto base = fs::canonical(root);
-    if (!fs::is_directory(base)) throw std::invalid_argument("Invalid dataset root");
+    if (!fs::is_directory(base))
+        throw std::invalid_argument("Invalid dataset root");
     for (auto& file : files) {
         if (file.id.find_first_not_of(" \t\r\n") == std::string::npos ||
             file.attribution.find_first_not_of(" \t\r\n") == std::string::npos ||
@@ -23,7 +24,8 @@ Catalog::Catalog(const fs::path& root, std::vector<Dataset> files) {
 const Dataset* Catalog::preferred(DatasetKind kind) const {
     const Dataset* best = nullptr;
     for (const auto& [id, file] : files_)
-        if (file.kind == kind && (!best || file.priority > best->priority)) best = &file;
+        if (file.kind == kind && (!best || file.priority > best->priority))
+            best = &file;
     return best;
 }
-}
+} // namespace earthforge

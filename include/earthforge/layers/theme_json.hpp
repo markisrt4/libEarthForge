@@ -8,4 +8,4 @@ std::string export_theme(const Theme& theme);
 /** @brief Parse and validate an entire theme before publication. Throws on malformed input.
  * @param text Versioned JSON. @return Validated theme. */
 Theme import_theme(std::string_view text);
-}
+} // namespace earthforge

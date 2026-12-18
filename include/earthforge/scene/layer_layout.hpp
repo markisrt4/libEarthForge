@@ -4,10 +4,18 @@
 
 namespace earthforge {
 /** @brief Independently composited presentation groups. */
-enum class Layer { boundaries, route, pois, entities, foreground, aircraft = entities, vehicle = foreground };
+enum class Layer {
+    boundaries,
+    route,
+    pois,
+    entities,
+    foreground,
+    aircraft = entities,
+    vehicle = foreground
+};
 /** @brief Back-to-front order and persistent visibility. */
 class LayerLayout {
-public:
+  public:
     /** @brief Change visibility without dropping data.
      * @param layer Target layer.
      * @param enabled Whether to draw and pick it.
@@ -19,11 +27,14 @@ public:
      * @param order Permutation from back to front.
      * @throws std::invalid_argument Invalid or duplicate key.
      */
-    void reorder(std::array<Layer,5> order);
+    void reorder(std::array<Layer, 5> order);
     /** @brief Inspect stacking. @param layer Layer key. @return Zero-based position. */
     std::size_t rank(Layer layer) const;
-private:
-    std::array<Layer,5> order_{Layer::boundaries, Layer::route, Layer::pois, Layer::entities, Layer::foreground};
-    std::array<bool,5> visible_{true,true,true,true,true};
+
+  private:
+    std::array<Layer, 5> order_{Layer::boundaries, Layer::route, Layer::pois, Layer::entities,
+                                Layer::foreground}; ///< Back-to-front group permutation.
+    std::array<bool, 5> visible_{true, true, true, true,
+                                 true}; ///< Visibility indexed by layer identity.
 };
-}
+} // namespace earthforge

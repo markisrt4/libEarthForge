@@ -12,4 +12,4 @@ struct FrameTimes {
  * @throws std::invalid_argument Invalid or empty sample set.
  */
 FrameTimes summarize(std::span<const double> samples_s);
-}
+} // namespace earthforge

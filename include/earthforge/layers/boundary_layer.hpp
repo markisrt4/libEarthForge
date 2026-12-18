@@ -8,12 +8,13 @@ namespace earthforge {
 void validate_boundary_snapshot(const BoundarySnapshot& snapshot);
 /** @brief Validated common boundary presentation state. */
 class BoundaryLayer {
-public:
+  public:
     /** @brief Replace snapshot after validation. @param snapshot Attributed SI geometry. */
     void replace(BoundarySnapshot snapshot);
     /** @brief Access current snapshot. @return Reference valid until replacement or destruction. */
     const BoundarySnapshot& snapshot() const noexcept;
-private:
+
+  private:
     BoundarySnapshot snapshot_;
 };
-}
+} // namespace earthforge

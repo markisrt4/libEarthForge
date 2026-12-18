@@ -1,6 +1,6 @@
 #pragma once
-#include "earthforge/scene/entities.hpp"
 #include "earthforge/geometry/polyline_geometry.hpp"
+#include "earthforge/scene/entities.hpp"
 #include "earthforge/scene/vehicle_motion.hpp"
 #include <cstdint>
 #include <optional>
@@ -14,41 +14,42 @@ enum class AircraftKind { standard, light, rotor };
 using AircraftAltitude = EntityAltitude;
 /** @brief WGS84 track with optional true heading clockwise from north. */
 struct Aircraft {
-    std::string icao, callsign; ///< Stable transponder identity and display label.
-    GeographicPoint position; ///< Current WGS84 surface location.
+    std::string icao, callsign;                 ///< Stable transponder identity and display label.
+    GeographicPoint position;                   ///< Current WGS84 surface location.
     AircraftKind kind = AircraftKind::standard; ///< Aircraft display category.
-    std::optional<AircraftAltitude> altitude; ///< Optional reported altitude.
-    std::optional<double> heading_rad; ///< Clockwise angle from north when known.
-    Polyline trail; ///< Prior track in time order.
-    std::optional<double> course_rad; ///< True ground course clockwise from north.
-    std::optional<double> pitch_rad; ///< Body pitch above horizontal.
-    std::optional<double> roll_rad; ///< Right-wing-down body roll.
-    bool selected = false; ///< Whether to highlight the aircraft.
+    std::optional<AircraftAltitude> altitude;   ///< Optional reported altitude.
+    std::optional<double> heading_rad;          ///< Clockwise angle from north when known.
+    Polyline trail;                             ///< Prior track in time order.
+    std::optional<double> course_rad;           ///< True ground course clockwise from north.
+    std::optional<double> pitch_rad;            ///< Body pitch above horizontal.
+    std::optional<double> roll_rad;             ///< Right-wing-down body roll.
+    bool selected = false;                      ///< Whether to highlight the aircraft.
 };
 /** @brief Active ground route in WGS84 radians. Empty geometry clears the line. */
 struct Route {
     Polyline points; ///< Route shape in travel order.
-    std::optional<GeographicPoint> destination, maneuver; ///< Optional destination and next instruction anchors.
+    std::optional<GeographicPoint> destination,
+        maneuver;            ///< Optional destination and next instruction anchors.
     std::string instruction; ///< Maneuver label supplied by navigation.
-    bool off_route = false; ///< Whether the vehicle deviates from the route.
-    bool complete = false; ///< Suppress next maneuver after arrival.
+    bool off_route = false;  ///< Whether the vehicle deviates from the route.
+    bool complete = false;   ///< Suppress next maneuver after arrival.
 };
 /** @brief Visible search result at a WGS84 ground position. */
 struct Poi {
     std::string id, label, category; ///< Stable search key, display label and style key.
-    GeographicPoint position; ///< Current WGS84 surface location.
+    GeographicPoint position;        ///< Current WGS84 surface location.
 };
 /** @brief Independent layers published as a single update. */
 struct OverlaySnapshot {
-    std::vector<Aircraft> aircraft; ///< Visible tracks keyed by ICAO.
-    Route route; ///< Current navigation presentation.
-    std::vector<Poi> pois; ///< Currently visible search results.
+    std::vector<Aircraft> aircraft;      ///< Visible tracks keyed by ICAO.
+    Route route;                         ///< Current navigation presentation.
+    std::vector<Poi> pois;               ///< Currently visible search results.
     std::optional<VehicleFrame> vehicle; ///< Interpolated vehicle state when available.
 };
 
 /** @brief Single-threaded, owned presentation state. */
 class Overlays {
-public:
+  public:
     /** @brief Access generic tracks. @return Scene-owned inventory. */
     Entities& entities() { return entities_; }
     /** @brief Inspect generic tracks. @return Borrowed inventory. */
@@ -82,7 +83,8 @@ public:
     std::string_view hovered() const noexcept { return hovered_; }
     /** @brief Read presentation state. @return Reference valid until replacement. */
     const OverlaySnapshot& snapshot() const noexcept { return state_; }
-private:
+
+  private:
     Entities entities_;
     OverlaySnapshot state_;
     std::string hovered_;
@@ -96,4 +98,4 @@ constexpr std::uint32_t route_color(const Route& route) {
 std::uint32_t poi_color(std::string_view category);
 /** @brief Resolve icon scaling. @param aircraft Tracked aircraft. @return Dimensionless scale. */
 double aircraft_scale(const Aircraft& aircraft);
-}
+} // namespace earthforge

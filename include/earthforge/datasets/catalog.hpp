@@ -10,14 +10,14 @@ enum class DatasetKind { boundaries, imagery, terrain, buildings, style };
 /** @brief One local asset with provenance and relative path under a trusted root. */
 struct Dataset {
     std::string id, attribution; ///< Stable catalog key and required display credit.
-    DatasetKind kind; ///< Type of local content.
-    std::filesystem::path path; ///< Relative input path, resolved to an absolute path on lookup.
-    int priority = 0; ///< Higher values take precedence.
+    DatasetKind kind;            ///< Type of local content.
+    std::filesystem::path path;  ///< Relative input path, resolved to an absolute path on lookup.
+    int priority = 0;            ///< Higher values take precedence.
 };
 
 /** @brief Offline file catalog. The host owns the stable, trusted filesystem tree. */
 class Catalog {
-public:
+  public:
     /** @brief Index regular files, rejecting duplicate IDs and root escapes.
      * @param root Existing dataset directory.
      * @param files Metadata and relative paths.
@@ -36,7 +36,8 @@ public:
      * @return Borrowed metadata or null if unavailable.
      */
     const Dataset* preferred(DatasetKind kind) const;
-private:
+
+  private:
     std::map<std::string, Dataset> files_;
 };
-}
+} // namespace earthforge

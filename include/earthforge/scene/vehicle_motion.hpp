@@ -5,7 +5,7 @@
 namespace earthforge {
 /** @brief Visual WGS84 fix. Angles are clockwise from true north. */
 struct VehicleFrame {
-    GeographicPoint position; ///< Displayed WGS84 location.
+    GeographicPoint position;          ///< Displayed WGS84 location.
     std::optional<double> heading_rad; ///< True heading in radians or unknown.
     /** @brief Compare stored values exactly.
      * @param other Value in the same representation.
@@ -29,7 +29,7 @@ MotionMath navigation_math();
 
 /** @brief Frame-driven presentation on one thread, independent of authoritative fixes. */
 class VehicleMotion {
-public:
+  public:
     /** @brief Bind navigation operations. @param math Both functions are required. */
     explicit VehicleMotion(MotionMath math);
     /** @brief Inspect navigation fallback.
@@ -44,15 +44,16 @@ public:
      * @param now_s Monotonic timestamp in seconds.
      * @throws std::invalid_argument Invalid input or decreasing time.
      */
-    void update(VehicleFrame fix, std::optional<double> course_rad,
-                std::optional<double> speed_m_s, bool smooth, double now_s);
+    void update(VehicleFrame fix, std::optional<double> course_rad, std::optional<double> speed_m_s,
+                bool smooth, double now_s);
     /** @brief Advance at most 1.5 s past the fix.
      * @param now_s Monotonic timestamp in seconds.
      * @return Visual pose or null before first fix.
      * @throws std::invalid_argument Invalid timestamp.
      */
     std::optional<VehicleFrame> sample(double now_s);
-private:
+
+  private:
     MotionMath math_;
     VehicleFrame fix_{};
     std::optional<VehicleFrame> display_;
@@ -64,15 +65,20 @@ private:
 
 /** @brief Gesture suspension persists until explicit recenter. */
 class VehicleFollow {
-public:
+  public:
     /** @brief Handle an explicit follow control. @param value Requested state. */
-    void set_enabled(bool value) { suspended_ = !value; enabled_ = value; }
+    void set_enabled(bool value) {
+        suspended_ = !value;
+        enabled_ = value;
+    }
     /** @brief Suspend following on direct gestures. */
     void suspend() { set_enabled(false); }
     /** @brief Process queued camera input. @param follow Whether to follow position. */
     void camera_update(bool follow) {
-        if (!follow) suspend();
-        else if (!suspended_) enabled_ = true;
+        if (!follow)
+            suspend();
+        else if (!suspended_)
+            enabled_ = true;
     }
     /** @brief Query follow mode. @return True while tracking. */
     bool enabled() const { return enabled_; }
@@ -82,7 +88,8 @@ public:
      * @return True if tracking and the camera accepted the pose.
      */
     bool apply(CameraIf& camera, const VehicleFrame& frame) const;
-private:
+
+  private:
     bool suspended_ = false, enabled_ = false;
 };
-}
+} // namespace earthforge

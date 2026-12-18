@@ -5,7 +5,7 @@
 namespace earthforge {
 /** @brief Offline vector source. One repository serializes calls on its worker. */
 class VectorTileProviderIf {
-public:
+  public:
     /** @brief Release the provider after all loads complete. */
     virtual ~VectorTileProviderIf() = default;
     /** @brief Identify immutable source contents and decoder policy.
@@ -18,4 +18,4 @@ public:
      */
     virtual std::optional<FeatureTile> load(TileKey key, std::stop_token stop) = 0;
 };
-}
+} // namespace earthforge

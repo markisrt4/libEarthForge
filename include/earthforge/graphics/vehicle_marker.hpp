@@ -11,4 +11,4 @@ using VehiclePixels = std::array<std::uint8_t, vehicle_icon_size_px * vehicle_ic
  * @return Immutable pixel storage valid for the program lifetime.
  */
 const VehiclePixels& vehicle_pixels();
-}
+} // namespace earthforge

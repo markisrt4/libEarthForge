@@ -13,4 +13,4 @@ using BoundaryRings = std::vector<Polyline>;
  */
 std::vector<Polyline> build_boundary_paths(const std::vector<BoundaryRings>& regions,
                                            BoundaryEdges selection);
-}
+} // namespace earthforge
