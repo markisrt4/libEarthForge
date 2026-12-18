@@ -116,6 +116,11 @@ int main() {
         return test_failure(11);
     } catch (const std::runtime_error&) {
     }
+    auto mixed = repository.request({{1, 0, 1}, key});
+    auto good = repository.request({key});
+    if (mixed.get()->tiles().size() != 1 || good.get()->tiles()[0] != next->tiles()[0] ||
+        repository.statistics().retries != 2 || repository.statistics().failures != 4)
+        return test_failure(13);
     FeatureRepository uncached(std::make_unique<Source>(), 0);
     auto held = uncached.request({key}).get();
     if (held->tiles()[0] == uncached.request({key}).get()->tiles()[0] ||

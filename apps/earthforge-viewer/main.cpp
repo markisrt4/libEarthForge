@@ -1019,6 +1019,10 @@ void run(Options options) {
                   << " warm_missed_deadlines=" << missed << " interrupted=" << stopped
                   << " stress_aircraft_max=" << options.stress_entities
                   << " stress_entities_max=" << options.stress_entities << '\n';
+#ifdef EARTHFORGE_VECTOR_PACK
+        if (stream)
+            stream->report();
+#endif
         report_samples("warm_processing", processing);
         report_samples("presentation_interval", intervals);
         const double interval_sum = std::accumulate(intervals.begin(), intervals.end(), 0.0);

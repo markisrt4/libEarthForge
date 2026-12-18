@@ -1,5 +1,6 @@
 #include "earthforge/geography/repository.hpp"
 #include <algorithm>
+#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <list>
@@ -73,6 +74,7 @@ struct FeatureRepository::State {
     std::mutex mutex;                  ///< Protects queue access during submission and dispatch.
     std::condition_variable_any ready; ///< Wakes the worker on submission or shutdown.
     std::deque<Job> jobs;              ///< Pending visible requests in submission order.
+    std::atomic_size_t hits{}, misses{}, failures{}, retries{}; ///< Lifetime diagnostics.
     std::jthread worker; ///< Declared last so it joins before dependent storage is destroyed.
 
     /** @brief Promote a hit or load a tile and evict older entries to fit the budget.
@@ -83,13 +85,29 @@ struct FeatureRepository::State {
     FeatureLease fetch(TileKey key, std::stop_token stop) {
         const auto id = identity(key);
         if (auto it = cache.find(id); it != cache.end()) {
+            ++hits;
             ages.splice(ages.begin(), ages, it->second.age);
             return it->second.tile;
         }
-        auto raw = provider->load(key, stop);
+        ++misses;
+        FeatureLease tile;
+        for (unsigned attempt = 0; !stop.stop_requested(); ++attempt) {
+            try {
+                auto raw = provider->load(key, stop);
+                if (raw && !stop.stop_requested())
+                    tile = retain(std::move(*raw));
+                break;
+            } catch (const std::exception&) {
+                if (stop.stop_requested())
+                    return {};
+                ++failures;
+                if (attempt != 0)
+                    throw;
+                ++retries;
+            }
+        }
         if (stop.stop_requested())
             return {};
-        auto tile = raw ? retain(std::move(*raw)) : FeatureLease{};
         const auto cost = 256 + (tile ? bytes(*tile) : 0);
         if (cost <= budget) {
             while (used > budget - cost) {
@@ -134,13 +152,23 @@ struct FeatureRepository::State {
                 }
                 std::vector<FeatureLease> tiles;
                 std::set<Key> seen;
+                std::exception_ptr failure;
                 for (auto k : job.visible) {
                     if (cancel.stop_requested())
                         break;
-                    if (seen.insert(identity(k)).second)
+                    if (!seen.insert(identity(k)).second)
+                        continue;
+                    try {
                         if (auto tile = fetch(k, cancel.get_token()))
                             tiles.push_back(std::move(tile));
+                    } catch (const std::runtime_error&) {
+                        failure = std::current_exception();
+                    } catch (const std::invalid_argument&) {
+                        failure = std::current_exception();
+                    }
                 }
+                if (failure && tiles.empty() && !cancel.stop_requested())
+                    std::rethrow_exception(failure);
                 std::shared_ptr<const Geography> snapshot;
                 if (!cancel.stop_requested())
                     snapshot = std::make_shared<const Geography>(std::move(tiles));
@@ -160,7 +188,7 @@ struct FeatureRepository::State {
                 try {
                     fetch(key, cancel.get_token());
                 } catch (...) {
-                    break;
+                    continue;
                 }
             }
         }
@@ -176,6 +204,10 @@ FeatureRepository::FeatureRepository(std::unique_ptr<VectorTileProviderIf> provi
     state_->worker = std::jthread([s = state_.get()](std::stop_token stop) { s->run(stop); });
 }
 FeatureRepository::~FeatureRepository() = default;
+FeatureRepository::Statistics FeatureRepository::statistics() const noexcept {
+    return {state_->hits.load(), state_->misses.load(), state_->failures.load(),
+            state_->retries.load()};
+}
 std::future<std::shared_ptr<const Geography>>
 FeatureRepository::request(std::vector<TileKey> visible, std::stop_token stop,
                            std::vector<TileKey> prefetch) {
