@@ -1,7 +1,13 @@
 #pragma once
 #include "earthforge/datasets/vector_pack.hpp"
+#include <stdexcept>
 
 namespace earthforge::mvt {
+/** @brief Recognized wire data outside the implemented MVT profile. */
+struct Unsupported : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
 /** @brief Classify a source row before fragment emission.
  * @param f Destination metadata. @param layer Source layer. @param corridors Major roads only.
  * @return Whether the source is supported.

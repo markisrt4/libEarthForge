@@ -66,8 +66,10 @@ bool classify(GeographicFeature& f, std::string_view layer, bool corridors) {
         r.layer = number<int>(t, "layer").value_or(0);
         r.reference = tag(t, "ref");
         r.surface = tag(t, "surface");
-        r.bridge = tag(t, "brunnel") == "bridge" || tag(t, "bridge") == "yes";
-        r.tunnel = tag(t, "brunnel") == "tunnel" || tag(t, "tunnel") == "yes";
+        r.bridge = tag(t, "brunnel") == "bridge" || tag(t, "bridge") == "yes" ||
+                   tag(t, "bridge") == "1";
+        r.tunnel = tag(t, "brunnel") == "tunnel" || tag(t, "tunnel") == "yes" ||
+                   tag(t, "tunnel") == "1";
         f.data = std::move(r);
     } else if (corridors)
         return false;

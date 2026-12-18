@@ -3,8 +3,29 @@
 #include <filesystem>
 
 namespace earthforge {
+/** @brief Outcome of an individual immutable tile lookup. */
+enum class VectorStatus {
+    missing,     ///< No TMS row.
+    empty,       ///< Empty payload or layer set without source features.
+    decoded,     ///< Valid features, possibly filtered by policy.
+    cancelled,   ///< Caller stopped the request.
+    malformed,   ///< Invalid or excessive payload.
+    unsupported, ///< Unsupported encoding or schema version.
+    archive      ///< SQLite read failure.
+};
+
+/** @brief Last lookup details. Keep local because tile addresses identify locations. */
+struct VectorDiagnostic {
+    std::string dataset;                         ///< Revision including decoder policy.
+    TileKey key{};                               ///< North-origin XYZ.
+    VectorStatus status = VectorStatus::missing; ///< Last outcome.
+    std::string compression;                     ///< Plain, gzip or unknown.
+    std::string reason;                          ///< Local failure description.
+};
+
 /** @brief Optional cumulative profiling for one serialized provider. Read after loading. */
 struct VectorTiming {
+    VectorDiagnostic last; ///< Last attempted tile, including failures.
     double inflate_s = 0;  ///< Gzip expansion in seconds.
     double geometry_s = 0; ///< Command decoding and clipping in seconds.
     double convert_s = 0;  ///< Geographic conversion in seconds.

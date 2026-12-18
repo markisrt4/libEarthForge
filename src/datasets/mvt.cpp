@@ -104,7 +104,7 @@ std::string value(View data) {
         result = integer(reader) ? "1" : "0";
         break;
     default:
-        throw std::runtime_error("unsupported value");
+        throw Unsupported("unsupported value");
     }
     require(!next(reader), "multiple values");
     return result;
@@ -175,7 +175,9 @@ Layer layer(View data, Budget& budget) {
             reader.skip();
         }
     }
-    require(version == 2, version ? "unsupported MVT version" : "missing version");
+    require(version != 0, "missing version");
+    if (version != 2)
+        throw Unsupported("unsupported MVT version");
     require(!result.name.empty() && result.name.size() <= 256, "invalid layer name");
     require(result.extent && result.extent <= 16777216, "invalid extent");
     return result;
@@ -187,6 +189,7 @@ void decode(std::string_view bytes, TileKey key, std::stop_token stop, bool corr
     Reader reader(bytes.data(), bytes.size());
     Budget budget{stop};
     std::set<std::string> names;
+    bool populated = false;
     const auto prefix = std::to_string(key.level) + "/" + std::to_string(key.x) + "/" +
                         std::to_string(key.y) + "/";
     while (next(reader)) {
@@ -198,6 +201,7 @@ void decode(std::string_view bytes, TileKey key, std::stop_token stop, bool corr
         }
         auto group = layer(mvt::bytes(reader), budget);
         require(names.size() < 256 && names.insert(group.name).second, "duplicate or excess layer");
+        populated = populated || !group.rows.empty();
         std::size_t index = 0;
         for (auto row : group.rows) {
             if (stop.stop_requested())
@@ -208,6 +212,8 @@ void decode(std::string_view bytes, TileKey key, std::stop_token stop, bool corr
             GeographicFeature feature;
             feature.id = prefix + group.name + "/" + std::to_string(index++);
             while (next(fields)) {
+                if (stop.stop_requested())
+                    return;
                 switch (fields.tag()) {
                 case 1:
                     feature.attributes["mvt_id"] = decimal(integer(fields));
@@ -225,7 +231,9 @@ void decode(std::string_view bytes, TileKey key, std::stop_token stop, bool corr
                     fields.skip();
                 }
             }
-            require(type >= 1 && type <= 3, "unsupported geometry type");
+            require(type != 0, "missing geometry type");
+            if (type > 3)
+                throw Unsupported("unsupported geometry type");
             require(tags.size() <= 512 && tags.size() % 2 == 0, "invalid tags");
             for (std::size_t i = 0; i < tags.size(); i += 2) {
                 require(tags[i] < group.keys.size() && tags[i + 1] < group.values.size(),
@@ -251,6 +259,8 @@ void decode(std::string_view bytes, TileKey key, std::stop_token stop, bool corr
                      timing);
         }
     }
-    require(!names.empty(), "unsupported payload without MVT layers");
+    if (names.empty())
+        throw Unsupported("payload without MVT layers");
+    timing.last.status = populated ? VectorStatus::decoded : VectorStatus::empty;
 }
 } // namespace earthforge::mvt

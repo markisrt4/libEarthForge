@@ -9,6 +9,25 @@ namespace earthforge {
 namespace {
 constexpr int limit = 16 * 1024 * 1024;
 
+/** @brief Bind an already validated north-origin XYZ address to a TMS row.
+ * @param db Borrowed immutable connection. @param key Address validated by tile_extent.
+ * @return Statement retaining the blob through decoding.
+ */
+auto lookup(sqlite3* db, TileKey key) {
+    sqlite3_stmt* stmt = nullptr;
+    constexpr auto sql =
+        "SELECT tile_data FROM tiles WHERE zoom_level=? AND tile_column=? AND tile_row=?";
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK)
+        throw std::runtime_error("Invalid MBTiles schema");
+    std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> query(stmt, sqlite3_finalize);
+    const auto row = (1U << key.level) - 1 - key.y;
+    if (sqlite3_bind_int64(stmt, 1, key.level) != SQLITE_OK ||
+        sqlite3_bind_int64(stmt, 2, key.x) != SQLITE_OK ||
+        sqlite3_bind_int64(stmt, 3, row) != SQLITE_OK)
+        throw std::runtime_error("MBTiles address binding failed");
+    return query;
+}
+
 /** @brief Expand a single gzip member with bounded scratch space.
  * @param input Compressed bytes. @param stop Cancellation between output blocks.
  * @return Plain payload. Throws on truncation, trailing data or overflow.
@@ -45,7 +64,7 @@ class VectorPack final : public VectorTileProviderIf {
     std::string revision_;       ///< Deployment checksum.
     std::string credit_;         ///< Display attribution.
     bool corridors_;             ///< Restrict decoding to major roads.
-    VectorOptions options_; ///< Diagnostic policy.
+    VectorOptions options_;      ///< Diagnostic policy.
     bool political_;             ///< Include administrative boundaries.
   public:
     /** @brief Open a read-only SQLite archive.
@@ -103,39 +122,42 @@ class VectorPack final : public VectorTileProviderIf {
      */
     std::optional<FeatureTile> load(TileKey key, std::stop_token stop) override {
         FeatureTile tile{id_, credit_, tile_extent(key), {}};
+        VectorTiming scratch;
+        auto& timing = options_.timing ? *options_.timing : scratch;
+        auto& diagnostic = timing.last;
+        diagnostic = {revision(), key, VectorStatus::archive, "unknown", {}};
+        auto cancelled = [&] {
+            diagnostic.status = VectorStatus::cancelled;
+            return std::optional<FeatureTile>{};
+        };
         if (stop.stop_requested())
-            return {};
-        const char* compression = "unknown";
+            return cancelled();
         try {
-            sqlite3_stmt* stmt = nullptr;
-            constexpr auto sql =
-                "SELECT tile_data FROM tiles WHERE zoom_level=? AND tile_column=? AND tile_row=?";
-            if (sqlite3_prepare_v2(db_.get(), sql, -1, &stmt, nullptr) != SQLITE_OK)
-                throw std::runtime_error("Invalid MBTiles schema");
-            std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> query(stmt, sqlite3_finalize);
-            sqlite3_bind_int(stmt, 1, key.level);
-            sqlite3_bind_int(stmt, 2, key.x);
-            sqlite3_bind_int(stmt, 3, (1u << key.level) - 1 - key.y);
+            auto query = lookup(db_.get(), key);
+            auto* stmt = query.get();
             const int status = sqlite3_step(stmt);
-            if (status == SQLITE_DONE)
+            if (status == SQLITE_DONE) {
+                diagnostic.status = VectorStatus::missing;
                 return {};
+            }
             if (status != SQLITE_ROW)
                 throw std::runtime_error("MBTiles read failed");
+            diagnostic.status = VectorStatus::malformed;
             if (sqlite3_column_type(stmt, 0) != SQLITE_BLOB)
                 throw std::runtime_error("non-blob tile");
             const int size = sqlite3_column_bytes(stmt, 0);
-            if (!size)
+            diagnostic.compression = "plain";
+            if (!size) {
+                diagnostic.status = VectorStatus::empty;
                 return tile;
+            }
             const auto* data = static_cast<const char*>(sqlite3_column_blob(stmt, 0));
             if (!data || size > limit)
                 throw std::runtime_error("payload limit");
             std::string_view bytes(data, static_cast<std::size_t>(size));
             std::string plain;
-            VectorTiming scratch;
-            auto& timing = options_.timing ? *options_.timing : scratch;
-            compression = "plain";
             if (bytes.starts_with("\x1f\x8b")) {
-                compression = "gzip";
+                diagnostic.compression = "gzip";
                 if (size > limit / 2)
                     throw std::runtime_error("compressed limit");
                 const auto start = std::chrono::steady_clock::now();
@@ -146,23 +168,30 @@ class VectorPack final : public VectorTileProviderIf {
             }
             if (!bytes.empty()) {
 #ifdef EARTHFORGE_GDAL_REFERENCE
-                if (options_.reference)
+                if (options_.reference) {
                     mvt::reference(bytes, key, stop, corridors_, political_, tile);
-                else
+                    diagnostic.status = tile.content.empty() ? VectorStatus::empty
+                                                             : VectorStatus::decoded;
+                } else
 #endif
                     mvt::decode(bytes, key, stop, corridors_, political_,
                                 options_.points, tile, timing);
+            } else {
+                diagnostic.status = VectorStatus::empty;
             }
             if (stop.stop_requested())
-                return {};
+                return cancelled();
             return tile;
         } catch (const std::exception& error) {
             if (stop.stop_requested())
-                return {};
-            throw std::runtime_error("dataset=" + revision() + " xyz=" +
+                return cancelled();
+            if (dynamic_cast<const mvt::Unsupported*>(&error))
+                diagnostic.status = VectorStatus::unsupported;
+            diagnostic.reason = error.what();
+            throw std::runtime_error("dataset=" + diagnostic.dataset + " xyz=" +
                                      std::to_string(key.x) + "/" + std::to_string(key.y) + "/" +
-                                     std::to_string(key.level) + " compression=" + compression +
-                                     " reason=" + error.what());
+                                     std::to_string(key.level) + " compression=" +
+                                     diagnostic.compression + " reason=" + error.what());
         }
     }
 };

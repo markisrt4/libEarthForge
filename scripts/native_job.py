@@ -24,7 +24,7 @@ if reference.is_dir() and not reference.is_symlink():
 env = ["env", "EARTHFORGE_CI_OPTIONAL=1"]
 if args.backend:
     run(REPO / "scripts/setup_native.sh", "--" + args.backend)
-    env += ["EARTHFORGE_SDK_ROOT=/sdk", "EARTHFORGE_CI_NATIVE=" + args.backend]
+    env += ["EARTHFORGE_CI_VECTOR_PACK=1", "EARTHFORGE_SDK_ROOT=/sdk", "EARTHFORGE_CI_NATIVE=" + args.backend]
     mounts.append((ROOT, "/sdk"))
 if args.job == "quality":
     cmd = ["forge-ci", "validate"]

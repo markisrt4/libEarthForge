@@ -149,6 +149,10 @@ int main() {
         if (inserted != SQLITE_DONE)
             return test_failure(9);
     }
+    if (sqlite3_exec(db, "INSERT INTO tiles SELECT 4,15,15,tile_data FROM tiles "
+                         "WHERE zoom_level=4 AND tile_column=5",
+                     nullptr, nullptr, nullptr) != SQLITE_OK)
+        return test_failure(19);
     owner.reset();
     if (status != SQLITE_DONE)
         return test_failure(4);
@@ -159,22 +163,28 @@ int main() {
         pack.regional = path;
         FeatureStream stream(pack);
     }
-    auto source = open_vector_pack(path, "test", "1", "Credit");
+    auto timing = std::make_shared<VectorTiming>();
+    auto source = open_vector_pack(path, "test", "1", "Credit", false, true,
+                                   {timing, false, false});
     auto tile = source->load({2, 1, 0}, {});
     if (!tile || tile->content.size() != 1 || tile->content[0].style() != MapFeature::freeway ||
         !tile->extent.contains(tile->content[0].paths.front().front()) ||
-        source->load({2, 1, 3}, {}) || fs::last_write_time(path) != modified)
+        source->load({2, 1, 3}, {}) || timing->last.status != VectorStatus::missing ||
+        fs::last_write_time(path) != modified)
         return test_failure(5);
     std::stop_source stop;
     stop.request_stop();
-    if (source->load({4, 0, 0}, stop.get_token()))
+    if (source->load({4, 0, 0}, stop.get_token()) ||
+        timing->last.status != VectorStatus::cancelled)
         return test_failure(10);
     for (unsigned x : {2U, 3U, 4U, 6U, 7U}) {
         try {
             source->load({4, x, 0}, {});
             return test_failure(11);
         } catch (const std::runtime_error& error) {
-            if (!std::string_view(error.what()).starts_with("dataset=test/1/"))
+            const auto expected = x == 6 ? VectorStatus::unsupported : VectorStatus::malformed;
+            if (!std::string_view(error.what()).starts_with("dataset=test/1/") ||
+                timing->last.status != expected || timing->last.reason.empty())
                 return test_failure(12);
         }
     }
@@ -182,8 +192,14 @@ int main() {
     auto empty = source->load({4, 1, 0}, {});
     if (!compressed || compressed->content.size() != 1 ||
         compressed->content.front().attributes.at("class") != "motorway" || !empty ||
-        !empty->content.empty())
+        !empty->content.empty() || timing->last.status != VectorStatus::empty ||
+        timing->last.compression != "gzip")
         return test_failure(13);
+    auto seam = source->load({4, 15, 0}, {});
+    if (!seam || seam->content.size() != 4 ||
+        seam->content[2].paths[0].back().longitude_rad != std::numbers::pi ||
+        timing->last.status != VectorStatus::decoded)
+        return test_failure(18);
     auto points = open_vector_pack(path, "test", "1", "Credit", false, true, {{}, true, false});
     auto multi = points->load({4, 5, 0}, {});
     if (!multi || multi->content.size() != 6)
@@ -195,8 +211,9 @@ int main() {
         rows[0].paths[0].front() != rows[0].paths[0].back() ||
         rows[2].paths[0].front().longitude_rad != multi->extent.southwest.longitude_rad ||
         rows[2].paths[0].back().longitude_rad != multi->extent.northeast.longitude_rad ||
-        rows[4].paths[0].size() != 1 || rows[5].paths[0].front().latitude_rad !=
-                                           std::atan(std::sinh(std::numbers::pi * 0.9375)))
+        rows[4].paths[0].size() != 1 ||
+        std::abs(rows[5].paths[0].front().latitude_rad -
+                 std::atan(std::sinh(std::numbers::pi * 0.9375))) > 1e-13)
         return test_failure(15);
     Geography scene({retain(*multi)});
     auto position = [](double x, double y) {

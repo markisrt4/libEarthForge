@@ -43,7 +43,8 @@ int main(int argc, char** argv) try {
         features += tile->content.size();
     }
     const double elapsed = std::chrono::duration<double>(Clock::now() - begin).count();
-    std::cout << "status=" << (features ? "decoded" : "empty") << " passes=" << passes
+    std::cout << "status=" << (timing->last.status == VectorStatus::empty ? "empty" : "decoded")
+              << " compression=" << timing->last.compression << " passes=" << passes
               << " features_per_tile=" << features / passes << " tiles_per_s=" << passes / elapsed
               << " features_per_s=" << static_cast<double>(features) / elapsed
               << " inflate_s=" << timing->inflate_s << " geometry_s=" << timing->geometry_s
