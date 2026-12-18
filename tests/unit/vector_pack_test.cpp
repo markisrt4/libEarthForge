@@ -153,6 +153,12 @@ int main() {
     if (status != SQLITE_DONE)
         return test_failure(4);
     const auto modified = fs::last_write_time(path);
+    // Instantiate the viewer revision path with the platform's actual file clock.
+    {
+        MapPack pack;
+        pack.regional = path;
+        FeatureStream stream(pack);
+    }
     auto source = open_vector_pack(path, "test", "1", "Credit");
     auto tile = source->load({2, 1, 0}, {});
     if (!tile || tile->content.size() != 1 || tile->content[0].style() != MapFeature::freeway ||

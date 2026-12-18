@@ -31,9 +31,10 @@ class FeatureStream {
      */
     explicit FeatureStream(const MapPack& pack) {
         auto open = [](const auto& file, bool corridors) {
-            const auto version =
-                std::to_string(std::filesystem::file_size(file)) + "-" +
-                std::to_string(std::filesystem::last_write_time(file).time_since_epoch().count());
+            const auto stamp = std::filesystem::last_write_time(file).time_since_epoch();
+            const auto ticks = std::chrono::duration_cast<std::chrono::nanoseconds>(stamp);
+            const auto version = std::to_string(std::filesystem::file_size(file)) + "-" +
+                                 std::to_string(ticks.count());
             auto source = open_vector_pack(file, corridors ? "national" : "regional", version,
                                            "© OpenStreetMap contributors · ODbL", corridors, false);
             if (corridors)
