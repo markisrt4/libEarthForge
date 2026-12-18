@@ -43,6 +43,31 @@ independent queries usable without graphics or mandatory GDAL. Compare
 identical packs, themes, trajectories and devices; record frame-time
 percentiles and input-to-presentation latency, not only average FPS.
 
+## Source audit: build and runtime boundaries
+
+The following findings are based on inspection of CMakeLists.txt,
+src/interfaces/renderer_if.cpp, src/datasets/map_pack.cpp,
+src/scene/navigation_math.cpp and src/scene/vehicle_motion.cpp.
+
+| Evidence | Disposition |
+| --- | --- |
+| Optional earthforge_vector target and optional GDAL reference | Retain |
+| Core includes geography repository and Threads dependency | Review target separation; preserve public compatibility |
+| Viewer links vector target whenever available | Review explicit experimental build boundary |
+| Viewer requires navigation and GeoJSON adapters | Review basic viewer dependency requirements |
+| JSON target availability implicitly enables theme serialization | Review explicit feature contract |
+| Map pack loader strips native road/building layers in shared mode | Isolate experimental path |
+| Standard map pack loader adjusts road opacity and national minimum zoom | Preserve observed baseline; trace original requirements |
+| RendererIf::set_geography scans features and sorts zoom thresholds on renderer thread | Isolate from native base-map path; profile before optimizing |
+| Navigation math delegates distance, destination and flight poses to NavigationForge through Python | Retain delegation; profile interpreter overhead |
+| VehicleMotion owns visual smoothing and camera following | Retain presentation responsibility; verify ORC callers |
+
+These are source-level findings, not measured timing results or a complete
+cross-repository caller audit. Do not remove APIs or change the standard
+map theme based on this table alone. Native architecture and size actions
+in Forge CI 0.11.1 are advertised but unimplemented; track generic support
+in Forge CI rather than adding EarthForge-specific audit tooling.
+
 ## From offline data to two views
 
 The core accepts applications' own attributed features without GDAL, a
