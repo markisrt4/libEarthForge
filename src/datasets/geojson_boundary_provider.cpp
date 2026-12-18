@@ -88,6 +88,33 @@ void append_states(const BoundaryDocuments& documents, BoundarySnapshot& snapsho
 }
 }
 
+FeatureLease retain_states(const BoundaryDocuments& documents) {
+    constexpr auto pi=std::numbers::pi;
+    FeatureTile tile{"states",documents.attribution,{{-pi,-pi/2},{pi,pi/2}},{}};
+    visit_features(documents.states,[&](const Json& feature,const std::string& type,const Json& coords) {
+        const auto& tags=feature.at("properties");
+        const auto code=tags.at("GEOID").get<std::string>();
+        unsigned part=0;
+        auto polygon=[&](const Json& rings) {
+            GeographicFeature f;
+            f.id=code+"/"+std::to_string(part++);
+            f.name=tags.value("NAME",code);
+            for (const auto& [key,value] : tags.items())
+                f.attributes[key]=value.is_string() ? value.get<std::string>() : value.dump();
+            PoliticalFeature p;
+            p.kind=BoundaryKind::state;
+            p.area=true;
+            f.data=std::move(p);
+            for (const auto& ring : nonempty_array(rings)) f.paths.push_back(detail::read_path(ring));
+            tile.content.push_back(std::move(f));
+        };
+        if (type=="Polygon") polygon(coords);
+        else if (type=="MultiPolygon") for (const auto& rings : coords) polygon(rings);
+        else throw std::invalid_argument("Expected jurisdiction polygons");
+    });
+    return retain(std::move(tile));
+}
+
 BoundaryDocuments read_boundary_documents(const Catalog& catalog, const std::string& states,
     const std::string& countries, const std::string& provinces,
     std::optional<StateEmphasis> emphasis) {

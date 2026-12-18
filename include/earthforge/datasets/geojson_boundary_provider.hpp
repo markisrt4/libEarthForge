@@ -2,6 +2,7 @@
 #include "earthforge/interfaces/boundary_provider_if.hpp"
 #include "earthforge/datasets/catalog.hpp"
 #include <optional>
+#include "earthforge/geography/features.hpp"
 
 namespace earthforge {
 /** @brief Census state selected for an additional complete outline. */
@@ -33,6 +34,11 @@ struct BoundaryDocuments {
 BoundaryDocuments read_boundary_documents(const Catalog& catalog, const std::string& states,
     const std::string& countries, const std::string& provinces,
     std::optional<StateEmphasis> emphasis = std::nullopt);
+
+/** @brief Preserve state polygons, holes and original tags for jurisdiction queries.
+ * @param documents Source Census collection and credits. @return Query-only polygon lease.
+ */
+FeatureLease retain_states(const BoundaryDocuments& documents);
 
 /** @brief Synchronous, read-only adapter for WGS84 longitude-first assets.
  * No file access, background workers or retained caller references.

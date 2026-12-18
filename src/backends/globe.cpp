@@ -1,4 +1,5 @@
 #include "globe.hpp"
+#include "building_mesh.hpp"
 #include "earthforge/layers/boundary_style.hpp"
 #include "earthforge/graphics/vehicle_marker.hpp"
 #include <osg/AutoTransform>
@@ -36,6 +37,7 @@ public:
         if (!credit_) throw std::invalid_argument("Missing globe credit sink");
         osg::ref_ptr<osg::Group> root = new osg::Group;
         root->addChild(surface.get());
+        root->addChild(static_.get());
         root->addChild(lines_.get());
         root->addChild(marker_.get());
         marker_->setAutoRotateMode(osg::AutoTransform::ROTATE_TO_SCREEN);
@@ -63,8 +65,9 @@ public:
         viewer_.getCamera()->setClearColor({0.025f,0.04f,0.07f,1});
     }
     RendererCapabilities capabilities() const noexcept override {
-        return {.styled_boundaries=true, .desktop_gl=true, .overlay_primitives=true};
+        return {.styled_boundaries=true, .desktop_gl=true, .overlay_primitives=true, .geography=true};
     }
+    StyleSupport style_support(MapFeature f) const noexcept override { return geographic_support(f); }
     CameraLimits limits() const noexcept override {
         return {0, 15, 1.4844222297453324, std::numbers::pi/3, true};
     }
@@ -119,7 +122,9 @@ private:
     }
 
     void draw(const BoundaryStyle& style, std::span<const Polyline> paths,
-              std::span<const GeographicPoint> overlay = {}, double height_m = 0) {
+              std::span<const GeographicPoint> overlay = {}, double height_m = 0,
+              std::span<const GeographicDraw> batch = {}) {
+        const bool retained=!batch.empty();
         osg::ref_ptr<osg::Geometry> geometry = new osg::Geometry;
         auto* vertices = new osg::Vec3Array;
         geometry->setVertexArray(vertices);
@@ -134,7 +139,7 @@ private:
             auto append = [&](GeographicPoint point) {
                 const auto world = project_(point, height_m == 0 ? 5 : height_m);
                 vertices->push_back(osg::Vec3(world.x(), world.y(), world.z()));
-                if (overlay.empty()) {
+                if (overlay.empty() && !retained) {
                     const auto pos = osg::Vec4d(world.x(),world.y(),world.z(),1)*clip;
                     if (pos.w() > 0.001) {
                         osg::Vec2d screen(pos.x()/pos.w()*size_.width_px/2,
@@ -163,6 +168,8 @@ private:
             geometry->addPrimitiveSet(new osg::DrawArrays(path.size() == 1 ? GL_POINTS : GL_LINE_STRIP,
                 first, static_cast<int>(vertices->size())-first));
         };
+        for (const auto& command : batch)
+            for (const auto& path : command.feature->paths) add(path);
         for (const auto& path : paths) add(path);
         if (!overlay.empty()) add(overlay);
         auto* colors = new osg::Vec4Array;
@@ -175,14 +182,39 @@ private:
         state->setRenderingHint(osg::StateSet::TRANSPARENT_BIN);
         state->setAttributeAndModes(new osg::Depth(osg::Depth::LEQUAL, 0, 1, false));
         state->setRenderBinDetails(next_bin_++, "RenderBin");
-        if (overlay.size() == 1) state->setAttributeAndModes(new osg::Point(style.width_px));
-        else state->setAttributeAndModes(new osg::LineWidth(style.width_px));
-        if (overlay.empty()) {
+        if (retained || overlay.size()==1) state->setAttributeAndModes(new osg::Point(style.width_px));
+        if (overlay.size()!=1) state->setAttributeAndModes(new osg::LineWidth(style.width_px));
+        if (overlay.empty() && !retained) {
             geometry->setTexCoordArray(0, arcs.get());
             state->setAttributeAndModes(dash_.get(), osg::StateAttribute::ON);
             state->addUniform(new osg::Uniform("dash", osg::Vec2(style.dash_length_px,style.visible_px())));
         }
-        lines_->addDrawable(geometry.get());
+        (retained ? static_ : lines_)->addDrawable(geometry.get());
+    }
+
+    void update_geography() {
+        if (!geography_changed(pose_.zoom_level)) return;
+        static_->removeDrawables(0,static_->getNumDrawables());
+        next_bin_=1;
+        if (geography()) {
+            const auto commands=geographic_draws(*geography(),theme(),pose_.zoom_level);
+            for (std::size_t i=0;i<commands.size();) {
+                const auto& d=commands[i];
+                if (std::holds_alternative<BuildingFeature>(d.feature->data)) {
+                    building_mesh(*static_,project_,d,next_bin_++);
+                    ++i;
+                    continue;
+                }
+                std::size_t end=i+1;
+                while (end<commands.size() && commands[end].rgb==d.rgb &&
+                       commands[end].opacity==d.opacity && commands[end].width_px==d.width_px &&
+                       !std::holds_alternative<BuildingFeature>(commands[end].feature->data)) ++end;
+                draw({d.rgb,d.opacity,d.width_px,0,0xffff},{},{},0,{commands.data()+i,end-i});
+                i=end;
+            }
+        }
+        overlay_bin_=std::max(10,next_bin_);
+        geography_applied(pose_.zoom_level);
     }
 
     void draw_vehicle(const OverlayPrimitive& p) {
@@ -226,7 +258,8 @@ private:
         if (size.width_px != size_.width_px || size.height_px != size_.height_px) return false;
         orient(size);
         lines_->removeDrawables(0, lines_->getNumDrawables());
-        next_bin_ = 10;
+        update_geography();
+        next_bin_ = overlay_bin_;
         marker_->removeChildren(0, marker_->getNumChildren());
         for (std::size_t i = 0; i <= primitives.size(); ++i) {
             if (boundaries && i == boundary_index)
@@ -237,13 +270,14 @@ private:
             if (p.vehicle_heading_rad) draw_vehicle(p);
             else draw({p.rgb, p.opacity, p.size_px, 0, 0xffff}, {}, p.vertices, p.height_m);
         }
-        credit_(boundaries ? std::string_view(boundaries->attribution) : std::string_view{});
+        credit_(credits(boundaries));
         viewer_.frame();
         return true;
     }
 
     osg::ref_ptr<osg::Program> dash_ = new osg::Program;
-    int next_bin_ = 10;
+    int next_bin_ = 10, overlay_bin_ = 10;
+    osg::ref_ptr<osg::Geode> static_ = new osg::Geode;
     CreditSink credit_;
     Project project_;
     bool embedded_;

@@ -141,3 +141,9 @@ modes are unavailable in stress playback. The standalone native grid benchmark
 accepts an optional third positional argument after GPU and driver for a
 fixed 0 to 5,000 tracks. Its MapLibre readback measurements are separate
 from the viewer GPU window. See [qualification commands](entities-and-styling.md#maintainer-qualification).
+
+## Shared road and building geometry
+
+With `EARTHFORGE_ENABLE_VECTOR_PACK=ON`, pass `--shared-geography` and
+`--map-pack` to use the [retained feature stream](shared-geography.md)
+on any backend. The original pack and the default viewer path remain available.

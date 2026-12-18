@@ -113,3 +113,10 @@ for theme import and export. Core consumers can explicitly select
 `-DEARTHFORGE_ENABLE_THEME_JSON=ON` with that same package available.
 The target publishes `EARTHFORGE_THEME_JSON` when serialization is linked.
 Reuse existing verified native artifacts. No vendor SDK recipe changed.
+
+## Optional MVT archive decoding
+
+[Shared geography](shared-geography.md#optional-data-adapter-and-derived-cache)
+documents GDAL, SQLite and JSON requirements. The option defaults off.
+Globe rendering uses the tessellator from the existing OpenSceneGraph
+distribution through its osgUtil component. No SDK pins or recipes changed.

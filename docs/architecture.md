@@ -182,3 +182,10 @@ track inventory, legacy adapters, zoom rules and native binding lifetime.
 Generic rendering shares the ordered primitive, picking and seam handling
 paths. Each backend advertises map support by feature and property. The
 application owns theme persistence and chooses when to sample a live feed.
+
+## Retained geographic features
+
+[Shared geography](shared-geography.md) separates attributed immutable
+feature tiles, asynchronous repository ownership and per-view native
+resources. Multiple renderers can retain one snapshot. Dynamic entities and
+the legacy boundary overlay retain their existing independent lifetimes.

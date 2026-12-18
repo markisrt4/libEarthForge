@@ -7,7 +7,7 @@
 #include <stdexcept>
 
 namespace earthforge {
-MapPack open_map_pack(const std::filesystem::path& root) {
+MapPack open_map_pack(const std::filesystem::path& root,bool shared) {
     namespace fs = std::filesystem;
     using Json = nlohmann::json;
     const auto base = fs::canonical(root);
@@ -35,12 +35,15 @@ MapPack open_map_pack(const std::filesystem::path& root) {
     asset(glyphs / "KlokanTech Noto Sans CJK Regular/0-255.pbf");
     style["glyphs"] = "file://" + glyphs.string() + "/{fontstack}/{range}.pbf";
     // Only known offline sources enter the renderer. EarthForge owns dynamic overlays.
+    fs::path regional,national;
     Json sources = Json::object();
     for (const auto* id : {"openroad", "national-freeways"}) {
         if (std::string_view(id) == "national-freeways" && !style.at("sources").contains(id))
             continue;
         const auto file = asset(std::string("maps/vector/") +
             (std::string_view(id) == "openroad" ? "openroadcode.mbtiles" : "us-freeways.mbtiles"));
+        if (std::string_view(id)=="openroad") regional=file;
+        else national=file;
         std::ifstream stream(file, std::ios::binary);
         char header[16]{};
         if (!stream.read(header, sizeof header) ||
@@ -60,6 +63,10 @@ MapPack open_map_pack(const std::filesystem::path& root) {
         {
             auto copy = layer;
             const std::string id = copy.value("id","");
+            if (shared && (id.starts_with("buildings") || id.starts_with("motorways") ||
+                id.starts_with("national-motorways") || id.starts_with("primary-roads") ||
+                id.starts_with("secondary-roads") || id.starts_with("residential-roads") ||
+                id.starts_with("service-roads") || id=="paths")) continue;
             if (copy.value("type","")=="line") {
                 if (copy.value("source","")=="national-freeways" && id.starts_with("national-motorways") &&
                     copy.value("minzoom",0.0)>2) copy["minzoom"]=2;
@@ -82,6 +89,6 @@ MapPack open_map_pack(const std::filesystem::path& root) {
             layers.push_back(std::move(copy));
         }
     return {boundaries, Json{{"version",8}, {"glyphs",style.at("glyphs")},
-                             {"sources",sources}, {"layers",layers}}.dump()};
+                             {"sources",sources}, {"layers",layers}}.dump(),regional,national};
 }
 }

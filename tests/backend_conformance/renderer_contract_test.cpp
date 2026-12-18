@@ -16,8 +16,9 @@ public:
 
     RendererCapabilities capabilities() const noexcept override {
         return {.styled_boundaries = enabled_, .offscreen = true, .headless = true,
-                .overlay_primitives = enabled_};
+                .overlay_primitives = enabled_, .geography = enabled_};
     }
+    StyleSupport style_support(MapFeature feature) const noexcept override { return geographic_support(feature); }
     CameraIf* camera() noexcept override { return enabled_ ? this : nullptr; }
     CameraLimits limits() const noexcept override { return {0, 20, 1.48, 1.1}; }
     MapCamera view() const override { return current_; }
@@ -97,6 +98,13 @@ int main() {
     BoundaryLayer layer;
     layer.replace({{{"Outline", BoundaryKind::state, true, {{{0,0}, {1,1}}}}}, "Credit"});
     FakeRenderer limited(false);
+    auto shared=std::make_shared<const Geography>(
+        std::vector<FeatureLease>{retain_boundaries(layer.snapshot())});
+    FakeRenderer other(true);
+    if (limited.set_geography(shared) || !other.set_geography(shared) || !backend.set_geography(shared) ||
+        !other.style_support(MapFeature::boundaries).width || !backend.set_geography(nullptr) ||
+        backend.style_support(MapFeature::boundaries).color ||
+        !other.style_support(MapFeature::boundaries).color) return test_failure(92);
     Theme unsupported;
     unsupported.set(MapFeature::terrain,{.opacity=0.2});
     if (limited.set_theme(unsupported) || !limited.set_theme({})) return test_failure(90);

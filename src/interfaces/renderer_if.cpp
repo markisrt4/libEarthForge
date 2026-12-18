@@ -2,16 +2,69 @@
 #include "earthforge/geometry/antimeridian.hpp"
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <stdexcept>
 #include <utility>
 
 namespace earthforge {
 RendererIf::~RendererIf() = default;
+bool RendererIf::set_geography(std::shared_ptr<const Geography> snapshot) {
+    if (snapshot && !capabilities().geography) return false;
+    if (snapshot==geography_) return true;
+    thresholds_.clear();
+    geographic_support_={};
+    if (snapshot) for (const auto& tile : snapshot->tiles()) for (const auto& f : tile->content) {
+        if (auto p=std::get_if<PoliticalFeature>(&f.data); p && p->area) continue;
+        auto& support=geographic_support_.at(static_cast<unsigned>(f.style()));
+        support.color=support.opacity=support.visibility=true;
+        if (!std::holds_alternative<BuildingFeature>(f.data)) support.width=true;
+        thresholds_.push_back(f.minimum_zoom);
+        thresholds_.push_back(f.maximum_zoom);
+    }
+    std::sort(thresholds_.begin(),thresholds_.end());
+    thresholds_.erase(std::unique(thresholds_.begin(),thresholds_.end()),thresholds_.end());
+    geography_=std::move(snapshot);
+    geographic_zoom_.reset();
+    return true;
+}
+StyleSupport RendererIf::geographic_support(MapFeature feature) const noexcept {
+    const auto i=static_cast<unsigned>(feature);
+    return i<geographic_support_.size() ? geographic_support_[i] : StyleSupport{};
+}
+std::string RendererIf::credits(const BoundarySnapshot* snapshot) const {
+    std::string result=snapshot ? snapshot->attribution : "";
+    if (geography_ && !geography_->credit().empty() && result!=geography_->credit()) {
+        if (!result.empty()) result+=" · ";
+        result+=geography_->credit();
+    }
+    return result;
+}
+bool RendererIf::geography_changed(double zoom) const {
+    if (!geographic_zoom_) return true;
+    if (!geography_ || *geographic_zoom_==zoom) return false;
+    const double old=*geographic_zoom_;
+    if (std::floor(old)!=std::floor(zoom) ||
+        std::upper_bound(thresholds_.begin(),thresholds_.end(),old)!=
+        std::upper_bound(thresholds_.begin(),thresholds_.end(),zoom)) return true;
+    for (const auto& [f,stops] : theme_.rules())
+        if (geographic_support(f).visibility && stops.upper_bound(old)!=stops.upper_bound(zoom)) return true;
+    return false;
+}
 bool RendererIf::set_theme(Theme theme) {
     bool supported = true;
     for (const auto& [feature, stops] : theme.rules())
         for (const auto& stop : stops)
             if (!style_support(feature).accepts(stop.second)) supported = false;
+    if (geography_ && geographic_zoom_) {
+        for (unsigned i=0;i<geographic_support_.size();++i) {
+            const auto f=static_cast<MapFeature>(i);
+            if (geographic_support_[i].visibility &&
+                theme.resolve(f,*geographic_zoom_)!=theme_.resolve(f,*geographic_zoom_)) {
+                geographic_zoom_.reset();
+                break;
+            }
+        }
+    }
     theme_ = std::move(theme);
     return supported;
 }

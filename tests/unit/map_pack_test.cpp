@@ -29,6 +29,10 @@ int main() {
     using Json = nlohmann::json;
     const auto original=Json::parse(std::ifstream(maps / "styles/openroadcode.json"));
     const auto pack = earthforge::open_map_pack(root);
+    const auto shared=earthforge::open_map_pack(root,true);
+    if (shared.regional.empty() || shared.national.empty() ||
+        shared.style.find("primary-roads")!=std::string::npos ||
+        shared.style.find("national-motorways")!=std::string::npos) return earthforge::test_failure(6);
     if (pack.boundaries != fs::canonical(maps / "boundaries") ||
         pack.style.find("mbtiles://") == std::string::npos ||
         pack.style.find("keep") == std::string::npos ||

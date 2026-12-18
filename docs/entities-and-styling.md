@@ -101,8 +101,8 @@ a new value and throws on schema or range errors. Example version 1 document
 | Backend | Runtime semantic styling | Entity presentation |
 | --- | --- | --- |
 | MapLibre | Recognized schema-2 line, fill, extrusion, background and text layers support color, opacity and visibility. Width applies to lines. Missing features report unavailable. | Ground-projected circles, heading-rotated artwork and captions when glyphs exist |
-| osgEarth | All runtime map properties unavailable | Point fallback, ellipsoid elevation, trails |
-| Cesium Native globe | All runtime map properties unavailable | Point fallback, ellipsoid elevation, trails |
+| osgEarth | Shared geographic features only | Point fallback, ellipsoid elevation, trails |
+| Cesium Native globe | Shared geographic features only | Point fallback, ellipsoid elevation, trails |
 
 Terrain is reserved in the public vocabulary. Current packs supply no terrain
 paint layer. Native hillshade visibility can be changed when present. Map
@@ -111,7 +111,7 @@ Body pitch and roll are retained for consumers and flight cameras.
 
 MapLibre binds setters to the current native layer generation and keeps
 original expression values for reset. It compares effective paint each frame.
-Property edits and zoom changes leave the renderer, style and persistent
+Native paint edits and zoom changes leave the renderer, style and persistent
 sources in place. Boundary geometry replacement and group reordering can
 still regenerate the style. The next submission rebinds the active theme.
 Image registration and source updates use the existing context. GPU window

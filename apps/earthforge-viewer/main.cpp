@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "scenario.hpp"
 #include "theme_editor.hpp"
+#ifdef EARTHFORGE_VECTOR_PACK
+#include "feature_stream.hpp"
+#endif
 #include "earthforge/scene/entity_adapters.hpp"
 #include "earthforge/datasets/map_pack.hpp"
 #include "earthforge/backends/native.hpp"
@@ -39,6 +42,7 @@ struct Options {
     unsigned seconds = 0; ///< Wall-clock benchmark duration.
     unsigned vehicle_hz = 20, aircraft_hz = 5, trail_hz = 2; ///< Recorded telemetry and trail sample rates.
     unsigned stress_entities = 0; ///< Maximum synthetic traffic inventory.
+    bool shared = false; ///< Stream shared feature tiles.
     bool editor = false; ///< Enable keyboard styling.
     bool benchmark = false; ///< Emit aggregate timing report.
     unsigned frames = 0; ///< Zero keeps the window open until quit.
@@ -67,6 +71,14 @@ Options parse(int argc, char** argv) {
         if (key == "--fit-display" || key == "--fixed-size") {
             options.fit_display = key == "--fit-display";
             continue;
+        }
+        if (key == "--shared-geography") {
+#ifdef EARTHFORGE_VECTOR_PACK
+            options.shared=true;
+            continue;
+#else
+            throw std::invalid_argument("Shared geography requires EARTHFORGE_ENABLE_VECTOR_PACK");
+#endif
         }
         if (key == "--theme-editor") { options.editor = true; continue; }
         if (key == "--pixel-probe") { options.pixel_probe = true; continue; }
@@ -547,11 +559,17 @@ struct Playback {
 };
 void run(Options options) {
     const auto startup_begin = Clock::now();
+    if (options.shared && options.pack.empty())
+        throw std::invalid_argument("--shared-geography requires --map-pack");
     MapPack pack;
     if (!options.pack.empty()) {
-        pack = open_map_pack(options.pack);
+        pack = open_map_pack(options.pack,options.shared);
         options.boundaries = pack.boundaries.string();
     }
+#ifdef EARTHFORGE_VECTOR_PACK
+    std::optional<FeatureStream> stream;
+    if (options.shared) stream.emplace(pack);
+#endif
     const auto pack_ready = Clock::now();
     Scene scene;
     scene.entities().register_icon("pointer",pointer_icon(156));
@@ -633,7 +651,7 @@ void run(Options options) {
     const auto window_ready = Clock::now();
     std::string credit;
     auto renderer = renderer_for(options.backend, pack.style, [&](std::string_view text) { credit = text;
-            if (!pack.style.empty() && !globe) credit += " · © OpenStreetMap contributors · ODbL"; },
+            if (!pack.style.empty() && !globe && text.find("OpenStreetMap")==std::string_view::npos) credit += " · © OpenStreetMap contributors · ODbL"; },
         [&](Viewport viewport, std::span<const unsigned char> image) {
             if (image.size() != 4ULL*viewport.width_px*viewport.height_px)
                 throw std::runtime_error("Incomplete MapLibre frame");
@@ -711,6 +729,9 @@ void run(Options options) {
             if (status != FlightResult::applied)
                 throw std::runtime_error("Flight pose rejected: " + std::to_string(static_cast<int>(status)));
         } else if (!controls.ground.advance_entities(scene.entities())) throw std::runtime_error("Tracking rejected");
+#ifdef EARTHFORGE_VECTOR_PACK
+        if (stream) stream->advance(*renderer,camera->view());
+#endif
         if (!scene.render(*renderer, size)) throw std::runtime_error("Backend rejected scene");
         if (globe) SDL_GL_SwapWindow(window.get());
         ++completed;

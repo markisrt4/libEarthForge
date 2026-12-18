@@ -7,6 +7,7 @@
 #include <mbgl/util/async_task.hpp>
 #include "map_renderer_frontend.hpp"
 #include "runtime_style.hpp"
+#include "geography.hpp"
 #include <mbgl/map/map.hpp>
 #include <mbgl/style/style.hpp>
 #include <mbgl/style/image.hpp>
@@ -51,6 +52,7 @@ Json style_json(Json style, const BoundarySnapshot* snapshot, const LayerOrder& 
                                 {"paint", {{"background-color","#172838"}}}});
 
     }
+    detail::geographic_layers(style);
     unsigned index = 0;
     auto boundaries = [&] {
     if (snapshot) for (const auto& region : snapshot->regions) {
@@ -274,10 +276,11 @@ public:
     }
     RendererCapabilities capabilities() const noexcept override {
         return {.styled_boundaries=true, .offscreen=!window_, .headless=!window_, .desktop_gl=true, .overlay_primitives=true,
-                .entity_icons=true, .entity_labels=base_.contains("glyphs")};
+                .entity_icons=true, .entity_labels=base_.contains("glyphs"), .geography=true};
     }
     StyleSupport style_support(MapFeature feature) const noexcept override {
-        return bindings_.support(feature);
+        const auto a=bindings_.support(feature), b=geographic_support(feature);
+        return {a.color || b.color,a.opacity || b.opacity,a.width || b.width,a.visibility || b.visibility};
     }
     CameraLimits limits() const noexcept override {
         return {0, 20, 1.4844222297453324, std::numbers::pi/3};
@@ -342,7 +345,12 @@ private:
             cached_.clear();
             loaded_ = true;
         }
-        bindings_.apply(theme(),view().zoom_level);
+        const double zoom=view().zoom_level;
+        bindings_.apply(theme(),zoom);
+        if (reload || geography_changed(zoom)) {
+            detail::publish_geography(map_->getStyle(),geography(),theme(),zoom);
+            geography_applied(zoom);
+        }
         std::array<std::vector<const OverlayPrimitive*>,15> groups;
         for (const auto& p : primitives) {
             if (p.icon) {
@@ -447,7 +455,7 @@ private:
             }
             reported_ = true;
         }
-        credit_(snapshot ? std::string_view(snapshot->attribution) : std::string_view{});
+        credit_(credits(snapshot));
         if (!window_) image_(viewport, {pixels.data.get(), pixels.bytes()});
         if (profile_ || summary_) {
             const auto end = std::chrono::steady_clock::now();

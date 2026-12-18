@@ -56,6 +56,11 @@ int main() {
     BoundaryLayer layer;
     auto decoded = provider.load();
     constexpr double pi = std::numbers::pi;
+    Geography states({retain_states(data)});
+    const auto first=states.containing({pi/360,pi/360},8);
+    if (first.size()!=1 || first.front().feature().attributes.at("GEOID")!="01" ||
+        states.containing({pi/180,pi/360},8).size()!=2 || !geographic_draws(states,{},8).empty())
+        return test_failure(50);
     // Preserve the exact source coordinates at ingress. The display layer must
     // then draw one meridian between opposite poles, never a world-wide diagonal.
     if (decoded.regions.at(0).paths != std::vector<Polyline>{{{-pi,pi/2},{pi,-pi/2}}})
