@@ -4,6 +4,45 @@ MAR-122 adds a shared, read-only scene for cartographic geometry. Two views
 can hold the same tile leases and use different cameras, themes and native
 graphics resources. No renderer has to own the geographic repository.
 
+## Ownership and migration policy
+
+Native MapLibre rendering is the production baseline. The standard viewer
+must not start the independent feature repository or remove native road and
+building paint layers. The existing `--shared-geography` switch is an
+explicit experimental comparison, not a production integration requirement.
+Do not tune its road colors to approximate the native theme as a substitute
+for delegating native base-map rendering.
+
+| Responsibility | Owner | Disposition |
+| --- | --- | --- |
+| Base-map tiles, scheduling, cache, tessellation, styling and GPU resources | MapLibre | Delegate |
+| Terrain and imagery | osgEarth | Delegate where supported |
+| 3D Tiles streaming | Cesium Native | Delegate where supported |
+| Independent MVT decoding, spatial queries and dataset metadata | EarthForge | Retain outside normal rendering |
+| FeatureRepository and generalized corridors | EarthForge | Isolate to explicit query or experimental consumers |
+| Camera contract, application overlays and diagnostics | EarthForge | Retain |
+| Routing graph and turn restrictions | Valhalla / NavigationForge | Delegate |
+| Vehicle UI and application composition | OpenRoadCode | Retain in application |
+
+Initial evidence: the viewer defaults shared streaming to false; its
+`FeatureStream` requests 25 visible tiles and 24 speculative neighbours,
+and publishes snapshots on the renderer thread. The shared styling and
+native layer replacement described below are separate from MapLibre's
+native tile pipeline. Device comparison reported changed freeway colors
+and slower interaction with shared streaming, and restored responsiveness
+with standard rendering. This establishes a path-level regression, not
+a measured root cause for each performance cost.
+
+Before removing code, inventory callers on active EarthForge, OpenRoadCode
+and NavigationForge branches, compare pinned upstream capabilities, and
+record ownership, dependencies, migration and tests for each candidate.
+No implementation is cleared for deletion by this initial review.
+Production integration must preserve native styling and interactive
+performance, avoid duplicate base-map decoding and caching, and keep
+independent queries usable without graphics or mandatory GDAL. Compare
+identical packs, themes, trajectories and devices; record frame-time
+percentiles and input-to-presentation latency, not only average FPS.
+
 ## From offline data to two views
 
 The core accepts applications' own attributed features without GDAL, a
