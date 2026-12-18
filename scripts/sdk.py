@@ -34,7 +34,7 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def identity(name):
+def identity(name, legacy=False):
     files = ["dependencies.env", IMAGE, "scripts/sdk.py", "scripts/setup_host.sh", "scripts/native_sdk.sh",
              "scripts/setup_venv.sh", "scripts/install_forge_ci.sh", f"scripts/sdk/{name}.sh",
              "cmake/NativeSDK.cmake", "cmake/sdk-probe/CMakeLists.txt"]
@@ -42,7 +42,24 @@ def identity(name):
         if name != "maplibre":
             raise ValueError("Only MapLibre is supported on Termux")
         files += ["scripts/sdk/termux-maplibre.sh", "scripts/sdk/termux-thread.patch"]
-        recipe = hashlib.sha256("".join(digest(REPO / f) for f in files).encode()).hexdigest()
+        if legacy:
+            # Only the reviewed pre-upgrade recipe is eligible for reuse.
+            def previous(path):
+                return subprocess.check_output(
+                    ["git", "-C", str(REPO), "show", f"e2eb05665125e78abc8057875430de7efcf79aff:{path}"])
+
+            old_lock = previous("dependencies.env")
+            def native_lock(data):
+                return [line for line in data.splitlines() if not line.startswith(b"FORGE_CI_")]
+
+            if native_lock(old_lock) != native_lock((REPO / "dependencies.env").read_bytes()):
+                raise ValueError("Legacy SDK native dependency pins changed")
+            hashes = [hashlib.sha256(previous(f)).hexdigest()
+                      if f in ("dependencies.env", "scripts/sdk.py") else digest(REPO / f)
+                      for f in files]
+        else:
+            hashes = [digest(REPO / f) for f in files]
+        recipe = hashlib.sha256("".join(hashes).encode()).hexdigest()
         return dict(schema=1, backend=name, revision=LOCK["MAPLIBRE_REV"], arch=ARCH,
                     recipe=recipe, compiler=termux_version(), standard="c++20", system="android",
                     abi=abi("clang++"))
@@ -52,8 +69,8 @@ def identity(name):
                 compiler="gcc-" + LOCK["NATIVE_GCC"], standard="c++20", system="linux")
 
 
-def key(name):
-    meta = identity(name)
+def key(name, legacy=False):
+    meta = identity(name, legacy)
     return f"forge-v1-{name}-{meta['revision']}-{ARCH}-{meta['recipe'][:16]}"
 
 
@@ -103,7 +120,8 @@ def verify(name, folder, expected, compiler=None):
         raise ValueError(f"{name} manifest SHA-256 mismatch")
     meta = json.loads(manifest.read_text())
     if meta["identity"] != identity(name):
-        raise ValueError(f"{name} revision, platform or recipe mismatch")
+        if not TERMUX or meta["identity"] != identity(name, legacy=True):
+            raise ValueError(f"{name} revision, platform or recipe mismatch")
     cpu = "__x86_64__" if ARCH == "amd64" else "__aarch64__"
     major, minor = LOCK["NATIVE_GLIBC"].split(".")
     required = {cpu: "1", "__linux__": "1", "__GLIBC__": major, "__GLIBC_MINOR__": minor,
@@ -186,6 +204,17 @@ def seal(name):
 def process(name, args):
     folder = ROOT / key(name)
     receipt = ROOT / (key(name) + ".sha256")
+    if TERMUX and not any((args.clean, args.source, args.seal, args.probe)):
+        if not folder.exists() and not receipt.exists():
+            try:
+                legacy_key = key(name, legacy=True)
+            except (ValueError, OSError, subprocess.CalledProcessError):
+                legacy_key = None
+            if legacy_key:
+                legacy_folder = ROOT / legacy_key
+                legacy_receipt = ROOT / (legacy_key + ".sha256")
+                if legacy_folder.exists() and legacy_receipt.is_file():
+                    folder, receipt = legacy_folder, legacy_receipt
     if args.seal:
         if os.getenv("FORGE_BUILD_STAGE") != "/out":
             raise ValueError("Sealing requires the build stage")
