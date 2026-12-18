@@ -68,9 +68,12 @@ Json style_json(Json style, const BoundarySnapshot* snapshot, const LayerOrder& 
         std::snprintf(color, sizeof color, "#%06x", static_cast<unsigned>(stroke.rgb));
         const double fraction = stroke.visible_px()/stroke.dash_length_px;
         const double period = stroke.dash_length_px / stroke.width_px;
+        const bool subdued = region.kind == BoundaryKind::country && !region.emphasized;
+        const Json opacity = subdued ? Json::array({"interpolate",Json::array({"linear"}),Json::array({"zoom"}),0,0.35,4,0.45,7,0.55,10,0.65}) : Json(stroke.opacity);
+        const Json width = subdued ? Json::array({"interpolate",Json::array({"linear"}),Json::array({"zoom"}),0,0.6,4,0.8,7,1.0,10,1.2}) : Json(stroke.width_px);
         style["layers"].push_back({{"id",id}, {"type","line"}, {"source",id},
-            {"paint", {{"line-color",std::string(color)}, {"line-opacity",stroke.opacity},
-                       {"line-width",stroke.width_px},
+            {"paint", {{"line-color",std::string(color)}, {"line-opacity",opacity},
+                       {"line-width",width},
                        {"line-dasharray",{period*fraction,period*(1-fraction)}}}}});
     }
     };

@@ -454,13 +454,16 @@ void stress_traffic(Overlays& overlays, const RecordedFrame& frame, std::size_t 
     overlays.update_aircraft(std::move(traffic));
 }
 void run(Options options) {
+    const auto startup_begin = Clock::now();
     MapPack pack;
     if (!options.pack.empty()) {
         pack = open_map_pack(options.pack);
         options.boundaries = pack.boundaries.string();
     }
+    const auto pack_ready = Clock::now();
     Scene scene;
     const auto frames = populate(scene, options);
+    const auto scene_ready = Clock::now();
     auto size = options.size;
     if (options.fit_display) {
         SDL_Rect usable{};
@@ -531,6 +534,7 @@ void run(Options options) {
             [](const char* name) { return SDL_GL_GetProcAddress(name); }};
         std::cerr << "EarthForge presentation: experimental GPU window\n";
     }
+    const auto window_ready = Clock::now();
     std::string credit;
     auto renderer = renderer_for(options.backend, pack.style, [&](std::string_view text) { credit = text;
             if (!pack.style.empty() && !globe) credit += " · © OpenStreetMap contributors · ODbL"; },
@@ -568,6 +572,13 @@ void run(Options options) {
         (camera->limits().flight ? " chase/orbit/cockpit" : " map only");
     auto start = Clock::now();
     const auto benchmark_start = start;
+    std::cerr << "EarthForge startup pack_ms=" << milliseconds(pack_ready-startup_begin)
+              << " scene_ms=" << milliseconds(scene_ready-pack_ready)
+              << " window_ms=" << milliseconds(window_ready-scene_ready)
+              << " renderer_camera_ms=" << milliseconds(start-window_ready) << '\n';
+    unsigned stable_frames=0;
+    bool timing_ready=false;
+    double startup_peak_ms=0;
     rusage usage_start{};
     const bool usage_available = getrusage(RUSAGE_SELF, &usage_start) == 0;
     std::vector<double> processing, intervals;
@@ -601,6 +612,18 @@ void run(Options options) {
         if (!scene.render(*renderer, size)) throw std::runtime_error("Backend rejected scene");
         if (globe) SDL_GL_SwapWindow(window.get());
         ++completed;
+        if (!timing_ready) {
+            const auto presented=Clock::now();
+            const double cost=milliseconds(presented-frame_start);
+            startup_peak_ms=std::max(startup_peak_ms,cost);
+            if (completed==1) std::cerr << "EarthForge startup first_present_ms=" << milliseconds(presented-startup_begin) << '\n';
+            stable_frames=presented<=deadline ? stable_frames+1 : 0;
+            if (stable_frames>=30) {
+                timing_ready=true;
+                std::cerr << "EarthForge startup timing_stable_ms=" << milliseconds(presented-startup_begin)
+                          << " frames=" << completed << " peak_processing_ms=" << startup_peak_ms << '\n';
+            }
+        }
         if (options.benchmark) {
             const auto presented = Clock::now();
             if (!previous_present) first_frame_ms = milliseconds(presented-benchmark_start);
@@ -620,13 +643,14 @@ void run(Options options) {
             start = now;
         }
         const auto title = "EarthForge | " + options.backend + " | " + std::to_string(fps) +
-            " FPS | " + controls.mode + " | " + credit + " | " + capabilities;
+            " FPS | " + (timing_ready ? "" : "warming | ") + controls.mode + " | " + credit + " | " + capabilities;
         if (previous_title != title) {
             SDL_SetWindowTitle(window.get(), title.c_str());
             previous_title = title;
         }
         std::this_thread::sleep_until(deadline);
     }
+    if (!timing_ready) std::cerr << "EarthForge startup timing not stable before exit; frames=" << completed << " peak_processing_ms=" << startup_peak_ms << '\n';
     if (options.benchmark) {
         const double elapsed = std::chrono::duration<double>(Clock::now()-benchmark_start).count();
         std::cerr << "===== EarthForge benchmark =====\n"
