@@ -501,7 +501,7 @@ void run(Options options) {
         gl_window ? SDL_GL_CreateContext(window.get()) : nullptr, SDL_GL_DeleteContext);
     require_sdl(!gl_window || bool(context));
     if (!gl_window) require_sdl(SDL_GetWindowSurface(window.get()) != nullptr);
-    bool probed=false;
+    unsigned probe_frame=0;
     std::optional<MapWindow> host;
     if (options.gpu_window) {
         if (SDL_GL_SetSwapInterval(0) != 0)
@@ -527,7 +527,7 @@ void run(Options options) {
         host = MapWindow{
             [&, disable_srgb] { require_sdl(SDL_GL_MakeCurrent(window.get(), context.get()) == 0); if (options.linear_window) disable_srgb(0x8DB9); },
             [&] { SDL_GL_MakeCurrent(window.get(), nullptr); },
-            [&] { if (options.pixel_probe && !probed) { probe_gpu(size); probed=true; } paint_gpu(size, options.touch_controls); SDL_GL_SwapWindow(window.get()); },
+            [&] { if (options.pixel_probe && (++probe_frame==1 || probe_frame==60 || probe_frame==120)) { std::cerr << "Probe frame=" << probe_frame << '\n'; probe_gpu(size); } paint_gpu(size, options.touch_controls); SDL_GL_SwapWindow(window.get()); },
             [](const char* name) { return SDL_GL_GetProcAddress(name); }};
         std::cerr << "EarthForge presentation: experimental GPU window\n";
     }
@@ -537,7 +537,7 @@ void run(Options options) {
         [&](Viewport viewport, std::span<const unsigned char> image) {
             if (image.size() != 4ULL*viewport.width_px*viewport.height_px)
                 throw std::runtime_error("Incomplete MapLibre frame");
-            if (options.pixel_probe && !probed) { probe_pixels(viewport,image.data(),false,"headless"); probed=true; }
+            if (options.pixel_probe && (++probe_frame==1 || probe_frame==60 || probe_frame==120)) { std::cerr << "Probe frame=" << probe_frame << '\n'; probe_pixels(viewport,image.data(),false,"headless"); }
             auto* surface = SDL_GetWindowSurface(window.get());
             require_sdl(surface != nullptr);
             if (surface->w != static_cast<int>(viewport.width_px) ||

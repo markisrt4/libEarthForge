@@ -164,11 +164,16 @@ class WindowBackend final : public mbgl::gl::RendererBackend, public mbgl::gfx::
         explicit Resource(WindowBackend& owner) : owner_(owner) {}
         void bind() override {
             owner_.setFramebufferBinding(0);
+            owner_.linearize_window_writes();
             owner_.setViewport(0, 0, owner_.getSize());
         }
         void swap() override { owner_.swap_window(); }
     };
     MapWindow host_;
+    bool linear_writes_ = false;
+    void linearize_window_writes() {
+        if (linear_writes_) glDisable(0x8DB9); // GL_FRAMEBUFFER_SRGB_EXT
+    }
     double swap_ms_ = 0;
     std::size_t swaps_ = 0;
     void swap_window() {
@@ -187,10 +192,16 @@ public:
           host_(std::move(host)) {
         if (!host_.activate || !host_.deactivate || !host_.swap || !host_.proc)
             throw std::invalid_argument("Incomplete MapLibre window callbacks");
+        host_.activate();
+        const auto* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
+        linear_writes_ = extensions && std::string_view(extensions).find("GL_EXT_sRGB_write_control") != std::string_view::npos;
+        linearize_window_writes();
+        host_.deactivate();
+        std::fprintf(stderr, "MapLibre window linear writes=%d\n", int(linear_writes_));
     }
     mbgl::gfx::Renderable& getDefaultRenderable() override { return *this; }
     void resize(mbgl::Size value) { size = value; }
-    void activate() override { host_.activate(); }
+    void activate() override { host_.activate(); linearize_window_writes(); }
     void deactivate() override { host_.deactivate(); }
     mbgl::gl::ProcAddress getExtensionFunctionPointer(const char* name) override {
         return reinterpret_cast<mbgl::gl::ProcAddress>(host_.proc(name));
