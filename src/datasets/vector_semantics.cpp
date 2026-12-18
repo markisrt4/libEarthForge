@@ -29,12 +29,6 @@ template <class T> std::optional<T> number(const Tags& tags, const char* key) {
         return {};
     return value;
 }
-/** @brief Assign typed metadata and zoom limits from vector attributes.
- * @param f Feature to populate.
- * @param layer MVT layer name.
- * @param corridors Restrict transport to major corridors.
- * @return Whether to retain this feature.
- */
 bool classify(GeographicFeature& f, std::string_view layer, bool corridors) {
     const auto& t = f.attributes;
     const auto kind = tag(t, "class");
