@@ -1,7 +1,10 @@
 #pragma once
 #include "earthforge/datasets/tile.hpp"
 #include "earthforge/interfaces/boundary_provider_if.hpp"
-#include "earthforge/layers/theme.hpp"
+#include "earthforge/geography/map_feature.hpp"
+#include <map>
+#include <optional>
+#include <string>
 #include <memory>
 #include <variant>
 

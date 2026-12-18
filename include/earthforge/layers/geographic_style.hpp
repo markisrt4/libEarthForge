@@ -1,4 +1,5 @@
 #pragma once
+#include "earthforge/layers/theme.hpp"
 #include "earthforge/geography/feature_model.hpp"
 
 namespace earthforge {
