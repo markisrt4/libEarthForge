@@ -1,4 +1,4 @@
-#include "earthforge/geography/features.hpp"
+#include "earthforge/geography/feature_model.hpp"
 #include "earthforge/layers/boundary_layer.hpp"
 #include <algorithm>
 #include <cmath>
