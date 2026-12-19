@@ -216,3 +216,29 @@
 +    ENDIF()
  ENDIF()
  
+--- a/include/osg/Plane
++++ b/include/osg/Plane
+@@ -242,5 +242,4 @@
+             int noAbove = 0;
+             int noBelow = 0;
+-            int noOn = 0;
+             for(std::vector<Vec3f>::const_iterator itr=vertices.begin();
+                 itr != vertices.end();
+@@ -250,5 +249,4 @@
+                 if (d>0.0f) ++noAbove;
+                 else if (d<0.0f) ++noBelow;
+-                else ++noOn;
+             }
+ 
+@@ -271,5 +269,4 @@
+             int noAbove = 0;
+             int noBelow = 0;
+-            int noOn = 0;
+             for(std::vector<Vec3d>::const_iterator itr=vertices.begin();
+                 itr != vertices.end();
+@@ -279,5 +276,4 @@
+                 if (d>0.0) ++noAbove;
+                 else if (d<0.0) ++noBelow;
+-                else ++noOn;
+             }
+ 
