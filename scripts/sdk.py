@@ -16,7 +16,7 @@ import tempfile
 REPO = Path(__file__).resolve().parents[1]
 LOCK = dict(line.split("=", 1) for line in (REPO / "dependencies.env").read_text().splitlines()
             if line and not line.startswith("#"))
-LAYOUT = {"maplibre": ["source", "lib"], "osgearth": ["prefix"], "cesium": ["prefix", "deps"]}
+LAYOUT = {"openscenegraph": ["prefix"], "maplibre": ["source", "lib"], "osgearth": ["prefix"], "cesium": ["prefix", "deps"]}
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(REPO / "scripts/sdk"))
 from host import ARCH, TERMUX, CC, CXX, query, report, resources, select_cpu_profile, arm64_lse_available
@@ -335,6 +335,20 @@ def process(name, args):
             if args.legacy:
                 raise
     receipt = ROOT / (folder.name + ".sha256")
+    if args.recover:
+        if args.dry_run:
+            print("recover", folder)
+            return
+        if receipt.exists() or receipt.is_symlink():
+            raise ValueError("Receipt already exists; use --verify")
+        expected = args.sha256
+        verify(name, folder, expected, args.compiler)
+        with tempfile.TemporaryDirectory() as tmp:
+            qualify(name, folder, Path(tmp) / "probe", args)
+        verify(name, folder, expected, args.compiler)
+        publish_receipt(receipt, expected)
+        print(f"PASS: SDK receipt recovered: {receipt}")
+        return
     if args.adopt_workspace and (folder.exists() or receipt.exists()):
         raise ValueError("SDK already selected. Verify it before attempting adoption in another root.")
     if args.rebuild and (folder.exists() or receipt.exists()):
@@ -474,7 +488,6 @@ def process(name, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     global NATIVE, CPU_PROFILE
-    LAYOUT["openscenegraph"] = ["prefix"]
     parser.add_argument("--profile", choices=("portable", "arm64-lse"), help="CPU optimization profile (default: portable)")
     parser.add_argument("--native", action="store_true", help="Use local toolchain on Linux")
     parser.add_argument("--legacy", action="store_true", help="Select a reviewed v1 receipt read-only")
@@ -491,7 +504,7 @@ def main():
     parser.add_argument("--jobs", type=int)
     parser.add_argument("--all", action="store_true")
     actions = parser.add_mutually_exclusive_group()
-    for action in ("status", "verify", "clean", "paths", "probe", "qualify", "seal"):
+    for action in ("status", "verify", "clean", "paths", "probe", "qualify", "seal", "recover"):
         actions.add_argument("--" + action, action="store_true",
                              help=argparse.SUPPRESS if action in ("seal",) else None)
     actions.add_argument("--run", nargs=argparse.REMAINDER, help="Run a native globe consumer with scoped SDK paths")
@@ -562,8 +575,13 @@ def main():
                      args.verify, args.paths, args.export, args.dry_run)) or
                 (args.adopt_workspace and args.rebuild) or (args.max_compile or 0) < 0):
             parser.error("Select one native globe build and a nonnegative budget")
-    if args.sha256 and not (args.source or args.verify):
-        parser.error("--sha256 requires --import or --verify")
+    if args.recover and (len(names) != 1 or names[0] not in globe.UPSTREAM
+                         or not native(names[0]) or args.legacy or args.adopt_workspace
+                         or args.rebuild or args.max_compile is not None
+                         or not re.fullmatch(r"[0-9a-f]{64}", args.sha256 or "")):
+        parser.error("--recover requires one native globe SDK and --sha256 MANIFEST_DIGEST")
+    if args.sha256 and not (args.source or args.verify or args.recover):
+        parser.error("--sha256 requires --import, --verify or --recover")
     if args.source and (not args.sha256 or len(names) != 1):
         parser.error("Import requires one backend, --import DIR and --sha256 MANIFEST_DIGEST")
     failed = False
