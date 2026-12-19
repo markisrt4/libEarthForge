@@ -278,6 +278,17 @@ def build_sdk(name, work, stage, meta, osg, args, abi):
         raise ValueError("Compiler command fingerprint changed. Use a fresh workspace.")
     if adopting and not previous and not args.commands_sha256:
         raise ValueError("Review ninja -t commands and repeat with --commands-sha256 DIGEST")
+    if profile == "arm64-lse":
+        marker = build / ".forge-cpu-profile"
+        if marker.is_symlink():
+            raise ValueError("Unsafe CPU profile marker")
+        if marker.exists():
+            if marker.read_text().strip() != profile + ":" + fingerprint:
+                raise ValueError("CPU profile provenance mismatch")
+        elif any(build.rglob("*.o")) or (build / ".ninja_log").exists():
+            raise ValueError("Existing objects lack CPU profile provenance")
+        else:
+            marker.write_text(profile + ":" + fingerprint + "\n")
     bind_atomic_workspace(build, config)
     record.write_text(fingerprint + "\n")
     run("cmake", "--build", build, "--parallel", env["BUILD_JOBS"], env=env)
