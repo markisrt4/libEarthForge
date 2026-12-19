@@ -394,6 +394,7 @@ def process(name, args):
                     if name in globe.UPSTREAM:
                         osg = ROOT / key("openscenegraph") / "prefix" if name == "osgearth" else None
                         build_info = globe.build_sdk(name, work, stage, producer, osg, args, abi)
+                        qualification.normalize_termux_runpaths(stage / "prefix")
                     else:
                         env = dict(os.environ, FORGE_BUILD_STAGE=str(stage), FORGE_NATIVE_WORK=str(work))
                         recipe = "termux-maplibre.sh" if TERMUX else "maplibre.sh"
