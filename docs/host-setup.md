@@ -3,7 +3,7 @@
 Use [container provisioning](native-infrastructure.md) by default. These optional
 host instructions require prior explicit approval for every system change.
 Ubuntu 24.04 is the baseline. The scripts support apt-based Debian and Ubuntu
-hosts with matching tool versions. Native Termux is outside this installer.
+hosts with matching tool versions. For native Termux and local Linux SDKs see [native qualification](native-qualification.md).
 Run from the repository root. Review the package list before provisioning.
 
 ```bash
@@ -20,7 +20,7 @@ Use `--core` for a minimal installation. Combine `--extended`, `--navigation`,
 The graphics groups supply SDL2 and OS prerequisites. The [viewer guide](viewer.md)
 covers SDK provisioning at the revisions in [dependencies.env](../dependencies.env).
 Application configuration never fetches an SDK.
-The JSON and OpenSceneGraph pins record reference versions. Apt resolves
+Native OpenSceneGraph uses the locked source revision. The container uses distribution OpenSceneGraph. Apt resolves
 distribution security revisions and CMake accepts compatible packages.
 
 ## Navigation environment

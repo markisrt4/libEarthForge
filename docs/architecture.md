@@ -164,7 +164,9 @@ dash distances depend on the camera and are recomputed by the globe renderer.
 
 The [shared SDK lifecycle](native-infrastructure.md) separates the networked
 producer, immutable artifacts, offline consumers and viewer deployment.
-One lock and one recipe per engine feed both local and CI builds. Application
+The [native globe path](native-qualification.md) records the verified OpenSceneGraph
+manifest in osgEarth's identity. Both use one locked Ninja lifecycle. CMake
+selects the same OSG prefix for EarthForge and the osgEarth consumer probe. Application
 configuration checks content and compiler compatibility before loading vendor
 configuration. A platform or recipe change selects another artifact directory.
 

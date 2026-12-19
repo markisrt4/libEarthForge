@@ -13,7 +13,9 @@ This change is confined to EarthForge. Other repositories can adopt the artifact
 without modifying the producer. Existing ORC scripts remain untouched. Unsealed
 build trees and arbitrary parent targets cannot establish the required provenance.
 
-## Producer and lifecycle
+## Container producer and lifecycle
+
+For the direct Linux or Termux workflow see [native qualification](native-qualification.md).
 
 Use Python 3.11+ on native Linux x86-64 or ARM64. Building needs Docker or
 Podman. Set CONTAINER_ENGINE=podman for rootless Podman. Use BUILD_JOBS to set
@@ -48,8 +50,7 @@ exports and engine caches alone. Stop active consumers first.
 ## Artifact contract
 
 [dependencies.env](../dependencies.env) pins source commits, vcpkg, the Ubuntu
-multi-platform digest, apt snapshot and GCC version. A recipe fingerprint also
-covers the driver, container, installer and CMake integration. Producers use the
+multi-platform digest, apt snapshot and GCC version. The container identity includes the selected recipe, base, snapshot, toolchain and applicable source pins. Producers use the
 local image ID resolved after image creation. Each payload records that ID,
 platform, compiler version, glibc and libstdc++ ABI, file SHA-256 values and
 relative symlink targets. A staged link probe must succeed before promotion.

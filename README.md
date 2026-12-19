@@ -13,7 +13,10 @@ See [generic entities, themes and maintainer validation](docs/entities-and-styli
 
 The C++20 static core provides scene management, orbit, tilt, screen-relative ground pan, vehicle and aircraft tracking, heading-aware marker geometry, WGS84 polylines, boundary topology, validated layers and common styling. `RendererIf` and `CameraIf` define frame submission and map camera control. An optional offline GeoJSON adapter reads the OpenRoadCode boundary schema. Optional native boundary prototypes await maintainer validation. Python bindings remain planned.
 
-## Container-first provisioning
+## SDK provisioning
+
+See [native Linux and Termux setup](docs/native-qualification.md) for local
+builds, workspace adoption, offline qualification and physical-device commands.
 
 See the [native SDK workflow](docs/native-infrastructure.md) for pinned Linux
 builders, importing verified SDKs, lifecycle commands and viewer packaging.
