@@ -59,6 +59,18 @@ def container_v1(name):
                 compiler="gcc-" + LOCK["NATIVE_GCC"], standard="c++20", system="linux")
 
 
+def publish_receipt(receipt, expected):
+    """Publish under the SDK lock without requiring Android hard links."""
+    with receipt.open("x") as stream:
+        try:
+            stream.write(expected + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        except OSError:
+            receipt.unlink()
+            raise
+
+
 def native(name):
     return name == "openscenegraph" or (NATIVE and name != "cesium")
 
@@ -422,11 +434,9 @@ def process(name, args):
             verify(name, stage, expected)
             if folder.exists() or folder.is_symlink() or receipt.exists() or receipt.is_symlink():
                 raise ValueError("Refusing to overwrite an existing SDK or receipt")
-            pin = Path(tmp) / "pin"
-            pin.write_text(expected + "\n")
             stage.rename(folder)
             try:
-                os.link(pin, receipt)
+                publish_receipt(receipt, expected)
             except OSError:
                 folder.rename(stage)
                 raise
