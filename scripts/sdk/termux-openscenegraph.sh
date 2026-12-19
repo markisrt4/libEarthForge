@@ -105,6 +105,14 @@ cmake -S "$src" -B "$build" -G Ninja \
     -DBUILD_OSG_EXAMPLES=OFF \
     -DDYNAMIC_OPENSCENEGRAPH=ON -DOSG_GL_PROFILE=GL2 \
     -DOSG_WINDOWING_SYSTEM=X11 "${launcher[@]}"
+if [[ "${FORGE_ADOPT_WORKSPACE:-0}" == 1 ]]; then
+    plan="$(ninja -C "$build" -n)"
+    printf '%s\n' "$plan"
+    if grep -Eq 'Building (CXX|C) object' <<< "$plan"; then
+        echo "Adoption requires recompilation; stopping before build" >&2
+        exit 1
+    fi
+fi
 cmake --build "$build" --parallel "$jobs"
 cmake --install "$build"
 mkdir -p "$FORGE_BUILD_STAGE/licenses"
