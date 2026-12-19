@@ -3,9 +3,11 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("sdk", ROOT / "scripts/sdk.py")
@@ -14,6 +16,104 @@ spec.loader.exec_module(sdk)
 
 
 class Lifecycle(unittest.TestCase):
+    def test_platform_diagnostics(self):
+        data = json.loads(subprocess.check_output([ROOT / "scripts/setup_native.sh", "--doctor"]))
+        self.assertEqual(data["arch"], sdk.ARCH)
+        self.assertGreaterEqual(data["cores"], data["recommended_jobs"])
+        self.assertGreater(data["recommended_jobs"], 0)
+        self.assertIn("x11", data["libraries"])
+        self.assertIn("ccache", data["tools"])
+
+    def test_termux_plan(self):
+        env = dict(os.environ, PREFIX="/data/data/com.termux/files/usr", TERMUX_VERSION="test")
+        plan = subprocess.check_output([ROOT / "scripts/setup_host.sh", "--osgearth", "--print"],
+                                       text=True, env=env)
+        self.assertIn("Plan only", plan)
+        self.assertIn("libxinerama", plan)
+        self.assertNotIn("build-essential", plan)
+        self.assertNotIn("sudo", plan)
+
+    def test_isolated_identities(self):
+        with mock.patch.object(sdk, "NATIVE", True), mock.patch.object(sdk, "abi", return_value={}), \
+                mock.patch.object(sdk, "compiler_version", return_value="test"), \
+                mock.patch.object(sdk, "query", return_value="1"):
+            first = sdk.key("openscenegraph")
+            with mock.patch.dict(sdk.LOCK, FORGE_CI_VERSION="other", OSGEARTH_REV="other"):
+                self.assertEqual(first, sdk.key("openscenegraph"))
+            with mock.patch.dict(sdk.LOCK, OPENSCENEGRAPH_REV="other"):
+                self.assertNotEqual(first, sdk.key("openscenegraph"))
+            with mock.patch.object(sdk, "osg_dependency", return_value={"manifest_sha256": "a"}) as dep:
+                earth = sdk.key("osgearth")
+                dep.return_value = {"manifest_sha256": "b"}
+                self.assertNotEqual(earth, sdk.key("osgearth"))
+
+    def test_absent_osg_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sdk, "ROOT", Path(tmp)), \
+                mock.patch.object(sdk, "key", return_value="fixture"):
+            with self.assertRaisesRegex(ValueError, "receipt"):
+                sdk.osg_dependency()
+
+    def test_unsafe_links(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "link").symlink_to(ROOT)
+            with self.assertRaisesRegex(ValueError, "Non-relocatable"):
+                sdk.inventory(folder)
+
+    def test_adoption_rejects_wrong_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work / "CMakeCache.txt").write_text("CMAKE_HOME_DIRECTORY:INTERNAL=/unrelated\n")
+            with self.assertRaisesRegex(ValueError, "CMAKE_HOME_DIRECTORY"):
+                sdk.globe.check_cache(work / "source", work, "openscenegraph", None, sdk.abi)
+
+    def test_candidate_and_relocation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            candidate = work / "libosg.so"
+            sealed = work / "sealed"
+            candidate.write_bytes(b"abc")
+            sealed.write_bytes(b"abc")
+            self.assertTrue(sdk.globe.same_file(candidate, sealed))
+            sealed.write_bytes(b"xyz")
+            self.assertFalse(sdk.globe.same_file(candidate, sealed))
+            prefix = work / "prefix"
+            prefix.mkdir()
+            cache = {lib.upper() + "_LIBRARY_RELEASE": str(work / f"lib{lib}.so")
+                     for lib in sdk.globe.COMPONENTS}
+            target = prefix / "targets.cmake"
+            target.write_text(str(candidate))
+            sdk.globe.relocate(prefix, cache, work, work / "osg")
+            self.assertEqual(target.read_text(), "${OSG_DIR}/lib/libosg.so")
+
+    def test_graph_rejects_regeneration_and_over_budget(self):
+        for plan in ("cmake --regenerate-during-build", "c++ -c sample.cpp"):
+            with mock.patch.object(sdk.globe, "output", side_effect=["command", plan]):
+                with self.assertRaises(ValueError):
+                    sdk.globe.inspect_graph(ROOT, 0)
+
+    @unittest.skipUnless(shutil.which("ninja") and shutil.which("c++"), "Ninja and C++ required")
+    def test_incremental_ninja(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work / "test.cpp").write_text("int value;\n")
+            (work / "build.ninja").write_text(
+                "rule cc\n  command = c++ -std=c++17 -c $in -o $out\nbuild test.o: cc test.cpp\n")
+            with self.assertRaisesRegex(ValueError, "budget"):
+                sdk.globe.inspect_graph(work, 0)
+            signature = sdk.globe.inspect_graph(work, 1)
+            subprocess.run(["ninja", "-C", work], check=True)
+            self.assertEqual(signature, sdk.globe.inspect_graph(work, 0))
+
+    def test_shutdown_failure_is_not_hidden_by_retry(self):
+        args = mock.Mock(seconds=1, repeat=2)
+        with mock.patch.object(subprocess, "run", side_effect=[mock.Mock(returncode=-11),
+                                                              mock.Mock(returncode=0)]) as run:
+            with self.assertRaisesRegex(ValueError, "-11"):
+                sdk.qualification.graphics(["probe"], args, {}, ROOT)
+            self.assertEqual(run.call_count, 2)
+
+    @unittest.skipIf(sdk.NATIVE, "Container identity fixture")
     def test_workspace_identity(self):
         first = sdk.workspace("maplibre", "sha256:" + "a"*64)
         self.assertEqual(first, sdk.workspace("maplibre", "sha256:" + "a"*64))
@@ -21,6 +121,7 @@ class Lifecycle(unittest.TestCase):
         self.assertNotEqual(first, sdk.workspace("osgearth", "sha256:" + "a"*64))
         self.assertTrue(first.is_relative_to(sdk.ROOT / "work"))
 
+    @unittest.skipIf(sdk.NATIVE, "Container ABI fixture")
     def test_import_integrity_and_cleanup(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "source"

@@ -2,6 +2,10 @@ name: Forge native quality
 on:
   workflow_dispatch:
     inputs:
+      globe:
+        description: Approve native globe dependencies and offline SDK qualification on both Linux runners
+        type: boolean
+        default: false
       native:
         description: Provision and check native SDKs and viewers
         required: false
@@ -85,3 +89,43 @@ jobs:
             build/sdk.tar.gz
             build/manifest.sha256
           if-no-files-found: error
+  globe:
+    if: github.event_name == 'workflow_dispatch' && inputs.globe
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    env:
+      EARTHFORGE_NATIVE: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Provision explicitly selected runner
+        run: scripts/setup_host.sh --osgearth --install
+      - name: Verify native globe lifecycle and relocated consumers
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/usr/bin:$PATH"
+          scripts/setup_native.sh --doctor
+          python3 -IB tests/sdk_lifecycle.py
+          for backend in openscenegraph osgearth; do
+            scripts/setup_native.sh --"$backend" 2>&1 | tee "$RUNNER_TEMP/$backend.log"
+            scripts/setup_native.sh --"$backend" --verify
+          done
+          export EARTHFORGE_SDK_ROOT="$RUNNER_TEMP/relocated"
+          mkdir -p "$EARTHFORGE_SDK_ROOT"
+          mv .sdk/forge-v1-* "$EARTHFORGE_SDK_ROOT/"
+          for backend in openscenegraph osgearth; do
+            scripts/setup_native.sh --"$backend" --qualify 2>&1 | tee "$RUNNER_TEMP/$backend-relocated.log"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: globe-qualification-${{ matrix.runner }}
+          path: |
+            ${{ runner.temp }}/openscenegraph*.log
+            ${{ runner.temp }}/osgearth*.log
