@@ -13,7 +13,7 @@ import threading
 import zipfile
 
 from globe import COMPONENTS, output, run
-from host import ARCH, CXX, PREFIX, TERMUX, query
+from host import ARCH, CXX, PREFIX, TERMUX, query, select_cpu_profile
 
 PROBES = Path(__file__).resolve().parents[2] / "cmake/sdk-probe"
 PLUGINS = {"openscenegraph": "png jpeg tiff gif gdal freetype curl gz zip".split(),
@@ -154,6 +154,8 @@ def runtime_env(prefixes):
 
 
 def probe(name, folder, osg, build, args):
+    profile = select_cpu_profile()
+    flags = ["-DCMAKE_CXX_FLAGS=-march=armv8-a+lse"] if profile == "arm64-lse" else []
     earth = name == "osgearth"
     prefix = folder / "prefix"
     integrity(name, prefix, ARCH)
@@ -162,7 +164,7 @@ def probe(name, folder, osg, build, args):
     env.update(NO_PROXY="127.0.0.1", no_proxy="127.0.0.1", PROJ_NETWORK="OFF")
     run("cmake", "-S", PROBES / "openscenegraph", "-B", build, "-G", "Ninja",
         "-DCMAKE_CXX_COMPILER=" + CXX, "-DOSG_DIR=" + str(prefixes[0]),
-        "-DEARTH_PREFIX=" + (str(prefix) if earth else ""), env=env)
+        "-DEARTH_PREFIX=" + (str(prefix) if earth else ""), *flags, env=env)
     run("cmake", "--build", build, "--parallel", "1", env=env)
     binary = build / "osg_probe"
     run(build / "plane_probe", env=env, timeout=30)
