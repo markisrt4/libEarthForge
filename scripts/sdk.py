@@ -383,6 +383,9 @@ def process(name, args):
                 tools = ["git", "cmake", "ninja", "pkg-config", CC, CXX]
                 if name in globe.UPSTREAM:
                     tools.append("readelf")
+                    if TERMUX:
+                        tools.append("patchelf")
+                    qualification.check_image_dependencies()
                 missing = [tool for tool in tools if not shutil.which(tool)]
                 if missing:
                     raise ValueError(f"Missing {', '.join(missing)}. Review scripts/setup_host.sh --{name} --print")
