@@ -274,8 +274,11 @@ def qualify(name, folder, build, args):
         run("cmake", "-S", REPO / "cmake/sdk-probe", "-B", build, "-G", "Ninja",
             "-DBACKEND=maplibre", "-DCMAKE_BUILD_TYPE=Release",
             "-DCMAKE_CXX_COMPILER=" + ("clang++" if TERMUX else CXX), env=env)
+        print("PASS MapLibre C++20 consumer link", flush=True)
         if args.graphics:
             qualification.map_graphics(build, args, env)
+        else:
+            print("SKIP graphics (requires --qualify --graphics)")
     else:
         osg = ROOT / key("openscenegraph") if name == "osgearth" else folder
         qualification.probe(name, folder, osg, build, args)
@@ -319,7 +322,7 @@ def process(name, args):
     if stage_probe:
         folder = Path("/out")
         expected = digest(folder / "manifest.json")
-    elif receipt.exists() or folder.exists() or args.verify or args.status or args.paths or args.export or args.probe or args.qualify or args.legacy:
+    elif receipt.exists() or folder.exists() or args.verify or args.status or args.paths or args.export or args.probe or args.qualify or args.legacy or args.run:
         if receipt.is_symlink() or not receipt.is_file():
             raise ValueError(f"{name} absent or incomplete: {folder.name}")
         expected = receipt.read_text().strip()
@@ -387,6 +390,11 @@ def process(name, args):
     if args.qualify or (args.probe and native(name)):
         with tempfile.TemporaryDirectory() as tmp:
             qualify(name, folder, Path(tmp) / "probe", args)
+    if args.run:
+        roots = [folder / "prefix"]
+        if name == "osgearth":
+            roots.insert(0, ROOT / key("openscenegraph") / "prefix")
+        os.execvpe(args.run[0], args.run, qualification.runtime_env(roots))
     if args.export:
         destination = args.export.resolve()
         if destination.is_relative_to(folder):
@@ -421,6 +429,7 @@ def main():
     for action in ("status", "verify", "clean", "paths", "probe", "qualify", "seal"):
         actions.add_argument("--" + action, action="store_true",
                              help=argparse.SUPPRESS if action in ("seal",) else None)
+    actions.add_argument("--run", nargs=argparse.REMAINDER, help="Run a native globe consumer with scoped SDK paths")
     actions.add_argument("--export", type=Path)
     actions.add_argument("--import", dest="source", type=Path)
     parser.add_argument("--sha256")
@@ -449,7 +458,13 @@ def main():
     if not re.fullmatch("[1-9][0-9]*", jobs):
         parser.error("Expected positive --jobs or BUILD_JOBS")
     os.environ["BUILD_JOBS"] = jobs
-    names = [name for name in LAYOUT if (args.all and name != "openscenegraph") or getattr(args, name)]
+    defaults = ["maplibre", "openscenegraph", "osgearth"] if NATIVE else ["maplibre", "osgearth", "cesium"]
+    names = [name for name in ("maplibre", "openscenegraph", "osgearth", "cesium")
+             if (args.all and name in defaults) or getattr(args, name)]
+    if args.run is not None and (not args.run or len(names) != 1 or names[0] not in globe.UPSTREAM
+                                 or not native(names[0]) or args.adopt_workspace or args.rebuild
+                                 or args.max_compile is not None):
+        parser.error("--run requires one native globe SDK and a command")
     if not names or ((args.clean or args.export) and len(names) != 1):
         parser.error("Select SDKs explicitly. Cleanup accepts exactly one backend.")
     if args.legacy and (args.clean or args.source or args.seal or args.probe or args.qualify):
@@ -478,7 +493,7 @@ def main():
     for name in names:
         try:
             if args.clean or args.source or not any((args.status, args.verify, args.probe, args.qualify,
-                                                       args.paths, args.seal, args.export, args.dry_run)):
+                                                       args.paths, args.seal, args.export, args.dry_run, args.run)):
                 if not args.dry_run:
                     import fcntl
                     ROOT.mkdir(parents=True, exist_ok=True)

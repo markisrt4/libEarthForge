@@ -32,14 +32,14 @@ if [[ -n ${PREFIX:-} && ( -n ${TERMUX_VERSION:-} || $PREFIX == */com.termux/file
     termux=1
     packages=(clang cmake ninja git pkg-config ca-certificates curl python ccache binutils)
     if (( extended || navigation )); then packages+=(nlohmann-json); fi
-    if (( quality )); then packages+=(doxygen graphviz clang-tools); fi
+    if (( quality )); then packages+=(doxygen graphviz); fi
     if (( maplibre || globe )); then
-        packages+=(mesa libx11 libxinerama libxrandr sdl2 libpng libjpeg-turbo libwebp
-                   freetype fontconfig libcurl libsqlite zlib)
+        packages+=(mesa mesa-dev libx11 libxinerama libxrandr sdl2 libpng libjpeg-turbo libwebp
+                   freetype fontconfig fontconfig-utils libcurl libsqlite zlib)
     fi
-    if (( maplibre )); then packages+=(libicu libuv harfbuzz wayland); fi
+    if (( maplibre )); then packages+=(libicu libuv harfbuzz libwayland); fi
     if (( globe )); then
-        packages+=(python-pillow libtiff giflib gdal geos proj protobuf libzip glm libxml2 openssl libiconv)
+        packages+=(python-pillow libtiff giflib gdal libgeos proj libprotobuf protobuf libzip glm libxml2 openssl libiconv)
     fi
 else
     if (( extended )); then packages+=(nlohmann-json3-dev); fi

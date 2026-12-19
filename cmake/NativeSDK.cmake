@@ -29,6 +29,7 @@ function(earthforge_paths backend count result)
     file(SHA256 "${folder}/manifest.json" configured_digest)
     add_custom_target(earthforge_verify_${backend}
       COMMAND "${CMAKE_COMMAND}" -E env "EARTHFORGE_SDK_ROOT=${store}"
+        "EARTHFORGE_NATIVE=$ENV{EARTHFORGE_NATIVE}"
         "${sdk_python}" -I "${driver}" "--${backend}" --verify --sha256 "${configured_digest}"
         --compiler "${CMAKE_CXX_COMPILER}" "--flags=${flags}"
       VERBATIM)
@@ -60,7 +61,7 @@ function(earthforge_maplibre_sdk)
     endif()
     target_link_libraries(mbgl-core INTERFACE "${build}/${archive}")
   endforeach()
-  if(DEFINED ENV{TERMUX_VERSION})
+  if(DEFINED ENV{TERMUX_VERSION} OR "$ENV{PREFIX}" MATCHES "/com.termux/files/usr$")
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(termux_graphics REQUIRED IMPORTED_TARGET egl glesv2 gl libcurl libuv
       libjpeg libwebp icu-uc icu-i18n libpng zlib)

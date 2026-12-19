@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <cmath>
 #include <cstdlib>
-#include <dlfcn.h>
 #include <osg/Geode>
 #include <osg/ShapeDrawable>
 #include <osgDB/ReadFile>
@@ -10,7 +9,10 @@
 #include <osgViewer/Viewer>
 #ifdef WITH_EARTH
 #include <osgEarth/Common>
+#include <osgEarth/ElevationLayer>
+#include <osgEarth/ImageLayer>
 #include <osgEarth/Layer>
+#include <osgEarth/TileKey>
 #include <osgEarth/Map>
 #include <osgEarth/MapNode>
 #endif
@@ -35,12 +37,28 @@ void decode(const std::string& file) {
 #ifdef WITH_EARTH
 osg::ref_ptr<osg::Node> globe() {
     auto root = osgDB::readRefNodeFile("local.earth");
+    if (!root)
+        throw std::runtime_error("Local .earth reader failed");
     auto* node = osgEarth::MapNode::findMapNode(root.get());
     if (!node || !node->open() || node->getMap()->getNumLayers() < 2)
         throw std::runtime_error("Could not open offline globe");
     for (unsigned i = 0; i < 2; ++i)
         if (!node->getMap()->getLayerAt(i)->isOpen())
             throw std::runtime_error("Local GDAL layer unavailable");
+    auto* map = node->getMap();
+    auto* imagery = map->getLayerByName<osgEarth::ImageLayer>("local");
+    auto* terrain = map->getLayerByName<osgEarth::ElevationLayer>("height");
+    if (!imagery || !terrain)
+        throw std::runtime_error("Incorrect GDAL layer types");
+    const osgEarth::TileKey tile(0, 0, 0, map->getProfile());
+    const auto color = imagery->createImage(tile);
+    const auto height = terrain->createHeightField(tile);
+    if (!color.valid() || !color.getImage() || !height.valid() || !height.getHeightField())
+        throw std::runtime_error("Offline tile read failed");
+    const auto* grid = height.getHeightField();
+    const auto elevation_m = grid->getHeight(grid->getNumColumns() / 2, grid->getNumRows() / 2);
+    if (!(std::abs(elevation_m - 120.f) < .1f))
+        throw std::runtime_error("Incorrect local elevation sample");
     return root;
 }
 #endif
@@ -104,13 +122,10 @@ int main(int argc, char** argv) try {
     if (argc < 3)
         return 2;
     const std::string action = argv[1];
-    if (action == "--load") {
-        // Keep the plugin registered through process teardown.
-        if (!dlopen(argv[2], RTLD_NOW | RTLD_LOCAL))
-            throw std::runtime_error(dlerror());
-        return 0;
-    }
-    osgDB::Registry::instance()->setLibraryFilePathList(std::string(std::getenv("OSG_LIBRARY_PATH")));
+    const auto* paths = std::getenv("OSG_LIBRARY_PATH");
+    if (!paths)
+        return 2;
+    osgDB::Registry::instance()->setLibraryFilePathList(std::string(paths));
 #ifdef WITH_EARTH
     osgEarth::initialize();
 #endif
@@ -128,7 +143,7 @@ int main(int argc, char** argv) try {
 #ifdef WITH_EARTH
     earthforge::decode("sample.webp");
     earthforge::globe();
-    std::cout << "PASS local imagery and elevation layer open" << std::endl;
+    std::cout << "PASS local imagery and 120 m elevation sample" << std::endl;
 #endif
     return 0;
 } catch (const std::exception& error) {
