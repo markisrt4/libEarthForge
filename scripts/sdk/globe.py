@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import shlex
 import subprocess
 import tempfile
 
@@ -174,8 +175,25 @@ def check_cache(src, build, name, osg, abi):
     return cache
 
 
-def inspect_graph(build, limit):
+def check_lse_flags(flags):
+    """Require the final architecture selection to be the reviewed LSE target."""
+    targets = [flag for flag in flags if flag.startswith(("-march=", "-mcpu=", "-mattr="))]
+    if targets != ["-march=armv8-a+lse"]:
+        raise ValueError("Expected exactly one reviewed ARM64 LSE target flag")
+
+
+def inspect_graph(build, limit, profile="portable"):
     commands = output("ninja", "-C", build, "-t", "commands")
+    if profile == "arm64-lse":
+        compilers = {Path(CC).name, Path(CXX).name}
+        checked = 0
+        for line in commands.splitlines():
+            tokens = shlex.split(line)
+            if "-c" in tokens and any(Path(token).name in compilers for token in tokens):
+                check_lse_flags(tokens)
+                checked += 1
+        if not checked:
+            raise ValueError("No compiler commands available for LSE verification")
     fingerprint = hashlib.sha256(commands.encode()).hexdigest()
     plan = output("ninja", "-C", build, "-n", "-v")
     if "RERUN_CMAKE" in plan or "--regenerate-during-build" in plan:
@@ -211,6 +229,7 @@ def relocate(prefix, cache, work, osg):
 
 def build_sdk(name, work, stage, meta, osg, args, abi):
     src, build = work / "source", work / "build"
+    profile = meta.get("cpu_profile", "portable")
     adopting = bool(args.adopt_workspace)
     if adopting:
         src = Path(cache_values(build)["CMAKE_HOME_DIRECTORY"]).resolve(strict=True)
@@ -223,6 +242,11 @@ def build_sdk(name, work, stage, meta, osg, args, abi):
     env.setdefault("CCACHE_DIR", str(work / "ccache"))
     if not adopting:
         options = [*CONFIGURATION, f"-DCMAKE_C_COMPILER={CC}", f"-DCMAKE_CXX_COMPILER={CXX}"]
+        if profile == "arm64-lse":
+            for lang, variable in (("C", "CFLAGS"), ("CXX", "CXXFLAGS")):
+                flags = env.get(variable, "") + " -march=armv8-a+lse"
+                check_lse_flags(shlex.split(flags))
+                options.append(f"-DCMAKE_{lang}_FLAGS={flags.strip()}")
         if shutil.which("ccache"):
             for lang in ("C", "CXX"):
                 env.setdefault(f"CMAKE_{lang}_COMPILER_LAUNCHER", "ccache")
@@ -245,7 +269,7 @@ def build_sdk(name, work, stage, meta, osg, args, abi):
     limit = args.max_compile
     if adopting and limit is None:
         limit = int(os.getenv("FORGE_ADOPT_MAX_COMPILE", "0"))
-    fingerprint = inspect_graph(build, limit)
+    fingerprint = inspect_graph(build, limit, profile)
     record = work / ".forge-commands"
     if record.is_symlink():
         raise ValueError("Unsafe command receipt")
