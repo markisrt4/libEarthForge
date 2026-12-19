@@ -14,9 +14,49 @@ spec = importlib.util.spec_from_file_location("sdk", ROOT / "scripts/sdk.py")
 sdk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sdk)
 from host import native_termux
+import host
 
 
 class Lifecycle(unittest.TestCase):
+    def test_cpu_profile_selection(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(host.select_cpu_profile(), "portable")
+            with mock.patch.object(host, "arm64_lse_available", return_value=True):
+                self.assertEqual(host.select_cpu_profile("arm64-lse"), "arm64-lse")
+                with mock.patch.dict(os.environ, EARTHFORGE_CPU_PROFILE="arm64-lse"):
+                    self.assertEqual(host.select_cpu_profile(), "arm64-lse")
+                    self.assertEqual(host.select_cpu_profile("portable"), "portable")
+            with mock.patch.object(host, "arm64_lse_available", return_value=False):
+                with self.assertRaisesRegex(ValueError, "HWCAP_ATOMICS"):
+                    host.select_cpu_profile("arm64-lse")
+            with self.assertRaisesRegex(ValueError, "Unknown CPU profile"):
+                host.select_cpu_profile("invalid")
+
+    def test_lse_rejects_non_arm64(self):
+        with mock.patch.object(host, "ARCH", "amd64"):
+            self.assertFalse(host.arm64_lse_available())
+
+    def test_lse_compiler_flags(self):
+        sdk.globe.check_lse_flags(["-O3", "-march=armv8-a+lse"])
+        for flags in ([], ["-march=armv8-a"],
+                      ["-march=armv8-a+lse", "-mcpu=cortex-a53"],
+                      ["-march=armv8-a+lse", "-march=armv8-a"]):
+            with self.assertRaises(ValueError):
+                sdk.globe.check_lse_flags(flags)
+
+    def test_cpu_profile_identity(self):
+        with mock.patch.object(sdk, "NATIVE", True), mock.patch.object(sdk, "abi", return_value={}), \
+                mock.patch.object(sdk, "compiler_version", return_value="test"), \
+                mock.patch.object(sdk, "query", return_value="1"):
+            with mock.patch.object(sdk, "CPU_PROFILE", "portable"):
+                portable = sdk.key("openscenegraph")
+                self.assertNotIn("cpu_profile", sdk.identity("openscenegraph"))
+            with mock.patch.object(sdk, "CPU_PROFILE", "arm64-lse"):
+                self.assertNotEqual(portable, sdk.key("openscenegraph"))
+                self.assertEqual(sdk.identity("openscenegraph")["cpu_profile"], "arm64-lse")
+                with self.assertRaises(ValueError):
+                    sdk.identity("maplibre")
+
     def test_platform_diagnostics(self):
         data = json.loads(subprocess.check_output([ROOT / "scripts/setup_native.sh", "--doctor"]))
         self.assertEqual(data["arch"], sdk.ARCH)
