@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("sdk", ROOT / "scripts/sdk.py")
 sdk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sdk)
+from host import native_termux
 
 
 class Lifecycle(unittest.TestCase):
@@ -23,6 +24,11 @@ class Lifecycle(unittest.TestCase):
         self.assertGreater(data["recommended_jobs"], 0)
         self.assertIn("x11", data["libraries"])
         self.assertIn("ccache", data["tools"])
+
+    def test_ndk_is_not_termux(self):
+        self.assertFalse(native_termux({"ANDROID_NDK_HOME": "/opt/ndk", "PREFIX": "/usr"}))
+        self.assertTrue(native_termux({"PREFIX": "/data/data/com.termux/files/usr"}))
+        self.assertTrue(native_termux({"PREFIX": "/custom", "TERMUX_VERSION": "1"}))
 
     def test_termux_plan(self):
         env = dict(os.environ, PREFIX="/data/data/com.termux/files/usr", TERMUX_VERSION="test")

@@ -6,7 +6,7 @@ usage() {
     printf '%s\n' 'Usage: scripts/setup_host.sh [--core] [--extended] [--navigation] [--maplibre] [--openscenegraph] [--osgearth] [--cesium] [--quality] [--all] [--print] [--install]'
 }
 packages=(build-essential cmake git pkg-config ca-certificates curl)
-extended=0 navigation=0 maplibre=0 globe=0 quality=0 print_only=0 approved=0
+system_osg=0 extended=0 navigation=0 maplibre=0 globe=0 quality=0 print_only=0 approved=0
 if (( $# == 0 )) || [[ $# == 1 && ( $1 == --print || $1 == --install ) ]]; then extended=1; navigation=1; quality=1; fi
 for arg in "$@"; do
     case "$arg" in
@@ -14,9 +14,10 @@ for arg in "$@"; do
         --extended) extended=1 ;;
         --navigation) navigation=1 ;;
         --maplibre) maplibre=1; extended=1 ;;
-        --openscenegraph|--osgearth|--cesium) globe=1 ;;
+        --openscenegraph|--osgearth) globe=1 ;;
+        --cesium) globe=1; system_osg=1 ;;
         --quality) quality=1 ;;
-        --all) extended=1; navigation=1; maplibre=1; globe=1; quality=1 ;;
+        --all) system_osg=1; extended=1; navigation=1; maplibre=1; globe=1; quality=1 ;;
         --print) print_only=1 ;;
         --install) approved=1 ;;
         --help|-h) usage; exit 0 ;;
@@ -24,16 +25,19 @@ for arg in "$@"; do
     esac
 done
 termux=0
-system_osg=0
-for arg in "$@"; do
-    case "$arg" in --cesium|--all) system_osg=1 ;; esac
-done
-if [[ -n ${PREFIX:-} && ( -n ${TERMUX_VERSION:-} || $PREFIX == */com.termux/files/usr ) ]]; then
+detector="$(dirname "${BASH_SOURCE[0]}")/sdk/host.py"
+if [[ -f "$detector" ]] && command -v python3 >/dev/null; then
+    termux="$(python3 -I "$detector")"
+elif [[ -n ${PREFIX:-} ]] && command -v pkg >/dev/null; then
+    # Bootstrap Termux before Python is installed.
     termux=1
+fi
+if (( termux )); then
     packages=(clang cmake ninja git pkg-config ca-certificates curl python ccache binutils)
     if (( extended || navigation )); then packages+=(nlohmann-json); fi
     if (( quality )); then packages+=(doxygen graphviz); fi
     if (( maplibre || globe )); then
+        echo "Termux repository: x11-repo"
         packages+=(mesa mesa-dev libx11 libxinerama libxrandr sdl2 libpng libjpeg-turbo libwebp
                    freetype fontconfig fontconfig-utils libcurl libsqlite zlib)
     fi
@@ -70,7 +74,7 @@ if (( termux )); then
     exec pkg install -y "${packages[@]}"
 fi
 if ! command -v apt-get >/dev/null || [[ -n "${TERMUX_VERSION:-}" || "${PREFIX:-}" == */com.termux/files/usr ]]; then
-    printf 'This installer supports Debian/Ubuntu hosts, not native Termux.\n' >&2
+    printf 'Expected Debian-family apt-get or a native Termux pkg environment.\n' >&2
     exit 1
 fi
 apt=(apt-get)

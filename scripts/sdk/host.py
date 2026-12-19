@@ -7,7 +7,14 @@ import shutil
 import subprocess
 
 PREFIX = os.getenv("PREFIX", "")
-TERMUX = bool(PREFIX and (os.getenv("TERMUX_VERSION") or PREFIX.endswith("/com.termux/files/usr")))
+
+
+def native_termux(env):
+    prefix = env.get("PREFIX", "")
+    return bool(prefix and (env.get("TERMUX_VERSION") or prefix.endswith("/com.termux/files/usr")))
+
+
+TERMUX = native_termux(os.environ)
 ARCH = {"x86_64": "amd64", "aarch64": "arm64", "arm64": "arm64"}.get(platform.machine(), platform.machine())
 CXX = os.getenv("CXX") or ("clang++" if TERMUX else "c++")
 CC = os.getenv("CC") or ("clang" if TERMUX else "cc")
@@ -15,8 +22,8 @@ CC = os.getenv("CC") or ("clang" if TERMUX else "cc")
 
 def query(*args):
     try:
-        return subprocess.check_output(args, stderr=subprocess.DEVNULL, text=True).strip()
-    except (OSError, subprocess.CalledProcessError):
+        return subprocess.check_output(args, stderr=subprocess.DEVNULL, text=True, timeout=10).strip()
+    except (OSError, subprocess.SubprocessError):
         return ""
 
 
@@ -57,9 +64,15 @@ def report(root, abi):
         runtime = str(error)
     modules = "gl egl glesv2 x11 xinerama xrandr sdl2 zlib libpng libjpeg libtiff-4 libwebp freetype2 fontconfig libcurl gdal proj geos sqlite3 protobuf icu-uc libuv"
     return dict(system="android" if TERMUX else platform.system(), termux=TERMUX, arch=ARCH,
+                wsl="microsoft" in platform.release().lower(),
                 distribution="Termux" if TERMUX else distro, **resources(root),
                 compiler=query(CXX, "--version").partition("\n")[0], abi=runtime,
                 tools={tool: query(tool, "--version").partition("\n")[0] or None
-                       for tool in ("cmake", "ninja", "git", "ccache", "docker", "podman", "pkg-config")},
+                       for tool in ("cmake", "ninja", "git", "ccache", "docker", "podman", "pkg-config", "readelf")},
                 display=bool(os.getenv("DISPLAY")), graphics=query("glxinfo", "-B") if os.getenv("DISPLAY") else None,
                 libraries={lib: query("pkg-config", "--modversion", lib) or None for lib in modules.split()})
+
+
+if __name__ == "__main__":
+    # setup_host.sh also runs before Python is installed.
+    print(int(TERMUX))

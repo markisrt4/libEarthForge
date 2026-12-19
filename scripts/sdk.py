@@ -327,7 +327,8 @@ def process(name, args):
         expected = digest(folder / "manifest.json")
     elif receipt.exists() or folder.exists() or args.verify or args.status or args.paths or args.export or args.probe or args.qualify or args.legacy or args.run:
         if receipt.is_symlink() or not receipt.is_file():
-            raise ValueError(f"{name} absent or incomplete: {folder.name}")
+            raise ValueError(f"{name} absent or incomplete: {folder.name}. "
+                             "Check the selected SDK root, native mode and compiler with --doctor.")
         expected = receipt.read_text().strip()
     else:
         ROOT.mkdir(parents=True, exist_ok=True)
@@ -386,10 +387,14 @@ def process(name, args):
             verify(name, stage, expected)
             if folder.exists() or folder.is_symlink() or receipt.exists() or receipt.is_symlink():
                 raise ValueError("Refusing to overwrite an existing SDK or receipt")
-            stage.rename(folder)
             pin = Path(tmp) / "pin"
             pin.write_text(expected + "\n")
-            pin.replace(receipt)
+            stage.rename(folder)
+            try:
+                os.link(pin, receipt)
+            except OSError:
+                folder.rename(stage)
+                raise
     if args.sha256 and args.sha256 != expected:
         raise ValueError("Active SDK differs from requested pin")
     verify(name, folder, expected, args.compiler)
@@ -462,6 +467,8 @@ def main():
     if args.doctor:
         print(json.dumps(report(ROOT, abi), indent=2))
         return 0
+    if not (sys.platform.startswith("linux") or TERMUX):
+        parser.error("Expected Linux or native Termux")
     if ARCH not in ("amd64", "arm64") or (TERMUX and ARCH != "arm64"):
         parser.error("Unsupported native architecture")
     jobs = str(args.jobs) if args.jobs is not None else os.getenv("BUILD_JOBS", str(resources(ROOT)["recommended_jobs"]))
