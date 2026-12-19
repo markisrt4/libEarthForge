@@ -9,6 +9,12 @@ if(NOT EARTHFORGE_CPU_PROFILE MATCHES "^(portable|arm64-lse)$")
   message(FATAL_ERROR "Unknown EarthForge CPU profile")
 endif()
 if(EARTHFORGE_CPU_PROFILE STREQUAL "arm64-lse")
+  find_program(cpu_python NAMES python3 REQUIRED)
+  execute_process(COMMAND "${cpu_python}" -I "${CMAKE_CURRENT_LIST_DIR}/../scripts/sdk.py"
+    --doctor --profile arm64-lse RESULT_VARIABLE cpu_status OUTPUT_QUIET)
+  if(NOT cpu_status STREQUAL "0" OR CMAKE_CROSSCOMPILING)
+    message(FATAL_ERROR "LSE profile requires a supported native ARM64 host")
+  endif()
   add_compile_options(-march=armv8-a+lse)
 endif()
 
