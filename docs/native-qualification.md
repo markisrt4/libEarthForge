@@ -284,3 +284,26 @@ existing Cesium Linux container path separate until globe qualification.
 Termux still needs native vcpkg host-tool and triplet support, Bionic/libc++
 compatibility and dependency checks for its static libraries. No Cesium build,
 rendering or 3D Tiles qualification is implied.
+
+
+## Native ARM64 CPU profiles
+
+The default `portable` profile preserves existing SDK identities and compiler
+configuration. Select `arm64-lse` explicitly for native OpenSceneGraph and
+osgEarth on ARM64 hosts reporting HWCAP_ATOMICS through getauxval. CLI selection
+overrides EARTHFORGE_CPU_PROFILE. Unsupported hosts fail before provisioning.
+
+```sh
+scripts/setup_native.sh --doctor --profile arm64-lse
+scripts/setup_native.sh --openscenegraph --profile arm64-lse --jobs 1
+scripts/setup_native.sh --osgearth --profile arm64-lse --jobs 1
+scripts/setup_native.sh --osgearth --profile arm64-lse --qualify --graphics --repeat 10 --seconds 60
+```
+
+For native CMake consumers select `-DEARTHFORGE_CPU_PROFILE=arm64-lse`
+and `EARTHFORGE_NATIVE=1` on Linux. Use a separate consumer build directory.
+The optimized profile is not supported for MapLibre, Cesium, legacy SDKs or
+cross-compilation. Portable and optimized SDKs have separate recipe identities.
+Existing objects without optimized CPU provenance cannot be adopted.
+Run `python3 tests/sdk_lifecycle.py` before provisioning. Physical graphics
+qualification and performance measurement are separate from offline tests.
