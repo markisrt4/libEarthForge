@@ -43,7 +43,7 @@ if (( termux )); then
     fi
     if (( maplibre )); then packages+=(libicu libuv harfbuzz libwayland); fi
     if (( globe )); then
-        packages+=(python-pillow libtiff giflib gdal libgeos proj libprotobuf protobuf libzip glm libxml2 openssl libiconv)
+        packages+=(patchelf python-pillow libtiff giflib gdal libgeos proj libprotobuf protobuf libzip glm libxml2 openssl libiconv)
     fi
 else
     if (( extended )); then packages+=(nlohmann-json3-dev); fi
@@ -70,8 +70,16 @@ if (( print_only || !approved )); then
     exit 0
 fi
 if (( termux )); then
-    if (( maplibre || globe )); then pkg install -y x11-repo; fi
-    exec pkg install -y "${packages[@]}"
+    apt-get -o APT::Update::Error-Mode=any update
+    if (( maplibre || globe )); then
+        apt-get install -y x11-repo
+        apt-get -o APT::Update::Error-Mode=any update
+    fi
+    apt-get install -y "${packages[@]}"
+    if (( globe )); then
+        "$PREFIX/bin/python3" -I -c 'from PIL import features; assert features.check("libtiff") and features.check("webp")'
+    fi
+    exit 0
 fi
 if ! command -v apt-get >/dev/null || [[ -n "${TERMUX_VERSION:-}" || "${PREFIX:-}" == */com.termux/files/usr ]]; then
     printf 'Expected Debian-family apt-get or a native Termux pkg environment.\n' >&2
