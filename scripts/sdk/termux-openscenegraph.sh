@@ -88,10 +88,16 @@ if command -v ccache >/dev/null; then
     export CCACHE_DIR="${CCACHE_DIR:-$FORGE_NATIVE_WORK/ccache}"
     launcher=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
 fi
+standard=(-DCMAKE_CXX_STANDARD=17 -DCMAKE_CXX_STANDARD_REQUIRED=ON -DCMAKE_CXX_EXTENSIONS=OFF)
+if [[ "${FORGE_ADOPT_WORKSPACE:-0}" == 1 ]]; then
+    # The original Termux build used Clang's default GNU C++17 mode.
+    # Remove explicit settings introduced by the previous adoption attempt.
+    clang++ -dM -E -x c++ /dev/null | grep -Fx '#define __cplusplus 201703L'
+    standard=(-U CMAKE_CXX_STANDARD -U CMAKE_CXX_STANDARD_REQUIRED -U CMAKE_CXX_EXTENSIONS)
+fi
 cmake -S "$src" -B "$build" -G Ninja \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-    -DCMAKE_CXX_STANDARD=17 -DCMAKE_CXX_STANDARD_REQUIRED=ON \
-    -DCMAKE_CXX_EXTENSIONS=OFF \
+    "${standard[@]}" \
     -DOPENGL_INCLUDE_DIR:PATH="$PREFIX/include" \
     -DOPENGL_gl_LIBRARY:FILEPATH="$PREFIX/lib/libGL.so" \
     -DALL_GL_LIBRARIES:STRING="$PREFIX/lib/libGL.so" \
@@ -107,7 +113,9 @@ cmake -S "$src" -B "$build" -G Ninja \
     -DOSG_WINDOWING_SYSTEM=X11 "${launcher[@]}"
 if [[ "${FORGE_ADOPT_WORKSPACE:-0}" == 1 ]]; then
     plan="$(ninja -C "$build" -n)"
-    printf '%s\n' "$plan"
+    printf '%s\n' "$plan" | tail -n 12
+    printf 'C/C++ compilation operations: '
+    grep -Ec 'Building (CXX|C) object' <<< "$plan" || true
     if grep -Eq 'Building (CXX|C) object' <<< "$plan"; then
         echo "Adoption requires recompilation; stopping before build" >&2
         exit 1
