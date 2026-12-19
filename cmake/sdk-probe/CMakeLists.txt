@@ -21,8 +21,17 @@ if(BACKEND STREQUAL "maplibre")
     }
   ]=] linked)
 elseif(BACKEND STREQUAL "osgearth")
+  find_package(OpenSceneGraph 3.6 REQUIRED COMPONENTS osg osgViewer OpenThreads)
   earthforge_osgearth_sdk()
-  find_package(OpenSceneGraph 3.6 REQUIRED COMPONENTS osg osgViewer)
+  find_package(Threads REQUIRED)
+  try_run(atomic_exit atomic_compiled "${CMAKE_BINARY_DIR}/atomic"
+    "${CMAKE_CURRENT_LIST_DIR}/atomic.cpp"
+    LINK_LIBRARIES ${OPENSCENEGRAPH_LIBRARIES} Threads::Threads
+    RUN_OUTPUT_VARIABLE atomic_report)
+  message(STATUS "${atomic_report}")
+  if(NOT atomic_compiled OR NOT atomic_exit STREQUAL "0")
+    message(FATAL_ERROR "Distribution OpenThreads failed concurrent qualification")
+  endif()
   set(CMAKE_REQUIRED_LIBRARIES osgEarth::osgEarth ${OPENSCENEGRAPH_LIBRARIES})
   check_cxx_source_compiles([=[
     #include <osgEarth/MapNode>

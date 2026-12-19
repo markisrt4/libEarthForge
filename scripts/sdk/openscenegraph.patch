@@ -204,3 +204,15 @@
 +                   std::find_if( ss.rbegin(), ss.rend(), [](unsigned char c) { return !std::isspace(c); } ).base() );
      return( result );
  }
+--- a/src/OpenThreads/CMakeLists.txt
++++ b/src/OpenThreads/CMakeLists.txt
+@@ -11,5 +11,8 @@
+ 
+-IF(NOT ANDROID)
++IF(NOT ANDROID OR OSG_FORGE_NATIVE_TERMUX)
+     INCLUDE(CheckAtomicOps)
++    IF(OSG_FORGE_NATIVE_TERMUX AND NOT _OPENTHREADS_ATOMIC_USE_GCC_BUILTINS)
++        MESSAGE(FATAL_ERROR "Native Termux requires OpenThreads compiler atomic intrinsics")
++    ENDIF()
+ ENDIF()
+ 

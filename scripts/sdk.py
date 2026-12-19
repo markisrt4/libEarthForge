@@ -68,8 +68,8 @@ def osg_dependency():
     if receipt.is_symlink() or not receipt.is_file():
         raise ValueError("Provision --openscenegraph first. No verified dependency receipt.")
     expected = receipt.read_text().strip()
-    verify("openscenegraph", folder, expected, CXX)
-    return dict(identity=identity("openscenegraph"), manifest_sha256=expected)
+    verified = verify("openscenegraph", folder, expected, CXX)
+    return dict(identity=verified, manifest_sha256=expected)
 
 
 def identity(name):
@@ -108,6 +108,8 @@ def identity(name):
                     standard="upstream")
         if name == "cesium":
             meta["vcpkg"] = LOCK["VCPKG_REV"]
+    if name in globe.UPSTREAM:
+        meta["atomic_contract"] = "OpenThreads/GCC_BUILTINS/v1"
     meta["inputs"] = {file: digest(REPO / file) for file in files}
     meta["recipe"] = hashlib.sha256(json.dumps(meta, sort_keys=True).encode()).hexdigest()
     return meta
@@ -170,7 +172,18 @@ def inventory(folder):
     return result
 
 
-def verify(name, folder, expected, compiler=None):
+def sealed_identity(name, folder):
+    # The recipe key selects the workspace before configuration. Only the
+    # sealed producer identity can contain the exact generated config digest.
+    producer = identity(name)
+    if name == "openscenegraph":
+        producer["openthreads"] = globe.atomic_config(folder / "prefix/include/OpenThreads/Config")
+    elif name == "osgearth" and not native(name):
+        producer["openthreads"] = globe.atomic_config(folder / "OpenThreads.Config")
+    return producer
+
+
+def verify(name, folder, expected, compiler=None, *, archive=False):
     manifest = folder / "manifest.json"
     if folder.is_symlink() or manifest.is_symlink() or not manifest.is_file():
         raise ValueError(f"Missing or unsafe manifest for {name}")
@@ -178,6 +191,8 @@ def verify(name, folder, expected, compiler=None):
         raise ValueError(f"{name} manifest SHA-256 mismatch")
     meta = json.loads(manifest.read_text())
     legacy = TERMUX and expected == LEGACY.get(name)
+    if name in globe.UPSTREAM and (legacy or meta["identity"].get("schema") == 1) and not archive:
+        raise ValueError("Legacy globe SDK lacks atomic certification. Use --legacy --status only.")
     if legacy:
         for field, value in dict(backend=name, arch=ARCH, revision=LOCK[name.upper() + "_REV"],
                                  system="android").items():
@@ -186,7 +201,7 @@ def verify(name, folder, expected, compiler=None):
     elif not native(name) and meta["identity"] == container_v1(name):
         if name == "cesium" and LOCK["VCPKG_REV"] != "56bb2411609227288b70117ead2c47585ba07713":
             raise ValueError("Legacy Cesium vcpkg pin changed")
-    elif meta["identity"] != identity(name):
+    elif meta["identity"] != sealed_identity(name, folder):
         raise ValueError(f"{name} revision, platform, dependencies or recipe mismatch")
     cpu = "__x86_64__" if ARCH == "amd64" else "__aarch64__"
     major, minor = LOCK["NATIVE_GLIBC"].split(".")
@@ -210,6 +225,7 @@ def verify(name, folder, expected, compiler=None):
     for path in LAYOUT[name]:
         if not (folder / path).is_dir():
             raise ValueError(f"Missing SDK component {path}")
+    return meta["identity"]
 
 
 def run(*args, **kwargs):
@@ -263,7 +279,9 @@ def container(profile, mounts, command, network=True, persistent=False):
 def seal(name):
     folder = Path("/out")
     compiler = os.environ["CXX"]
-    meta = dict(identity=identity(name), abi=abi(compiler), files=inventory(folder),
+    if name == "osgearth":
+        shutil.copyfile("/usr/include/OpenThreads/Config", folder / "OpenThreads.Config")
+    meta = dict(identity=sealed_identity(name, folder), abi=abi(compiler), files=inventory(folder),
                 image=os.environ["FORGE_IMAGE_ID"],
                 version=subprocess.check_output([compiler, "-dumpfullversion"], text=True).strip())
     manifest = folder / "manifest.json"
@@ -370,6 +388,8 @@ def process(name, args):
                         recipe = "termux-maplibre.sh" if TERMUX else "maplibre.sh"
                         run("bash", REPO / "scripts/sdk" / recipe, env=env)
                 qualify(name, stage, Path(tmp) / "probe", args)
+                if name == "openscenegraph":
+                    producer["openthreads"] = globe.atomic_config(stage / "prefix/include/OpenThreads/Config")
                 meta = dict(identity=producer, build=build_info, abi=producer["abi"], files=inventory(stage),
                             image=image, version=producer["compiler"])
                 manifest = stage / "manifest.json"
@@ -397,7 +417,11 @@ def process(name, args):
                 raise
     if args.sha256 and args.sha256 != expected:
         raise ValueError("Active SDK differs from requested pin")
-    verify(name, folder, expected, args.compiler)
+    archive = args.legacy and name in globe.UPSTREAM
+    verify(name, folder, expected, args.compiler, archive=archive)
+    if archive:
+        print(f"ARCHIVE ONLY: {folder} SHA256(manifest)={expected}. Atomic safety unqualified.")
+        return
     if args.probe and not native(name) and not stage_probe:
         container(name, [(ROOT, "/sdk")], ["env", "EARTHFORGE_SDK_ROOT=/sdk",
                   "cmake", "-S", "cmake/sdk-probe", "-B", "/tmp/probe", "-G", "Ninja",
@@ -484,6 +508,8 @@ def main():
         parser.error("--run requires one native globe SDK and a command")
     if not names or ((args.clean or args.export) and len(names) != 1):
         parser.error("Select SDKs explicitly. Cleanup accepts exactly one backend.")
+    if args.legacy and any(n in globe.UPSTREAM for n in names) and not args.status:
+        parser.error("Legacy globe SDKs are restricted to --legacy --status")
     if args.legacy and (args.clean or args.source or args.seal or args.probe or args.qualify):
         parser.error("--legacy cannot modify or qualify a baseline")
     if args.legacy and not (args.status or args.verify or args.paths or args.export):

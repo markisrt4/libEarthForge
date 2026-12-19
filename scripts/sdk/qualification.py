@@ -130,6 +130,7 @@ def probe(name, folder, osg, build, args):
         "-DEARTH_PREFIX=" + (str(prefix) if earth else ""), env=env)
     run("cmake", "--build", build, "--parallel", "1", env=env)
     binary = build / "osg_probe"
+    run(build / "atomic_probe", env=env, timeout=180)
     print("PASS C++20 consumer link", flush=True)
     for backend, path in zip(("openscenegraph", "osgearth"), prefixes):
         for plugin in plugins(backend, path):

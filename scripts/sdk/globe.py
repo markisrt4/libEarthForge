@@ -80,6 +80,33 @@ def prepare(src, name, revision, adopting):
             path.write_bytes(data)
 
 
+def atomic_config(header):
+    """Only the upstream GCC/Clang builtins ABI is qualified on our targets."""
+    if header.is_symlink() or not header.is_file():
+        raise ValueError(f"Missing or unsafe OpenThreads configuration: {header}")
+    data = header.read_bytes()
+    defines = re.findall(rb"^\s*#\s*define\s+_OPENTHREADS_ATOMIC_USE_(\w+)", data, re.M)
+    if defines != [b"GCC_BUILTINS"]:
+        raise ValueError("Unsafe OpenThreads atomic configuration. Rebuild OSG and osgEarth.")
+    return dict(backend="GCC_BUILTINS", config_sha256=hashlib.sha256(data).hexdigest())
+
+
+def bind_atomic_workspace(build, config):
+    # Inline operations are embedded in dependent objects. A replaced header
+    # or a clean Ninja plan alone cannot prove which header produced them.
+    marker = build / ".forge-openthreads"
+    if marker.is_symlink():
+        raise ValueError("Unsafe OpenThreads workspace marker")
+    expected = config["config_sha256"]
+    if marker.exists():
+        if marker.read_text().strip() != expected:
+            raise ValueError("OpenThreads configuration changed. Use a fresh workspace.")
+    elif any(build.rglob("*.o")) or (build / ".ninja_log").exists():
+        raise ValueError("Objects lack OpenThreads provenance. Rebuild in a fresh workspace.")
+    else:
+        marker.write_text(expected + "\n")
+
+
 def cache_values(build):
     return dict(re.findall(r"^([A-Za-z0-9_]+):[^=\n]+=(.*)$",
                            (build / "CMakeCache.txt").read_text(), re.M))
@@ -208,6 +235,10 @@ def build_sdk(name, work, stage, meta, osg, args, abi):
         run("cmake", "-S", src, "-B", build, "-G", "Ninja", *options,
             "-DCMAKE_PREFIX_PATH=" + ";".join(prefixes), "-C", HERE / f"{name}.cmake", env=env)
     cache = check_cache(src, build, name, osg, abi)
+    header = (osg or build) / "include/OpenThreads/Config"
+    config = atomic_config(header)
+    if osg and config != meta["openscenegraph"]["identity"]["openthreads"]:
+        raise ValueError("OpenThreads dependency changed before compilation")
     limit = args.max_compile
     if adopting and limit is None:
         limit = int(os.getenv("FORGE_ADOPT_MAX_COMPILE", "0"))
@@ -220,11 +251,14 @@ def build_sdk(name, work, stage, meta, osg, args, abi):
         raise ValueError("Compiler command fingerprint changed. Use a fresh workspace.")
     if adopting and not previous and not args.commands_sha256:
         raise ValueError("Review ninja -t commands and repeat with --commands-sha256 DIGEST")
+    bind_atomic_workspace(build, config)
     record.write_text(fingerprint + "\n")
     run("cmake", "--build", build, "--parallel", env["BUILD_JOBS"], env=env)
     prepare(src, name, meta["revision"], True)
     prefix = stage / "prefix"
     run("cmake", "--install", build, "--prefix", prefix, env=env)
+    if atomic_config((osg or prefix) / "include/OpenThreads/Config") != config:
+        raise ValueError("OpenThreads configuration changed during build or install")
     relocate(prefix, cache, work, osg)
     (stage / "licenses").mkdir()
     shutil.copyfile(src / "LICENSE.txt", stage / "licenses/LICENSE.txt")

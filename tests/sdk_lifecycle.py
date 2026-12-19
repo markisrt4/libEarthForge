@@ -53,6 +53,47 @@ class Lifecycle(unittest.TestCase):
                 dep.return_value = {"manifest_sha256": "b"}
                 self.assertNotEqual(earth, sdk.key("osgearth"))
 
+    def test_atomic_config_rejects_volatile_or_conflicting_backends(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            header = Path(tmp) / "Config"
+            define = "#define _OPENTHREADS_ATOMIC_USE_"
+            for text in ("", "/* #undef _OPENTHREADS_ATOMIC_USE_GCC_BUILTINS */",
+                         define + "MUTEX", define + "GCC_BUILTINS\n" + define + "SUN"):
+                header.write_text(text)
+                with self.assertRaisesRegex(ValueError, "atomic configuration"):
+                    sdk.globe.atomic_config(header)
+
+    def test_atomic_provenance_and_downstream_identity(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sdk, "NATIVE", True), \
+                mock.patch.object(sdk, "abi", return_value={}), \
+                mock.patch.object(sdk, "compiler_version", return_value="test"), \
+                mock.patch.object(sdk, "query", return_value="1"):
+            folder = Path(tmp)
+            header = folder / "prefix/include/OpenThreads/Config"
+            header.parent.mkdir(parents=True)
+            header.write_text("#define _OPENTHREADS_ATOMIC_USE_GCC_BUILTINS\n")
+            first = sdk.sealed_identity("openscenegraph", folder)
+            sdk.globe.bind_atomic_workspace(folder, first["openthreads"])
+            (folder / "old.o").write_bytes(b"fixture")
+            sdk.globe.bind_atomic_workspace(folder, first["openthreads"])
+            header.write_text(header.read_text() + "// changed generated config\n")
+            second = sdk.sealed_identity("openscenegraph", folder)
+            self.assertNotEqual(first, second)
+            with self.assertRaisesRegex(ValueError, "configuration changed"):
+                sdk.globe.bind_atomic_workspace(folder, second["openthreads"])
+            with mock.patch.object(sdk, "osg_dependency", return_value={"identity": first}) as dep:
+                before = sdk.key("osgearth")
+                dep.return_value = {"identity": second}
+                self.assertNotEqual(before, sdk.key("osgearth"))
+
+    def test_unmarked_objects_cannot_be_adopted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp)
+            (build / "bad.o").write_bytes(b"fixture")
+            with self.assertRaisesRegex(ValueError, "provenance"):
+                sdk.globe.bind_atomic_workspace(build, {"config_sha256": "a" * 64})
+            self.assertFalse((build / ".forge-openthreads").exists())
+
     def test_absent_osg_receipt(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sdk, "ROOT", Path(tmp)), \
                 mock.patch.object(sdk, "key", return_value="fixture"):
@@ -144,7 +185,8 @@ class Lifecycle(unittest.TestCase):
             (source / "prefix").mkdir(parents=True)
             (source / "prefix/lib").write_text("fixture")
             manifest = source / "manifest.json"
-            meta = dict(identity=sdk.identity("osgearth"), files=sdk.inventory(source),
+            (source / "OpenThreads.Config").write_text("#define _OPENTHREADS_ATOMIC_USE_GCC_BUILTINS\n")
+            meta = dict(identity=sdk.sealed_identity("osgearth", source), files=sdk.inventory(source),
                         abi={"__x86_64__" if sdk.ARCH == "amd64" else "__aarch64__": "1",
                              "__linux__": "1", "__GLIBC__": "2", "__GLIBC_MINOR__": "39",
                              "__SIZEOF_POINTER__": "8", "_GLIBCXX_RELEASE": "13",
