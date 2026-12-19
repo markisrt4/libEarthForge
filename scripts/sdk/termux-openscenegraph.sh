@@ -41,7 +41,7 @@ def header(data, name):
 def remove_register(data, count):
     result, actual = re.subn(rb"\bregister[ \t]+", b"", data)
     if actual != count:
-        raise SystemExit("Unexpected generated parser context")
+        raise SystemExit(f"Unexpected generated parser context: expected {count}, found {actual}")
     return result
 
 edits = {
@@ -49,7 +49,7 @@ edits = {
         lambda d: replace(d, b"std::mem_fun_ref(&graph_array<N>::node::unmark)",
                           b"std::mem_fn(&graph_array<N>::node::unmark)", 1),
     "src/osgPlugins/cfg/ConfigLexer.cpp": lambda d: remove_register(d, 20),
-    "src/osgPlugins/cfg/ConfigParser.cpp": lambda d: remove_register(d, 4),
+    "src/osgPlugins/cfg/ConfigParser.cpp": lambda d: remove_register(d, 8),
     "src/osgPlugins/gdal/ReaderWriterGDAL.cpp":
         lambda d: header(replace(d,
             b"std::auto_ptr<GDALDataset> dataset((GDALDataset*)GDALOpen(fileName.c_str(),GA_ReadOnly));",
