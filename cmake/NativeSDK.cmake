@@ -1,3 +1,17 @@
+# Capture the profile at configure time; build-time verification must not drift.
+if(NOT DEFINED EARTHFORGE_CPU_PROFILE)
+  set(EARTHFORGE_CPU_PROFILE "$ENV{EARTHFORGE_CPU_PROFILE}" CACHE STRING "Native CPU profile")
+endif()
+if(EARTHFORGE_CPU_PROFILE STREQUAL "")
+  set(EARTHFORGE_CPU_PROFILE "portable" CACHE STRING "Native CPU profile" FORCE)
+endif()
+if(NOT EARTHFORGE_CPU_PROFILE MATCHES "^(portable|arm64-lse)$")
+  message(FATAL_ERROR "Unknown EarthForge CPU profile")
+endif()
+if(EARTHFORGE_CPU_PROFILE STREQUAL "arm64-lse")
+  add_compile_options(-march=armv8-a+lse)
+endif()
+
 # Verify the complete payload before loading vendor CMake or exposing headers.
 function(earthforge_paths backend count result)
   if(PROJECT_NAME STREQUAL "EarthForgeSDKProbe" AND DEFINED ENV{EARTHFORGE_NATIVE}
@@ -13,7 +27,7 @@ function(earthforge_paths backend count result)
   endif()
   string(TOUPPER "${CMAKE_BUILD_TYPE}" configuration)
   set(flags "${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_${configuration}}")
-  execute_process(COMMAND "${sdk_python}" -I "${driver}" "--${backend}" ${action}
+  execute_process(COMMAND "${sdk_python}" -I "${driver}" "--${backend}" --profile "${EARTHFORGE_CPU_PROFILE}" ${action}
     --compiler "${CMAKE_CXX_COMPILER}" "--flags=${flags}"
     RESULT_VARIABLE status OUTPUT_VARIABLE paths OUTPUT_STRIP_TRAILING_WHITESPACE)
   list(LENGTH paths length)
@@ -30,7 +44,7 @@ function(earthforge_paths backend count result)
     add_custom_target(earthforge_verify_${backend}
       COMMAND "${CMAKE_COMMAND}" -E env "EARTHFORGE_SDK_ROOT=${store}"
         "EARTHFORGE_NATIVE=$ENV{EARTHFORGE_NATIVE}"
-        "${sdk_python}" -I "${driver}" "--${backend}" --verify --sha256 "${configured_digest}"
+        "${sdk_python}" -I "${driver}" "--${backend}" --profile "${EARTHFORGE_CPU_PROFILE}" --verify --sha256 "${configured_digest}"
         --compiler "${CMAKE_CXX_COMPILER}" "--flags=${flags}"
       VERBATIM)
   endif()
