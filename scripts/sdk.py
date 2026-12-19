@@ -6,7 +6,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import platform
 import re
 import shlex
 import shutil
@@ -18,10 +17,11 @@ REPO = Path(__file__).resolve().parents[1]
 LOCK = dict(line.split("=", 1) for line in (REPO / "dependencies.env").read_text().splitlines()
             if line and not line.startswith("#"))
 LAYOUT = {"maplibre": ["source", "lib"], "osgearth": ["prefix"], "cesium": ["prefix", "deps"]}
-ARCH = {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
+sys.path.insert(0, str(REPO / "scripts/sdk"))
+from host import ARCH, TERMUX, report, resources
 ROOT = Path(os.environ.get("EARTHFORGE_SDK_ROOT") or REPO / ".sdk").resolve()
 IMAGE = "development/containers/native/Containerfile"
-TERMUX = bool(os.environ.get("TERMUX_VERSION") and os.environ.get("PREFIX"))
+
 
 
 def termux_version(compiler="clang++"):
@@ -336,6 +336,8 @@ def main():
         LAYOUT["openscenegraph"] = ["prefix"]
     for name in LAYOUT:
         parser.add_argument("--" + name, action="store_true")
+    parser.add_argument("--doctor", action="store_true")
+    parser.add_argument("--jobs", type=int)
     parser.add_argument("--all", action="store_true")
     actions = parser.add_mutually_exclusive_group()
     for action in ("status", "verify", "clean", "paths", "probe", "seal"):
@@ -352,6 +354,15 @@ def main():
     parser.add_argument("--flags", default="", help=argparse.SUPPRESS)
     args = parser.parse_args()
     os.environ["FORGE_ABI_FLAGS"] = json.dumps(shlex.split(args.flags))
+    if args.doctor:
+        print(json.dumps(report(ROOT, abi), indent=2))
+        return 0
+    if ARCH not in ("amd64", "arm64") or (TERMUX and ARCH != "arm64"):
+        parser.error("Unsupported native architecture")
+    jobs = str(args.jobs) if args.jobs is not None else os.getenv("BUILD_JOBS", str(resources(ROOT)["recommended_jobs"]))
+    if not re.fullmatch("[1-9][0-9]*", jobs):
+        parser.error("Expected positive --jobs or BUILD_JOBS")
+    os.environ["BUILD_JOBS"] = jobs
     names = [name for name in LAYOUT if (args.all and name != "openscenegraph") or getattr(args, name)]
     if not names or ((args.clean or args.export) and len(names) != 1):
         parser.error("Select SDKs explicitly. Cleanup accepts exactly one backend.")
