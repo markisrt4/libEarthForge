@@ -79,9 +79,12 @@ def identity(name):
     meta = dict(schema=2, backend=name, revision=LOCK[name.upper() + "_REV"], arch=ARCH,
                 system="android" if TERMUX else "linux")
     if CPU_PROFILE != "portable":
+        select_cpu_profile(CPU_PROFILE)
         if name not in globe.UPSTREAM or not native(name):
             raise ValueError("arm64-lse currently supports native OSG and osgEarth only")
         meta["cpu_profile"] = CPU_PROFILE
+        meta["cpu_target"] = "-march=armv8-a+lse"
+        meta["cpu_recipe"] = digest(REPO / "scripts/sdk/globe.py")
     if native(name):
         compiler = "clang++" if TERMUX and name == "maplibre" else CXX
         meta.update(compiler=compiler_version(compiler), abi=abi(compiler), configuration="Release",
@@ -525,8 +528,6 @@ def main():
         parser.error("Select SDKs explicitly. Cleanup accepts exactly one backend.")
     if CPU_PROFILE != "portable" and (args.legacy or any(n not in globe.UPSTREAM or not native(n) for n in names)):
         parser.error("arm64-lse requires native OSG/osgEarth and cannot select legacy SDKs")
-    if CPU_PROFILE != "portable" and not args.dry_run:
-        parser.error("arm64-lse build and runtime enforcement is not yet enabled")
     if args.legacy and any(n in globe.UPSTREAM for n in names) and not args.status:
         parser.error("Legacy globe SDKs are restricted to --legacy --status")
     if args.legacy and (args.clean or args.source or args.seal or args.probe or args.qualify):
