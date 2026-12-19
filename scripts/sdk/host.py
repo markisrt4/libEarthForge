@@ -20,6 +20,29 @@ CXX = os.getenv("CXX") or ("clang++" if TERMUX else "c++")
 CC = os.getenv("CC") or ("clang" if TERMUX else "cc")
 
 
+def arm64_lse_available():
+    """Read the kernel's userspace ISA capability, not a CPU model name."""
+    if ARCH != "arm64":
+        return False
+    import ctypes
+    try:
+        getauxval = ctypes.CDLL(None).getauxval
+        getauxval.argtypes = [ctypes.c_ulong]
+        getauxval.restype = ctypes.c_ulong
+        return bool(getauxval(16) & (1 << 8))  # AT_HWCAP / HWCAP_ATOMICS
+    except (AttributeError, OSError):
+        return False
+
+
+def select_cpu_profile(explicit=None):
+    profile = explicit if explicit is not None else os.getenv("EARTHFORGE_CPU_PROFILE", "portable")
+    if profile not in ("portable", "arm64-lse"):
+        raise ValueError(f"Unknown CPU profile: {profile}")
+    if profile == "arm64-lse" and not arm64_lse_available():
+        raise ValueError("arm64-lse requires ARM64 with kernel-reported HWCAP_ATOMICS")
+    return profile
+
+
 def query(*args):
     try:
         return subprocess.check_output(args, stderr=subprocess.DEVNULL, text=True, timeout=10).strip()
