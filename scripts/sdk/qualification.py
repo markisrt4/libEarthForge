@@ -109,7 +109,19 @@ def tiles_fixture(directory):
     (directory / "tiles.earth").write_text(scene.replace("</map>", layer + "\n</map>"))
 
 
+def check_image_dependencies():
+    import sys
+    try:
+        from PIL import features
+    except ImportError as exc:
+        raise ValueError(f"Pillow unavailable in {sys.executable}; use the host Python or install matching Pillow") from exc
+    missing = [codec for codec in ("libtiff", "webp") if not features.check(codec)]
+    if missing:
+        raise ValueError("Pillow missing codecs: " + ", ".join(missing))
+
+
 def fixtures(directory, earth):
+    check_image_dependencies()
     try:
         from PIL import Image, TiffImagePlugin
     except ImportError as exc:
