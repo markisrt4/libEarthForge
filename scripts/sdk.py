@@ -40,10 +40,11 @@ def identity(name, legacy=False):
     if name == "openscenegraph":
         if not TERMUX:
             raise ValueError("OpenSceneGraph SDK provisioning currently targets Termux")
-        files = ["scripts/sdk/termux-openscenegraph.sh", "cmake/sdk-probe/openscenegraph/CMakeLists.txt"]
+        files = ["scripts/sdk/termux-openscenegraph.sh", "cmake/sdk-probe/openscenegraph/CMakeLists.txt",
+                 "cmake/sdk-probe/openscenegraph/main.cpp", "scripts/sdk.py"]
         recipe = hashlib.sha256("".join(digest(REPO / f) for f in files).encode()).hexdigest()
         return dict(schema=1, backend=name, revision=OSG_REV, arch=ARCH,
-                    recipe=recipe, compiler=termux_version(), standard="c++20",
+                    recipe=recipe, compiler=termux_version(), standard="c++17",
                     system="android", abi=abi("clang++"))
     files = ["dependencies.env", IMAGE, "scripts/sdk.py", "scripts/setup_host.sh", "scripts/native_sdk.sh",
              "scripts/setup_venv.sh", "scripts/install_forge_ci.sh", f"scripts/sdk/{name}.sh",
@@ -161,6 +162,12 @@ def run(*args, **kwargs):
 def workspace(name, image):
     """Isolate mutable compilation state by recipe and actual builder image."""
     image_key = hashlib.sha256(image.encode()).hexdigest()
+    if name == "openscenegraph" and TERMUX:
+        # Mutable build state is separate from the sealed recipe identity.
+        meta = identity(name)
+        inputs = {k: meta[k] for k in ("revision", "arch", "compiler", "standard", "abi")}
+        build_key = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
+        return ROOT / "work" / ("openscenegraph-" + build_key) / image_key
     return ROOT / "work" / key(name) / image_key
 
 
@@ -265,9 +272,24 @@ def process(name, args):
             elif TERMUX:
                 stage.mkdir()
                 work = workspace(name, "termux")
+                if args.adopt_workspace:
+                    work = args.adopt_workspace.resolve(strict=True)
+                    if not work.is_relative_to(ROOT / "work") or not (work / "build/CMakeCache.txt").is_file():
+                        raise ValueError("Adoption requires an existing managed build workspace")
+                    source = work / "source"
+                    if subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip() != OSG_REV:
+                        raise ValueError("Adopted source revision mismatch")
+                    cache = (work / "build/CMakeCache.txt").read_text()
+                    if f"CMAKE_HOME_DIRECTORY:INTERNAL={source}" not in cache.splitlines():
+                        raise ValueError("Adopted CMake source directory mismatch")
                 work.mkdir(parents=True, exist_ok=True)
                 env = dict(os.environ, FORGE_BUILD_STAGE=str(stage), FORGE_NATIVE_WORK=str(work))
-                run("bash", REPO / f"scripts/sdk/termux-{name}.sh", env=env)
+                if args.adopt_workspace:
+                    env["FORGE_ADOPT_WORKSPACE"] = "1"
+                import fcntl
+                with (work / ".build.lock").open("a") as work_lock:
+                    fcntl.flock(work_lock, fcntl.LOCK_EX)
+                    run("bash", REPO / f"scripts/sdk/termux-{name}.sh", env=env)
                 meta = dict(identity=identity(name), abi=abi("clang++"), files=inventory(stage),
                             image="termux", version=termux_version())
                 manifest = stage / "manifest.json"
@@ -325,12 +347,18 @@ def main():
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--confirm", action="store_true")
     parser.add_argument("--compiler")
+    parser.add_argument("--adopt-workspace", type=Path,
+                        help="Reuse an existing OpenSceneGraph build directory; reject recompilation")
     parser.add_argument("--flags", default="", help=argparse.SUPPRESS)
     args = parser.parse_args()
     os.environ["FORGE_ABI_FLAGS"] = json.dumps(shlex.split(args.flags))
     names = [name for name in LAYOUT if (args.all and name != "openscenegraph") or getattr(args, name)]
     if not names or ((args.clean or args.export) and len(names) != 1):
         parser.error("Select SDKs explicitly. Cleanup accepts exactly one backend.")
+    if args.adopt_workspace and (not TERMUX or names != ["openscenegraph"] or
+            any((args.clean, args.source, args.seal, args.probe, args.status,
+                 args.verify, args.paths, args.export, args.dry_run))):
+        parser.error("--adopt-workspace requires a Termux OpenSceneGraph build")
     if args.sha256 and not (args.source or args.verify):
         parser.error("--sha256 requires --import or --verify")
     if args.source and (not args.sha256 or len(names) != 1):
