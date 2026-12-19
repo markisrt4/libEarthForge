@@ -189,7 +189,9 @@ def inspect_graph(build, limit, profile="portable"):
         checked = 0
         for line in commands.splitlines():
             tokens = shlex.split(line)
-            if "-c" in tokens and any(Path(token).name in compilers for token in tokens):
+            if "-c" in tokens:
+                if not any(Path(token).name in compilers for token in tokens):
+                    raise ValueError("Unrecognized compiler in LSE command graph")
                 check_lse_flags(tokens)
                 checked += 1
         if not checked:
@@ -278,6 +280,8 @@ def build_sdk(name, work, stage, meta, osg, args, abi):
         raise ValueError("Compiler command fingerprint changed. Use a fresh workspace.")
     if adopting and not previous and not args.commands_sha256:
         raise ValueError("Review ninja -t commands and repeat with --commands-sha256 DIGEST")
+    if profile == "portable" and ((build / ".forge-cpu-profile").exists() or (build / ".forge-cpu-profile").is_symlink()):
+        raise ValueError("Optimized workspace cannot be adopted as portable")
     if profile == "arm64-lse":
         marker = build / ".forge-cpu-profile"
         if marker.is_symlink():
