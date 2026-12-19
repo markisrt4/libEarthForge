@@ -71,19 +71,66 @@ On the original Termux device inspect the two protected v1 receipts first.
 
 ```bash
 scripts/setup_native.sh --maplibre --legacy --verify
-scripts/setup_native.sh --openscenegraph --legacy --verify
+scripts/setup_native.sh --openscenegraph --legacy --status
 ```
 
 These compare the known manifest SHA-256 values, ABI, compiler and inventory.
-The original OSG receipt does not qualify the expanded plugin set. MapLibre
+The original OSG receipt is archive-only. Its broken atomic configuration
+disqualifies the SDK from adoption, certification and consumer selection. MapLibre
 automatically reuses the known receipt if no current SDK exists. Linux container
-v1 artifacts from 56396b9 can be inspected with `--legacy --verify` in container
+v1 artifacts from 56396b9 can be inspected with `--legacy --status` in container
 mode. Treat the producer and store as trusted. Obtain distribution digests
 independently before importing.
 
+### P0 OpenThreads rebuild
+
+The pinned OSG previously skipped CheckAtomicOps on Android. Missing backend
+macros leave volatile operations in the inline reference-counting path.
+On the original Termux device the defective library lost 19,015,226 of
+24,000,000 increments across three trials. The corrected compiler-intrinsic
+experiment passed three trials. These observations predate this patch.
+
+Preserve all former payloads and workspaces. **Do not adopt pre-fix objects
+or edit a generated Config in place.** After preparing the checkout and host
+above, use the following on physical Termux or in native Linux mode. The
+changed patch and atomic contract select new workspaces automatically.
+Keep the same SDK root and use the ordinary build commands to resume.
+
+```bash
+(
+    set -eo pipefail
+    logdir=$(mktemp -d "${TMPDIR:-/tmp}/earthforge-atomic.XXXXXX")
+    echo "$logdir"
+    for sdk in openscenegraph osgearth; do
+        scripts/setup_native.sh --"$sdk" 2>&1 | tee "$logdir/$sdk-build.log"
+        scripts/setup_native.sh --"$sdk" --qualify 2>&1 | tee "$logdir/$sdk-offline.log"
+    done
+    # Start X11 and select a working GL driver before this step.
+    scripts/setup_native.sh --osgearth --qualify --graphics --repeat 10 --seconds 60         2>&1 | tee "$logdir/graphics.log"
+)
+```
+
+Reconfigure and rebuild any downstream applications against the new pair.
+The supported GCC and Clang targets require exactly the upstream
+`_OPENTHREADS_ATOMIC_USE_GCC_BUILTINS` backend. Conventional Android
+cross-compilation retains upstream behavior. The full generated header SHA-256
+is part of the sealed OSG identity and thus of osgEarth's dependency key.
+A workspace marker binds the objects to the header used for compilation.
+An unmarked build with existing objects or a changed header requires a fresh
+workspace. The probe exercises three trials of eight workers, one million
+increments and decrements per worker, contended pointer CAS and OSG reference
+counts using inline operations and the compiled libosg decrement.
+
+Graphics repetitions start separate processes for the globe and the local
+3D Tiles layer. The latter requires the glTF plugin and resolves a generated
+GLB root tile with a valid bound. This checks root content loading and a
+nonempty frame. It does not prove pixel attribution, streamed child refinement
+or Cesium Native support. Inspect every exit including teardown. The cause
+of the earlier intermittent segmentation fault remains unconfirmed.
+
 ### Existing native globe workspace
 
-Do this **before** a fresh build. Select a directory printed by `--workspaces`
+Only use this for compatible workspaces created with the atomic guard. Select a directory printed by `--workspaces`
 inside the current SDK root's work directory. Use the OSG workspace first,
 then repeat for osgEarth. The initial request stops before compilation and
 prints a fingerprint when the source and cache checks succeed.
@@ -162,11 +209,11 @@ scripts/setup_native.sh --osgearth --qualify
    direct dependencies, relative runtime paths and required plugins.
 2. `--probe` builds a C++20 consumer. MapLibre qualification covers this link
    check and optional headless rendering.
-3. Globe probes also load each required plugin with RTLD_NOW in a separate
+3. Globe probes run the concurrent OpenThreads checks and load each required plugin with RTLD_NOW in a separate
    process and check the OSG library locations.
 4. Globe `--qualify` decodes Pillow fixtures, checks dimensions and colors,
    reads gzip and ZIP, loads a font and fetches PNG over loopback. osgEarth
-   adds WebP and a local geographic image and 120 m elevation sample.
+   adds WebP, local geographic imagery, a 120 m elevation sample and a local 3D Tiles root.
    These checks gate native globe publication and require no public tile server.
 5. `--qualify --graphics` runs separate timed processes. Each records GL
    details, first frame, elapsed seconds, frames, FPS and exit status. Renderer

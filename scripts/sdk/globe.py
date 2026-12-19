@@ -135,6 +135,9 @@ def check_cache(src, build, name, osg, abi):
             library = Path(cache.get(key, ""))
             if not same_file(library, osg / "lib" / f"lib{lib}.so"):
                 raise ValueError(f"Unverified OSG selection: {key}")
+        selected = Path(cache["OPENTHREADS_INCLUDE_DIR"]) / "OpenThreads/Config"
+        if atomic_config(selected) != atomic_config(osg / "include/OpenThreads/Config"):
+            raise ValueError("osgEarth selected a different OpenThreads configuration")
         include = Path(cache["OSG_INCLUDE_DIR"])
         if include.resolve() != (osg / "include").resolve():
             for header in (osg / "include").rglob("*"):

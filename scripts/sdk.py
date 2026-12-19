@@ -356,6 +356,9 @@ def process(name, args):
                 verify(name, args.source.resolve(), args.sha256)
                 shutil.copytree(args.source, stage, symlinks=True)
                 expected = args.sha256
+                if native(name) and name in globe.UPSTREAM:
+                    verify(name, stage, expected)
+                    qualify(name, stage, Path(tmp) / "probe", args)
             elif native(name):
                 stage.mkdir()
                 image = "termux" if TERMUX else "host"
