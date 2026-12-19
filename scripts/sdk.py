@@ -19,7 +19,7 @@ LOCK = dict(line.split("=", 1) for line in (REPO / "dependencies.env").read_text
 LAYOUT = {"maplibre": ["source", "lib"], "osgearth": ["prefix"], "cesium": ["prefix", "deps"]}
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(REPO / "scripts/sdk"))
-from host import ARCH, TERMUX, CC, CXX, query, report, resources
+from host import ARCH, TERMUX, CC, CXX, query, report, resources, select_cpu_profile, arm64_lse_available
 import globe
 import qualification
 ROOT = Path(os.environ.get("EARTHFORGE_SDK_ROOT") or REPO / ".sdk").resolve()
@@ -37,6 +37,7 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+CPU_PROFILE = "portable"
 NATIVE = TERMUX or os.getenv("EARTHFORGE_NATIVE") == "1"
 LEGACY = {
     "openscenegraph": "4842d59cf0dfb787035deffb0cdd8f3258c3101a656602cc2f4853f977cc4941",
@@ -77,6 +78,10 @@ def identity(name):
         raise ValueError("Cesium requires the Linux vcpkg toolchain")
     meta = dict(schema=2, backend=name, revision=LOCK[name.upper() + "_REV"], arch=ARCH,
                 system="android" if TERMUX else "linux")
+    if CPU_PROFILE != "portable":
+        if name not in globe.UPSTREAM or not native(name):
+            raise ValueError("arm64-lse currently supports native OSG and osgEarth only")
+        meta["cpu_profile"] = CPU_PROFILE
     if native(name):
         compiler = "clang++" if TERMUX and name == "maplibre" else CXX
         meta.update(compiler=compiler_version(compiler), abi=abi(compiler), configuration="Release",
@@ -451,8 +456,9 @@ def process(name, args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    global NATIVE
+    global NATIVE, CPU_PROFILE
     LAYOUT["openscenegraph"] = ["prefix"]
+    parser.add_argument("--profile", choices=("portable", "arm64-lse"), help="CPU optimization profile (default: portable)")
     parser.add_argument("--native", action="store_true", help="Use local toolchain on Linux")
     parser.add_argument("--legacy", action="store_true", help="Select a reviewed v1 receipt read-only")
     parser.add_argument("--rebuild", action="store_true", help="Use new workspace for missing native SDK")
@@ -482,6 +488,11 @@ def main():
                         help="Adopt a managed native globe workspace")
     parser.add_argument("--flags", default="", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    try:
+        CPU_PROFILE = select_cpu_profile(args.profile)
+    except ValueError as error:
+        parser.error(str(error))
+    os.environ["EARTHFORGE_CPU_PROFILE"] = CPU_PROFILE
     os.environ["FORGE_ABI_FLAGS"] = json.dumps(shlex.split(args.flags))
     NATIVE = NATIVE or args.native
     if NATIVE:
@@ -492,7 +503,8 @@ def main():
                 print(cache.parent.parent)
         return 0
     if args.doctor:
-        print(json.dumps(report(ROOT, abi), indent=2))
+        print(json.dumps(dict(report(ROOT, abi), cpu_profile=CPU_PROFILE,
+                              arm64_lse_available=arm64_lse_available()), indent=2))
         return 0
     if not (sys.platform.startswith("linux") or TERMUX):
         parser.error("Expected Linux or native Termux")
@@ -511,6 +523,10 @@ def main():
         parser.error("--run requires one native globe SDK and a command")
     if not names or ((args.clean or args.export) and len(names) != 1):
         parser.error("Select SDKs explicitly. Cleanup accepts exactly one backend.")
+    if CPU_PROFILE != "portable" and (args.legacy or any(n not in globe.UPSTREAM or not native(n) for n in names)):
+        parser.error("arm64-lse requires native OSG/osgEarth and cannot select legacy SDKs")
+    if CPU_PROFILE != "portable" and not args.dry_run:
+        parser.error("arm64-lse build and runtime enforcement is not yet enabled")
     if args.legacy and any(n in globe.UPSTREAM for n in names) and not args.status:
         parser.error("Legacy globe SDKs are restricted to --legacy --status")
     if args.legacy and (args.clean or args.source or args.seal or args.probe or args.qualify):
