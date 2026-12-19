@@ -2,6 +2,8 @@
 """Offline native consumer probes. All loader settings are child-local."""
 from functools import partial
 import gzip
+import json
+import struct
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
@@ -15,7 +17,7 @@ from host import ARCH, CXX, PREFIX, TERMUX, query
 
 PROBES = Path(__file__).resolve().parents[2] / "cmake/sdk-probe"
 PLUGINS = {"openscenegraph": "png jpeg tiff gif gdal freetype curl gz zip".split(),
-           "osgearth": "earth osgearth_engine_rex webp".split()}
+           "osgearth": "earth osgearth_engine_rex webp gltf".split()}
 LINKS = {"libosg.so": ("GL",), "libosgViewer.so": ("X11", "Xinerama", "Xrandr"),
          **{f"osgdb_{plugin}.so": (lib,) for plugin, lib in
             zip("png jpeg tiff gif gdal freetype curl gz webp".split(),
@@ -57,6 +59,33 @@ def integrity(name, prefix, arch):
                 raise ValueError(f"Stale build or staging path in {file}")
 
 
+def tiles_fixture(directory):
+    """One GLB root tile in a local ECEF frame above the equator (metres)."""
+    positions = struct.pack("<9f", 0, -30000, -30000, 0, -30000, 30000, 0, 30000, 0)
+    model = {
+        "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0}], "buffers": [{"byteLength": len(positions)}],
+        "bufferViews": [{"buffer": 0, "byteLength": len(positions), "target": 34962}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+                       "min": [0, -30000, -30000], "max": [0, 30000, 30000]}],
+        "materials": [{"doubleSided": True, "emissiveFactor": [1, 0, 0]}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "material": 0}]}],
+    }
+    data = json.dumps(model).encode()
+    data += b" " * (-len(data) % 4)
+    chunks = (struct.pack("<I4s", len(data), b"JSON") + data +
+              struct.pack("<I4s", len(positions), b"BIN\0") + positions)
+    (directory / "root.glb").write_bytes(struct.pack("<4sII", b"glTF", 2, 12 + len(chunks)) + chunks)
+    root = {"boundingVolume": {"sphere": [0, 0, 0, 45000]}, "geometricError": 0,
+            "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 6388137, 0, 0, 1],
+            "refine": "REPLACE", "content": {"uri": "root.glb"}}
+    (directory / "tileset.json").write_text(json.dumps({
+        "asset": {"version": "1.1"}, "geometricError": 0, "root": root}))
+    scene = (directory / "local.earth").read_text()
+    layer = '<ThreeDTiles name="tiles"><url>tileset.json</url></ThreeDTiles>'
+    (directory / "tiles.earth").write_text(scene.replace("</map>", layer + "\n</map>"))
+
+
 def fixtures(directory, earth):
     try:
         from PIL import Image, TiffImagePlugin
@@ -85,20 +114,26 @@ def fixtures(directory, earth):
   <GDALElevation name="height"><url>height.tif</url></GDALElevation>
 </map>
 """)
+        tiles_fixture(directory)
 
 
 def graphics(command, args, env, cwd):
     failures = []
+    cases = [command]
+    if command[-1] == "--graphics" and (cwd / "tiles.earth").exists():
+        cases.append([command[0], "--tiles"])
     for attempt in range(args.repeat):
-        try:
-            result = subprocess.run([*command, str(args.seconds)], cwd=cwd, env=env,
-                                    timeout=args.seconds + 90)
-            status = result.returncode
-        except subprocess.TimeoutExpired:
-            status = "timeout"
-        print(f"Graphics run {attempt + 1} exit={status}", flush=True)
-        if status:
-            failures.append(status)
+        for case in cases:
+            print(f"Graphics run {attempt + 1} case={case[-1]}", flush=True)
+            try:
+                result = subprocess.run([*case, str(args.seconds)], cwd=cwd, env=env,
+                                        timeout=args.seconds + 90)
+                status = result.returncode
+            except subprocess.TimeoutExpired:
+                status = "timeout"
+            print(f"Graphics run {attempt + 1} exit={status}", flush=True)
+            if status:
+                failures.append((str(case[-1]), status))
     if failures:
         raise ValueError(f"Graphics unavailable or failed: {failures}")
 

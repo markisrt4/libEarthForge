@@ -12,6 +12,7 @@
 #include <osgEarth/ElevationLayer>
 #include <osgEarth/ImageLayer>
 #include <osgEarth/Layer>
+#include <osgEarth/ThreeDTilesLayer>
 #include <osgEarth/TileKey>
 #include <osgEarth/Map>
 #include <osgEarth/MapNode>
@@ -35,8 +36,23 @@ void decode(const std::string& file) {
 }
 
 #ifdef WITH_EARTH
-osg::ref_ptr<osg::Node> globe() {
-    auto root = osgDB::readRefNodeFile("local.earth");
+void check_tiles(osgEarth::Map& map) {
+    using namespace osgEarth::Contrib;
+    auto* layer = map.getLayerByName<ThreeDTilesLayer>("tiles");
+    auto* group = layer && layer->isOpen() ? dynamic_cast<osg::Group*>(layer->getNode()) : nullptr;
+    if (!group || !group->getNumChildren())
+        throw std::runtime_error("Local 3D Tiles layer unavailable");
+    // The pinned loader synchronously resolves the root tile, even without a GL context.
+    auto* content = dynamic_cast<ThreeDTiles::ThreeDTilesetContentNode*>(group->getChild(0));
+    auto* tile = content ? content->getTileNode() : nullptr;
+    if (!tile || !tile->hasContent() || !tile->isContentReady() ||
+        !tile->getContent()->getBound().valid())
+        throw std::runtime_error("Local GLB root tile failed to load");
+    std::cout << "PASS local 3D Tiles root content" << std::endl;
+}
+
+osg::ref_ptr<osg::Node> globe(bool tiles) {
+    auto root = osgDB::readRefNodeFile(tiles ? "tiles.earth" : "local.earth");
     if (!root)
         throw std::runtime_error("Local .earth reader failed");
     auto* node = osgEarth::MapNode::findMapNode(root.get());
@@ -46,6 +62,8 @@ osg::ref_ptr<osg::Node> globe() {
         if (!node->getMap()->getLayerAt(i)->isOpen())
             throw std::runtime_error("Local GDAL layer unavailable");
     auto* map = node->getMap();
+    if (tiles)
+        check_tiles(*map);
     auto* imagery = map->getLayerByName<osgEarth::ImageLayer>("local");
     auto* terrain = map->getLayerByName<osgEarth::ElevationLayer>("height");
     if (!imagery || !terrain)
@@ -78,13 +96,13 @@ class FrameObserver final : public osg::Camera::DrawCallback {
     mutable bool visible = false;
 };
 
-int render(int duration_s) {
+int render(int duration_s, [[maybe_unused]] bool tiles) {
     const auto start = Clock::now();
     osgViewer::Viewer viewer;
     viewer.setThreadingModel(osgViewer::Viewer::SingleThreaded);
     viewer.setUpViewInWindow(20, 20, 640, 480);
 #ifdef WITH_EARTH
-    const auto root = globe();
+    const auto root = globe(tiles);
     constexpr double radius_m = 6378137.;
 #else
     osg::ref_ptr<osg::Geode> root = new osg::Geode;
@@ -101,10 +119,12 @@ int render(int duration_s) {
         return 3;
     double first_s = 0;
     while (!viewer.done() && elapsed_s(start) < duration_s) {
-        const auto angle_rad = elapsed_s(start) * .3;
+        const auto angle_rad = tiles ? .002 * std::sin(elapsed_s(start)) : elapsed_s(start) * .3;
         const auto range_m = radius_m * (3. + .5 * std::sin(angle_rad));
+        const double distance_m = tiles ? radius_m + 180000. : range_m;
         camera->setViewMatrixAsLookAt(
-            osg::Vec3d(range_m * std::cos(angle_rad), range_m * std::sin(angle_rad), .2 * radius_m),
+            osg::Vec3d(distance_m * std::cos(angle_rad), distance_m * std::sin(angle_rad),
+                       tiles ? 0. : .2 * radius_m),
             osg::Vec3d(), osg::Vec3d(0, 0, 1));
         viewer.frame();
         if (observer->frames && !first_s)
@@ -129,8 +149,8 @@ int main(int argc, char** argv) try {
 #ifdef WITH_EARTH
     osgEarth::initialize();
 #endif
-    if (action == "--graphics")
-        return earthforge::render(std::stoi(argv[2]));
+    if (action == "--graphics" || action == "--tiles")
+        return earthforge::render(std::stoi(argv[2]), action == "--tiles");
     if (argc != 4 || action != "--offline")
         return 2;
     for (const auto* file : {"sample.png", "sample.jpeg", "sample.tiff", "sample.gif",
@@ -142,7 +162,8 @@ int main(int argc, char** argv) try {
     std::cout << "PASS font load" << std::endl;
 #ifdef WITH_EARTH
     earthforge::decode("sample.webp");
-    earthforge::globe();
+    earthforge::globe(false);
+    earthforge::globe(true);
     std::cout << "PASS local imagery and 120 m elevation sample" << std::endl;
 #endif
     return 0;

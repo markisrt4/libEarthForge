@@ -68,18 +68,29 @@ bool trial() {
     osg::ref_ptr<osg::Group> owner = new osg::Group;
     auto* node = owner.get();
     constexpr int references = 100000;
-    concurrent([&](unsigned) {
-        for (int i = 0; i < references; ++i)
-            node->ref();
-    });
-    if (node->referenceCount() != 1 + int(workers) * references)
-        return false;
-    concurrent([&](unsigned) {
-        for (int i = 0; i < references; ++i)
-            node->unref();
-    });
-    std::cout << "remaining_references=" << node->referenceCount() << std::endl;
-    return node->referenceCount() == 1;
+    // Also exercise the out-of-line decrement in libosg. A corrected consumer
+    // header must not hide a stale Referenced.cpp object in the shared library.
+    for (bool library : {false, true}) {
+        concurrent([&](unsigned) {
+            for (int i = 0; i < references; ++i)
+                node->ref();
+        });
+        if (node->referenceCount() != 1 + int(workers) * references)
+            return false;
+        concurrent([&](unsigned) {
+            for (int i = 0; i < references; ++i) {
+                if (library)
+                    node->unref_nodelete();
+                else
+                    node->unref();
+            }
+        });
+        std::cout << (library ? "libosg" : "inline")
+                  << " remaining_references=" << node->referenceCount() << std::endl;
+        if (node->referenceCount() != 1)
+            return false;
+    }
+    return true;
 }
 } // namespace
 

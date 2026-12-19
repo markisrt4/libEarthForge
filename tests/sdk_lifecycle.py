@@ -152,6 +152,21 @@ class Lifecycle(unittest.TestCase):
             subprocess.run(["ninja", "-C", work], check=True)
             self.assertEqual(signature, sdk.globe.inspect_graph(work, 0))
 
+    def test_tiles_and_globe_teardown_are_independent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "local.earth").write_text('<map version="2"></map>')
+            sdk.qualification.tiles_fixture(directory)
+            tile = json.loads((directory / "tileset.json").read_text())["root"]
+            self.assertEqual((directory / tile["content"]["uri"]).read_bytes()[:4], b"glTF")
+            args = mock.Mock(seconds=1, repeat=2)
+            with mock.patch.object(subprocess, "run", side_effect=[
+                    mock.Mock(returncode=status) for status in (0, -11, 0, 0)]) as run:
+                with self.assertRaisesRegex(ValueError, "--tiles.*-11"):
+                    sdk.qualification.graphics(["probe", "--graphics"], args, {}, directory)
+                self.assertEqual([call.args[0][1] for call in run.call_args_list],
+                                 ["--graphics", "--tiles"] * 2)
+
     def test_shutdown_failure_is_not_hidden_by_retry(self):
         args = mock.Mock(seconds=1, repeat=2)
         with mock.patch.object(subprocess, "run", side_effect=[mock.Mock(returncode=-11),
