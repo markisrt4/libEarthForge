@@ -28,6 +28,29 @@ def plugins(name, prefix):
     return [prefix / "lib/osgPlugins-3.6.5" / f"osgdb_{part}.so" for part in PLUGINS[name]]
 
 
+def normalize_termux_runpaths(prefix):
+    """Remove only the known toolchain path from freshly staged ELF files."""
+    if not TERMUX:
+        return
+    system_lib = (Path(PREFIX) / "lib").resolve()
+    for lib in sorted(prefix.rglob("*.so*")):
+        if lib.is_symlink() or not lib.is_file():
+            continue
+        with lib.open("rb") as stream:
+            if stream.read(4) != b"\x7fELF":
+                continue
+        dynamic = output("readelf", "-d", lib)
+        for field, value in re.findall(r"\((RUNPATH|RPATH)\).*?\[(.*?)\]", dynamic):
+            entries = value.split(":")
+            retained = [entry for entry in entries
+                        if not (entry.startswith("/") and Path(entry).resolve() == system_lib)]
+            if retained == entries:
+                continue
+            if not retained or any(entry not in ("$ORIGIN", "$ORIGIN/..") for entry in retained):
+                raise ValueError(f"Unexpected runtime paths in {lib}: {value}")
+            run("patchelf", "--set-rpath", ":".join(retained), lib)
+
+
 def integrity(name, prefix, arch):
     libs = COMPONENTS if name == "openscenegraph" else ["osgEarth"]
     headers = ["osg/Group", "osgDB/ReadFile", "osgViewer/Viewer"] if name == "openscenegraph" else ["osgEarth/MapNode"]
