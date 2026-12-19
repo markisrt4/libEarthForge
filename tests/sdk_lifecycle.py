@@ -51,7 +51,8 @@ class Lifecycle(unittest.TestCase):
             with mock.patch.object(sdk, "CPU_PROFILE", "portable"):
                 portable = sdk.key("openscenegraph")
                 self.assertNotIn("cpu_profile", sdk.identity("openscenegraph"))
-            with mock.patch.object(sdk, "CPU_PROFILE", "arm64-lse"):
+            with mock.patch.object(sdk, "CPU_PROFILE", "arm64-lse"), \
+                    mock.patch.object(sdk, "select_cpu_profile", return_value="arm64-lse"):
                 self.assertNotEqual(portable, sdk.key("openscenegraph"))
                 self.assertEqual(sdk.identity("openscenegraph")["cpu_profile"], "arm64-lse")
                 with self.assertRaises(ValueError):
