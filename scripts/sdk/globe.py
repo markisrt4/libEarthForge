@@ -154,7 +154,9 @@ def check_cache(src, build, name, osg, abi):
             raise ValueError(f"{name} workspace requires {key}={value}")
     for lang, compiler in (("C", CC), ("CXX", CXX)):
         cached = cache[f"CMAKE_{lang}_COMPILER"]
-        if Path(cached).resolve(strict=True) != Path(shutil.which(compiler) or "").resolve():
+        cached_path = shutil.which(cached)
+        expected_path = shutil.which(compiler)
+        if not cached_path or not expected_path or Path(cached_path).resolve(strict=True) != Path(expected_path).resolve(strict=True):
             raise ValueError(f"Changed {lang} compiler")
         records = list(build.glob(f"CMakeFiles/*/CMake{lang}Compiler.cmake"))
         if len(records) != 1:
