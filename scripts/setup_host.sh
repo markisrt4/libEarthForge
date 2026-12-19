@@ -24,6 +24,10 @@ for arg in "$@"; do
     esac
 done
 termux=0
+system_osg=0
+for arg in "$@"; do
+    case "$arg" in --cesium|--all) system_osg=1 ;; esac
+done
 if [[ -n ${PREFIX:-} && ( -n ${TERMUX_VERSION:-} || $PREFIX == */com.termux/files/usr ) ]]; then
     termux=1
     packages=(clang cmake ninja git pkg-config ca-certificates curl python ccache binutils)
@@ -35,7 +39,7 @@ if [[ -n ${PREFIX:-} && ( -n ${TERMUX_VERSION:-} || $PREFIX == */com.termux/file
     fi
     if (( maplibre )); then packages+=(libicu libuv harfbuzz wayland); fi
     if (( globe )); then
-        packages+=(libtiff giflib gdal geos proj protobuf libzip glm libxml2 openssl libiconv)
+        packages+=(python-pillow libtiff giflib gdal geos proj protobuf libzip glm libxml2 openssl libiconv)
     fi
 else
     if (( extended )); then packages+=(nlohmann-json3-dev); fi
@@ -47,8 +51,11 @@ else
     if (( maplibre )); then
         packages+=(ccache clang ninja-build libglfw3-dev libcurl4-openssl-dev libpng-dev libjpeg-dev libwebp-dev libicu-dev libuv1-dev libsqlite3-dev zlib1g-dev libfreetype-dev libharfbuzz-dev libxrandr-dev libxi-dev libxinerama-dev libxcursor-dev libwayland-dev libxkbcommon-dev)
     fi
+    if (( system_osg )) || [[ ${FORGE_CONTAINER_PROFILE:-} == osgearth ]]; then
+        packages+=(libopenscenegraph-dev)
+    fi
     if (( globe )); then
-        packages+=(ccache python3-venv libxinerama-dev libxrandr-dev libgif-dev libwebp-dev libfreetype-dev fonts-dejavu-core libzip-dev libfontconfig1-dev autoconf autoconf-archive automake libtool nasm bison flex python3 python3-jinja2 libopenscenegraph-dev libgdal-dev libproj-dev libcurl4-openssl-dev libsqlite3-dev libgeos-dev libglm-dev libssl-dev libpng-dev libjpeg-dev zlib1g-dev libtiff-dev libxml2-dev libprotobuf-dev protobuf-compiler unzip zip tar)
+        packages+=(ccache python3-pil fontconfig python3-venv libxinerama-dev libxrandr-dev libgif-dev libwebp-dev libfreetype-dev fonts-dejavu-core libzip-dev libfontconfig1-dev autoconf autoconf-archive automake libtool nasm bison flex python3 python3-jinja2 libgdal-dev libproj-dev libcurl4-openssl-dev libsqlite3-dev libgeos-dev libglm-dev libssl-dev libpng-dev libjpeg-dev zlib1g-dev libtiff-dev libxml2-dev libprotobuf-dev protobuf-compiler unzip zip tar)
     fi
 fi
 mapfile -t packages < <(printf '%s\n' "${packages[@]}" | sort -u)

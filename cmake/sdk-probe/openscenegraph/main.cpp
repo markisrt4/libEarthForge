@@ -1,9 +1,137 @@
 // SPDX-License-Identifier: MIT
-#include <osg/Group>
+#include <cmath>
+#include <cstdlib>
+#include <dlfcn.h>
+#include <osg/Geode>
+#include <osg/ShapeDrawable>
+#include <osgDB/ReadFile>
+#include <osgDB/Registry>
+#include <osgText/Font>
 #include <osgViewer/Viewer>
-int main() {
-    osg::ref_ptr<osg::Group> root = new osg::Group;
+#ifdef WITH_EARTH
+#include <osgEarth/Common>
+#include <osgEarth/Layer>
+#include <osgEarth/Map>
+#include <osgEarth/MapNode>
+#endif
+
+#include "../graphics.hpp"
+
+namespace earthforge {
+namespace {
+void decode(const std::string& file) {
+    const auto image = osgDB::readRefImageFile(file);
+    if (!image || image->s() != 16 || image->t() != 8)
+        throw std::runtime_error("Invalid dimensions for " + file);
+    for (unsigned x : {0U, 8U, 15U}) {
+        const auto pixel = image->getColor(x, 4);
+        if (!(std::abs(pixel.r() - 225.f / 255) < .08f && std::abs(pixel.g() - 40.f / 255) < .08f &&
+              std::abs(pixel.b() - 15.f / 255) < .08f))
+            throw std::runtime_error("Invalid pixels for " + file);
+    }
+    std::cout << "PASS decode " << file << std::endl;
+}
+
+#ifdef WITH_EARTH
+osg::ref_ptr<osg::Node> globe() {
+    auto root = osgDB::readRefNodeFile("local.earth");
+    auto* node = osgEarth::MapNode::findMapNode(root.get());
+    if (!node || !node->open() || node->getMap()->getNumLayers() < 2)
+        throw std::runtime_error("Could not open offline globe");
+    for (unsigned i = 0; i < 2; ++i)
+        if (!node->getMap()->getLayerAt(i)->isOpen())
+            throw std::runtime_error("Local GDAL layer unavailable");
+    return root;
+}
+#endif
+
+class FrameObserver final : public osg::Camera::DrawCallback {
+  public:
+    void operator()(osg::RenderInfo&) const override {
+        if (++frames == 1)
+            graphics_info();
+        if (!visible) {
+            unsigned char pixel[4]{};
+            glReadPixels(320, 240, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+            visible = pixel[0] || pixel[1] || pixel[2];
+        }
+    }
+    mutable unsigned frames = 0;
+    mutable bool visible = false;
+};
+
+int render(int duration_s) {
+    const auto start = Clock::now();
     osgViewer::Viewer viewer;
+    viewer.setThreadingModel(osgViewer::Viewer::SingleThreaded);
+    viewer.setUpViewInWindow(20, 20, 640, 480);
+#ifdef WITH_EARTH
+    const auto root = globe();
+    constexpr double radius_m = 6378137.;
+#else
+    osg::ref_ptr<osg::Geode> root = new osg::Geode;
+    constexpr double radius_m = 1.;
+    root->addDrawable(new osg::ShapeDrawable(new osg::Box(osg::Vec3(), 1.f)));
+#endif
     viewer.setSceneData(root.get());
-    return viewer.getSceneData() == root.get() ? 0 : 1;
+    osg::ref_ptr<FrameObserver> observer = new FrameObserver;
+    auto* camera = viewer.getCamera();
+    camera->setClearColor(osg::Vec4(0, 0, 0, 1));
+    camera->setFinalDrawCallback(observer.get());
+    viewer.realize();
+    if (!viewer.isRealized())
+        return 3;
+    double first_s = 0;
+    while (!viewer.done() && elapsed_s(start) < duration_s) {
+        const auto angle_rad = elapsed_s(start) * .3;
+        const auto range_m = radius_m * (3. + .5 * std::sin(angle_rad));
+        camera->setViewMatrixAsLookAt(
+            osg::Vec3d(range_m * std::cos(angle_rad), range_m * std::sin(angle_rad), .2 * radius_m),
+            osg::Vec3d(), osg::Vec3d(0, 0, 1));
+        viewer.frame();
+        if (observer->frames && !first_s)
+            first_s = elapsed_s(start);
+    }
+    const double total_s = elapsed_s(start);
+    report_frames(first_s, observer->frames, total_s);
+    viewer.setDone(true);
+    return observer->visible && observer->frames > 1 && total_s >= duration_s ? 0 : 1;
+}
+} // namespace
+} // namespace earthforge
+
+int main(int argc, char** argv) try {
+    if (argc < 3)
+        return 2;
+    const std::string action = argv[1];
+    if (action == "--load") {
+        // Keep the plugin registered through process teardown.
+        if (!dlopen(argv[2], RTLD_NOW | RTLD_LOCAL))
+            throw std::runtime_error(dlerror());
+        return 0;
+    }
+    osgDB::Registry::instance()->setLibraryFilePathList(std::string(std::getenv("OSG_LIBRARY_PATH")));
+#ifdef WITH_EARTH
+    osgEarth::initialize();
+#endif
+    if (action == "--graphics")
+        return earthforge::render(std::stoi(argv[2]));
+    if (argc != 4 || action != "--offline")
+        return 2;
+    for (const auto* file : {"sample.png", "sample.jpeg", "sample.tiff", "sample.gif",
+                             "sample.png.gz", "sample.zip"})
+        earthforge::decode(file);
+    earthforge::decode(argv[3]);
+    if (!osgText::readRefFontFile(argv[2]))
+        throw std::runtime_error("Font load failed");
+    std::cout << "PASS font load" << std::endl;
+#ifdef WITH_EARTH
+    earthforge::decode("sample.webp");
+    earthforge::globe();
+    std::cout << "PASS local imagery and elevation layer open" << std::endl;
+#endif
+    return 0;
+} catch (const std::exception& error) {
+    std::cerr << error.what() << std::endl;
+    return 1;
 }

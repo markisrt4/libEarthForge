@@ -12,13 +12,13 @@ cd "$src"
 for dir in include src platform/default/include vendor/unordered_dense/include \
     vendor/maplibre-native-base/include vendor/maplibre-native-base/deps/{geometry.hpp,geojson.hpp,variant,cheap-ruler-cpp}/include \
     vendor/rapidjson/include vendor/sqlite/include; do
-    mkdir -p "/out/source/$dir"
-    cp -RL "$dir/." "/out/source/$dir/"
+    mkdir -p "$FORGE_BUILD_STAGE/source/$dir"
+    cp -RL "$dir/." "$FORGE_BUILD_STAGE/source/$dir/"
 done
 cd "$build"
 # The pinned upstream vendor recipe forces MLT_WITH_FASTPFOR=OFF.
 grep -q "^MLT_WITH_FASTPFOR:BOOL=OFF$" CMakeCache.txt || die "Unexpected FastPFOR configuration"
-mkdir -p /out/lib
+mkdir -p "$FORGE_BUILD_STAGE/lib"
 cp --parents libmbgl-core.a libmbgl-vendor-{parsedate,csscolorparser,nunicode,sqlite}.a \
-    libmbgl-{harfbuzz,freetype}.a vendor/maplibre-tile-spec/cpp/libmlt-cpp.a /out/lib
+    libmbgl-{harfbuzz,freetype}.a vendor/maplibre-tile-spec/cpp/libmlt-cpp.a "$FORGE_BUILD_STAGE/lib"
 collect_notices

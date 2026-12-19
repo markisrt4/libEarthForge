@@ -7,7 +7,7 @@ source "$repo/dependencies.env"
 trap 'echo "SDK setup failed in ${BASH_SOURCE[0]##*/} at line $LINENO: $BASH_COMMAND" >&2' ERR
 die() { echo "$*" >&2; exit 1; }
 root="${FORGE_NATIVE_WORK:-/tmp/native}"
-[[ ${FORGE_BUILD_STAGE:-} == /out ]] || die "Run setup_native.sh"
+[[ ${FORGE_BUILD_STAGE:-} == /out || ( ${EARTHFORGE_NATIVE:-} == 1 && -n ${FORGE_BUILD_STAGE:-} ) ]] || die "Run setup_native.sh"
 jobs="${BUILD_JOBS:-2}"
 [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || die "BUILD_JOBS must be a positive integer"
 for tool in git cmake ninja; do
@@ -53,7 +53,7 @@ install_sdk() {
     cmake --install "$build"
 }
 collect_notices() {
-    mkdir -p /out/licenses
+    mkdir -p "$FORGE_BUILD_STAGE/licenses"
     cd "$src"
-    find . -type f \( -iname 'license*' -o -iname 'notice*' -o -iname 'copying*' \) -exec cp --parents {} /out/licenses/ \;
+    find . -type f \( -iname 'license*' -o -iname 'notice*' -o -iname 'copying*' \) -exec cp --parents {} "$FORGE_BUILD_STAGE/licenses/" \;
 }

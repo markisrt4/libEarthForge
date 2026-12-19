@@ -18,13 +18,15 @@ LOCK = dict(line.split("=", 1) for line in (REPO / "dependencies.env").read_text
             if line and not line.startswith("#"))
 LAYOUT = {"maplibre": ["source", "lib"], "osgearth": ["prefix"], "cesium": ["prefix", "deps"]}
 sys.path.insert(0, str(REPO / "scripts/sdk"))
-from host import ARCH, TERMUX, report, resources
+from host import ARCH, TERMUX, CC, CXX, query, report, resources
+import globe
+import qualification
 ROOT = Path(os.environ.get("EARTHFORGE_SDK_ROOT") or REPO / ".sdk").resolve()
 IMAGE = "development/containers/native/Containerfile"
 
 
 
-def termux_version(compiler="clang++"):
+def compiler_version(compiler="clang++"):
     return subprocess.check_output([compiler, "--version"], text=True).splitlines()[0]
 
 
@@ -34,57 +36,95 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-OSG_REV = "a827840baf0786d72e11ac16d5338a4ee25779db"
+NATIVE = TERMUX or os.getenv("EARTHFORGE_NATIVE") == "1"
+LEGACY = {
+    "openscenegraph": "4842d59cf0dfb787035deffb0cdd8f3258c3101a656602cc2f4853f977cc4941",
+    "maplibre": "adee1a6b659fc4de484bf55383e1074e6610688b92356ad768cea3e2a84a1d35",
+}
 
-def identity(name, legacy=False):
-    if name == "openscenegraph":
-        if not TERMUX:
-            raise ValueError("OpenSceneGraph SDK provisioning currently targets Termux")
-        files = ["scripts/sdk/termux-openscenegraph.sh", "cmake/sdk-probe/openscenegraph/CMakeLists.txt",
-                 "cmake/sdk-probe/openscenegraph/main.cpp", "scripts/sdk.py"]
-        recipe = hashlib.sha256("".join(digest(REPO / f) for f in files).encode()).hexdigest()
-        return dict(schema=1, backend=name, revision=OSG_REV, arch=ARCH,
-                    recipe=recipe, compiler=termux_version(), standard="c++17",
-                    system="android", abi=abi("clang++"))
-    files = ["dependencies.env", IMAGE, "scripts/sdk.py", "scripts/setup_host.sh", "scripts/native_sdk.sh",
-             "scripts/setup_venv.sh", "scripts/install_forge_ci.sh", f"scripts/sdk/{name}.sh",
-             "cmake/NativeSDK.cmake", "cmake/sdk-probe/CMakeLists.txt"]
-    if TERMUX:
-        if name != "maplibre":
-            raise ValueError("Only MapLibre is supported on Termux")
-        files += ["scripts/sdk/termux-maplibre.sh", "scripts/sdk/termux-thread.patch"]
-        if legacy:
-            # Only the reviewed pre-upgrade recipe is eligible for reuse.
-            def previous(path):
-                return subprocess.check_output(
-                    ["git", "-C", str(REPO), "show", f"e2eb05665125e78abc8057875430de7efcf79aff:{path}"])
 
-            old_lock = previous("dependencies.env")
-            def native_lock(data):
-                return [line for line in data.splitlines() if not line.startswith(b"FORGE_CI_")]
+# Reviewed Linux recipe digests from 56396b9, before the schema split.
+CONTAINER_V1 = {
+    "maplibre": "c894de5e66ac88930c71a0e024f7a35805a24e36b2fd5593aee045ddc7274c63",
+    "osgearth": "a46a93680852a82800951892476b642e4a9668bc131ce44b2c1eb8d97e3bcaf0",
+    "cesium": "e507ac109c161e0b299c85a4aec3c713381ff56b761efdfadf4e665240b6021c",
+}
 
-            if native_lock(old_lock) != native_lock((REPO / "dependencies.env").read_bytes()):
-                raise ValueError("Legacy SDK native dependency pins changed")
-            hashes = [hashlib.sha256(previous(f)).hexdigest()
-                      if f in ("dependencies.env", "scripts/sdk.py") else digest(REPO / f)
-                      for f in files]
-        else:
-            hashes = [hashlib.sha256(subprocess.check_output(["git", "-C", str(REPO), "show",
-                      "4604fe04e111ab0db1b7bc901e4d81fb67474526:scripts/sdk.py"])).hexdigest()
-                      if f == "scripts/sdk.py" else digest(REPO / f) for f in files]
-        recipe = hashlib.sha256("".join(hashes).encode()).hexdigest()
-        return dict(schema=1, backend=name, revision=LOCK["MAPLIBRE_REV"], arch=ARCH,
-                    recipe=recipe, compiler=termux_version(), standard="c++20", system="android",
-                    abi=abi("clang++"))
-    recipe = hashlib.sha256("".join(digest(REPO / f) for f in files).encode()).hexdigest()
+
+def container_v1(name):
     return dict(schema=1, backend=name, revision=LOCK[name.upper() + "_REV"], arch=ARCH,
-                base=LOCK["NATIVE_BASE"], snapshot=LOCK["NATIVE_SNAPSHOT"], recipe=recipe,
+                base=LOCK["NATIVE_BASE"], snapshot=LOCK["NATIVE_SNAPSHOT"], recipe=CONTAINER_V1[name],
                 compiler="gcc-" + LOCK["NATIVE_GCC"], standard="c++20", system="linux")
 
 
-def key(name, legacy=False):
-    meta = identity(name, legacy)
+def native(name):
+    return name == "openscenegraph" or (NATIVE and name != "cesium")
+
+
+def osg_dependency():
+    folder = ROOT / key("openscenegraph")
+    receipt = ROOT / (folder.name + ".sha256")
+    if receipt.is_symlink() or not receipt.is_file():
+        raise ValueError("Provision --openscenegraph first. No verified dependency receipt.")
+    expected = receipt.read_text().strip()
+    verify("openscenegraph", folder, expected, CXX)
+    return dict(identity=identity("openscenegraph"), manifest_sha256=expected)
+
+
+def identity(name):
+    if TERMUX and name == "cesium":
+        raise ValueError("Cesium requires the Linux vcpkg toolchain")
+    meta = dict(schema=2, backend=name, revision=LOCK[name.upper() + "_REV"], arch=ARCH,
+                system="android" if TERMUX else "linux")
+    if native(name):
+        compiler = "clang++" if TERMUX and name == "maplibre" else CXX
+        meta.update(compiler=compiler_version(compiler), abi=abi(compiler), configuration="Release",
+                    standard="c++17" if name in globe.UPSTREAM else "upstream",
+                    flags={k: os.getenv(k, "") for k in ("CFLAGS", "CXXFLAGS", "LDFLAGS")})
+        if name in globe.UPSTREAM:
+            files = [f"scripts/sdk/{name}.cmake"]
+            meta["c_compiler"] = compiler_version(CC)
+            modules = "gl x11 gdal libcurl zlib"
+            if name == "openscenegraph":
+                files.append("scripts/sdk/openscenegraph.patch")
+                modules += " libpng libjpeg libtiff-4 freetype2 xinerama xrandr"
+            else:
+                meta["openscenegraph"] = osg_dependency()
+                files.append("scripts/sdk/FindWebP.cmake")
+                modules += " sqlite3 proj geos libwebp protobuf"
+        else:
+            files = (["scripts/sdk/termux-maplibre.sh", "scripts/sdk/termux-thread.patch"] if TERMUX
+                     else ["scripts/sdk/maplibre.sh"])
+            modules = "egl glesv2 libcurl libuv libjpeg libwebp icu-uc libpng zlib"
+        meta["libraries"] = {lib: query("pkg-config", "--modversion", lib) for lib in modules.split()}
+    else:
+        files = [IMAGE, f"scripts/sdk/{name}.sh"]
+        meta.update(base=LOCK["NATIVE_BASE"], snapshot=LOCK["NATIVE_SNAPSHOT"],
+                    compiler="gcc-" + LOCK["NATIVE_GCC_VERSION"], glibc=LOCK["NATIVE_GLIBC"],
+                    standard="upstream")
+        if name == "cesium":
+            meta["vcpkg"] = LOCK["VCPKG_REV"]
+    meta["inputs"] = {file: digest(REPO / file) for file in files}
+    meta["recipe"] = hashlib.sha256(json.dumps(meta, sort_keys=True).encode()).hexdigest()
+    return meta
+
+
+def key(name):
+    meta = identity(name)
     return f"forge-v1-{name}-{meta['revision']}-{ARCH}-{meta['recipe'][:16]}"
+
+
+def legacy_folder(name):
+    if not native(name):
+        old = container_v1(name)
+        path = ROOT / f"forge-v1-{name}-{old['revision']}-{ARCH}-{old['recipe'][:16]}"
+        if path.is_dir():
+            return path
+    if TERMUX and name in LEGACY:
+        for file in ROOT.glob(f"forge-v1-{name}-*-{ARCH}-*/manifest.json"):
+            if not file.is_symlink() and not file.parent.is_symlink() and digest(file) == LEGACY[name]:
+                return file.parent
+    raise ValueError("No recognized sealed legacy manifest")
 
 
 def abi(compiler):
@@ -132,17 +172,27 @@ def verify(name, folder, expected, compiler=None):
     if digest(manifest) != expected:
         raise ValueError(f"{name} manifest SHA-256 mismatch")
     meta = json.loads(manifest.read_text())
-    if meta["identity"] != identity(name):
-        if not TERMUX or name != "maplibre" or meta["identity"] != identity(name, legacy=True):
-            raise ValueError(f"{name} revision, platform or recipe mismatch")
+    legacy = TERMUX and expected == LEGACY.get(name)
+    if legacy:
+        for field, value in dict(backend=name, arch=ARCH, revision=LOCK[name.upper() + "_REV"],
+                                 system="android").items():
+            if meta["identity"][field] != value:
+                raise ValueError("Legacy identity mismatch")
+    elif not native(name) and meta["identity"] == container_v1(name):
+        if name == "cesium" and LOCK["VCPKG_REV"] != "56bb2411609227288b70117ead2c47585ba07713":
+            raise ValueError("Legacy Cesium vcpkg pin changed")
+    elif meta["identity"] != identity(name):
+        raise ValueError(f"{name} revision, platform, dependencies or recipe mismatch")
     cpu = "__x86_64__" if ARCH == "amd64" else "__aarch64__"
     major, minor = LOCK["NATIVE_GLIBC"].split(".")
     required = {cpu: "1", "__linux__": "1", "__GLIBC__": major, "__GLIBC_MINOR__": minor,
                 "__SIZEOF_POINTER__": "8", "_GLIBCXX_RELEASE": LOCK["NATIVE_GCC"],
                 "_GLIBCXX_USE_CXX11_ABI": "1"}
-    if TERMUX:
-        if meta["abi"] != abi("clang++") or meta["version"] != termux_version() or meta["image"] != "termux":
-            raise ValueError("Termux producer ABI mismatch")
+    if native(name):
+        producer = "clang++" if TERMUX and name == "maplibre" else CXX
+        if (meta["abi"] != abi(producer) or meta["version"] != compiler_version(producer)
+                or meta["image"] != ("termux" if TERMUX else "host")):
+            raise ValueError("Native producer ABI mismatch")
     elif (meta["abi"] != required or meta["version"] != LOCK["NATIVE_GCC_VERSION"] or
             not re.fullmatch(r"(sha256:)?[0-9a-f]{64}", meta["image"])):
         raise ValueError(f"{name} producer toolchain or ABI mismatch")
@@ -150,6 +200,8 @@ def verify(name, folder, expected, compiler=None):
         raise ValueError(f"{name} consumer ABI mismatch")
     if not meta["files"] or inventory(folder) != meta["files"]:
         raise ValueError(f"{name} SDK content mismatch")
+    if native(name) and name in globe.UPSTREAM and not legacy:
+        qualification.integrity(name, folder / "prefix", ARCH)
     for path in LAYOUT[name]:
         if not (folder / path).is_dir():
             raise ValueError(f"Missing SDK component {path}")
@@ -162,12 +214,6 @@ def run(*args, **kwargs):
 def workspace(name, image):
     """Isolate mutable compilation state by recipe and actual builder image."""
     image_key = hashlib.sha256(image.encode()).hexdigest()
-    if name == "openscenegraph" and TERMUX:
-        # Mutable build state is separate from the sealed recipe identity.
-        meta = identity(name)
-        inputs = {k: meta[k] for k in ("revision", "arch", "compiler", "standard", "abi")}
-        build_key = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
-        return ROOT / "work" / ("openscenegraph-" + build_key) / image_key
     return ROOT / "work" / key(name) / image_key
 
 
@@ -220,20 +266,31 @@ def seal(name):
     verify(name, folder, digest(manifest), compiler)
 
 
+def qualify(name, folder, build, args):
+    if name == "maplibre":
+        env = dict(os.environ, EARTHFORGE_TERMUX_PROBE=str(folder))
+        run("cmake", "-S", REPO / "cmake/sdk-probe", "-B", build, "-G", "Ninja",
+            "-DBACKEND=maplibre", "-DCMAKE_BUILD_TYPE=Release",
+            "-DCMAKE_CXX_COMPILER=" + ("clang++" if TERMUX else CXX), env=env)
+        if args.graphics:
+            qualification.map_graphics(build, args, env)
+    else:
+        osg = ROOT / key("openscenegraph") if name == "osgearth" else folder
+        qualification.probe(name, folder, osg, build, args)
+
+
 def process(name, args):
     folder = ROOT / key(name)
-    receipt = ROOT / (key(name) + ".sha256")
-    if TERMUX and name == "maplibre" and not any((args.clean, args.source, args.seal, args.probe)):
-        if not folder.exists() and not receipt.exists():
-            try:
-                legacy_key = key(name, legacy=True)
-            except (ValueError, OSError, subprocess.CalledProcessError):
-                legacy_key = None
-            if legacy_key:
-                legacy_folder = ROOT / legacy_key
-                legacy_receipt = ROOT / (legacy_key + ".sha256")
-                if legacy_folder.exists() and legacy_receipt.is_file():
-                    folder, receipt = legacy_folder, legacy_receipt
+    if args.legacy or (TERMUX and name == "maplibre" and not folder.exists()
+                       and not (args.clean or args.source or args.rebuild)):
+        try:
+            folder = legacy_folder(name)
+        except ValueError:
+            if args.legacy:
+                raise
+    receipt = ROOT / (folder.name + ".sha256")
+    if args.rebuild and (folder.exists() or receipt.exists()):
+        raise ValueError("Protected SDK already exists. Select a separate EARTHFORGE_SDK_ROOT.")
     if args.seal:
         if os.getenv("FORGE_BUILD_STAGE") != "/out":
             raise ValueError("Sealing requires the build stage")
@@ -244,6 +301,8 @@ def process(name, args):
               "verify" if folder.exists() or args.verify or args.status else "build", folder)
         return
     if args.clean:
+        if (folder / "manifest.json").is_file() and digest(folder / "manifest.json") in LEGACY.values():
+            raise ValueError("Protected qualification baseline")
         if not args.confirm or folder.is_symlink() or receipt.is_symlink():
             raise ValueError("Cleanup requires --confirm and real paths")
         if folder.exists():
@@ -252,12 +311,11 @@ def process(name, args):
             shutil.rmtree(folder)
         receipt.unlink(missing_ok=True)
         return
-    if args.probe:
-        if os.getenv("FORGE_BUILD_STAGE") != "/out":
-            raise ValueError("Probe is restricted to the SDK build stage")
+    stage_probe = args.probe and not native(name) and os.getenv("FORGE_BUILD_STAGE") == "/out"
+    if stage_probe:
         folder = Path("/out")
         expected = digest(folder / "manifest.json")
-    elif receipt.exists() or folder.exists() or args.verify or args.status or args.paths or args.export:
+    elif receipt.exists() or folder.exists() or args.verify or args.status or args.paths or args.export or args.probe or args.qualify or args.legacy:
         if receipt.is_symlink() or not receipt.is_file():
             raise ValueError(f"{name} absent or incomplete: {folder.name}")
         expected = receipt.read_text().strip()
@@ -269,38 +327,36 @@ def process(name, args):
                 verify(name, args.source.resolve(), args.sha256)
                 shutil.copytree(args.source, stage, symlinks=True)
                 expected = args.sha256
-            elif TERMUX:
+            elif native(name):
                 stage.mkdir()
-                work = workspace(name, "termux")
+                image = "termux" if TERMUX else "host"
+                work = workspace(name, image)
                 if args.adopt_workspace:
                     work = args.adopt_workspace.resolve(strict=True)
                     if not work.is_relative_to(ROOT / "work") or not (work / "build/CMakeCache.txt").is_file():
-                        raise ValueError("Adoption requires an existing managed build workspace")
-                    source = work / "source"
-                    if subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip() != OSG_REV:
-                        raise ValueError("Adopted source revision mismatch")
-                    cache = (work / "build/CMakeCache.txt").read_text()
-                    if f"CMAKE_HOME_DIRECTORY:INTERNAL={source}" not in cache.splitlines():
-                        raise ValueError("Adopted CMake source directory mismatch")
+                        raise ValueError("Adoption requires a managed source/build workspace")
+                if args.rebuild:
+                    (ROOT / "work").mkdir(parents=True, exist_ok=True)
+                    work = Path(tempfile.mkdtemp(prefix=name + "-clean-", dir=ROOT / "work"))
                 work.mkdir(parents=True, exist_ok=True)
-                env = dict(os.environ, FORGE_BUILD_STAGE=str(stage), FORGE_NATIVE_WORK=str(work))
-                if args.adopt_workspace:
-                    env["FORGE_ADOPT_WORKSPACE"] = "1"
+                print(f"Building {name} in {work}", flush=True)
                 import fcntl
                 with (work / ".build.lock").open("a") as work_lock:
                     fcntl.flock(work_lock, fcntl.LOCK_EX)
-                    run("bash", REPO / f"scripts/sdk/termux-{name}.sh", env=env)
-                meta = dict(identity=identity(name), abi=abi("clang++"), files=inventory(stage),
-                            image="termux", version=termux_version())
+                    producer = identity(name)
+                    if name in globe.UPSTREAM:
+                        osg = ROOT / key("openscenegraph") / "prefix" if name == "osgearth" else None
+                        globe.build_sdk(name, work, stage, producer, osg, args, abi)
+                    else:
+                        env = dict(os.environ, FORGE_BUILD_STAGE=str(stage), FORGE_NATIVE_WORK=str(work))
+                        recipe = "termux-maplibre.sh" if TERMUX else "maplibre.sh"
+                        run("bash", REPO / "scripts/sdk" / recipe, env=env)
+                qualify(name, stage, Path(tmp) / "probe", args)
+                meta = dict(identity=producer, abi=producer["abi"], files=inventory(stage),
+                            image=image, version=producer["compiler"])
                 manifest = stage / "manifest.json"
                 manifest.write_text(json.dumps(meta, sort_keys=True, indent=2) + "\n")
                 expected = digest(manifest)
-                verify(name, stage, expected, "clang++")
-                run("cmake", "-S", REPO / ("cmake/sdk-probe/openscenegraph" if name == "openscenegraph" else "cmake/sdk-probe"), "-B", Path(tmp) / "probe",
-                    "-G", "Ninja", "-DBACKEND=maplibre", "-DCMAKE_BUILD_TYPE=Release",
-                    "-DCMAKE_CXX_COMPILER=clang++", env=dict(env, EARTHFORGE_TERMUX_PROBE=str(stage)))
-                if name == "openscenegraph":
-                    run("cmake", "--build", Path(tmp) / "probe", "--parallel", "1", env=env)
             else:
                 stage.mkdir()
                 container(name, [(stage, "/out")], ["bash", "-ec", f"""
@@ -311,6 +367,8 @@ def process(name, args):
                 """], persistent=True)
                 expected = digest(stage / "manifest.json")
             verify(name, stage, expected)
+            if folder.exists() or folder.is_symlink() or receipt.exists() or receipt.is_symlink():
+                raise ValueError("Refusing to overwrite an existing SDK or receipt")
             stage.rename(folder)
             pin = Path(tmp) / "pin"
             pin.write_text(expected + "\n")
@@ -318,31 +376,47 @@ def process(name, args):
     if args.sha256 and args.sha256 != expected:
         raise ValueError("Active SDK differs from requested pin")
     verify(name, folder, expected, args.compiler)
+    if args.probe and not native(name) and not stage_probe:
+        container(name, [(ROOT, "/sdk")], ["env", "EARTHFORGE_SDK_ROOT=/sdk",
+                  "cmake", "-S", "cmake/sdk-probe", "-B", "/tmp/probe", "-G", "Ninja",
+                  f"-DBACKEND={name}", "-DCMAKE_BUILD_TYPE=Release"], network=False)
+    if args.qualify or (args.probe and native(name)):
+        with tempfile.TemporaryDirectory() as tmp:
+            qualify(name, folder, Path(tmp) / "probe", args)
     if args.export:
         destination = args.export.resolve()
         if destination.is_relative_to(folder):
             raise ValueError("Export destination inside SDK")
         shutil.copytree(folder, destination, symlinks=True)
         verify(name, destination, expected)
-    if args.paths or args.probe:
+    if args.paths or stage_probe:
         print(";".join(str(folder / sub) for sub in LAYOUT[name]))
     else:
-        print(f"{folder} SHA256(manifest)={expected}")
+        print(f"Verified {folder} SHA256(manifest)={expected}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    if TERMUX:
-        LAYOUT["openscenegraph"] = ["prefix"]
+    global NATIVE
+    LAYOUT["openscenegraph"] = ["prefix"]
+    parser.add_argument("--native", action="store_true", help="Use local toolchain on Linux")
+    parser.add_argument("--legacy", action="store_true", help="Select a reviewed v1 receipt read-only")
+    parser.add_argument("--rebuild", action="store_true", help="Use new workspace for missing native SDK")
+    parser.add_argument("--max-compile", type=int)
+    parser.add_argument("--commands-sha256")
+    parser.add_argument("--graphics", action="store_true")
+    parser.add_argument("--seconds", type=int, default=60)
+    parser.add_argument("--repeat", type=int, default=3)
     for name in LAYOUT:
         parser.add_argument("--" + name, action="store_true")
+    parser.add_argument("--workspaces", action="store_true", help="List existing Ninja workspaces")
     parser.add_argument("--doctor", action="store_true")
     parser.add_argument("--jobs", type=int)
     parser.add_argument("--all", action="store_true")
     actions = parser.add_mutually_exclusive_group()
-    for action in ("status", "verify", "clean", "paths", "probe", "seal"):
+    for action in ("status", "verify", "clean", "paths", "probe", "qualify", "seal"):
         actions.add_argument("--" + action, action="store_true",
-                             help=argparse.SUPPRESS if action in ("paths","probe","seal") else None)
+                             help=argparse.SUPPRESS if action in ("seal",) else None)
     actions.add_argument("--export", type=Path)
     actions.add_argument("--import", dest="source", type=Path)
     parser.add_argument("--sha256")
@@ -350,10 +424,18 @@ def main():
     parser.add_argument("--confirm", action="store_true")
     parser.add_argument("--compiler")
     parser.add_argument("--adopt-workspace", type=Path,
-                        help="Reuse an existing OpenSceneGraph build directory; reject recompilation")
+                        help="Adopt a managed native globe workspace")
     parser.add_argument("--flags", default="", help=argparse.SUPPRESS)
     args = parser.parse_args()
     os.environ["FORGE_ABI_FLAGS"] = json.dumps(shlex.split(args.flags))
+    NATIVE = NATIVE or args.native
+    if NATIVE:
+        os.environ["EARTHFORGE_NATIVE"] = "1"
+    if args.workspaces:
+        for cache in sorted((ROOT / "work").rglob("CMakeCache.txt")):
+            if cache.parent.name == "build" and (cache.parent / "build.ninja").is_file():
+                print(cache.parent.parent)
+        return 0
     if args.doctor:
         print(json.dumps(report(ROOT, abi), indent=2))
         return 0
@@ -366,10 +448,22 @@ def main():
     names = [name for name in LAYOUT if (args.all and name != "openscenegraph") or getattr(args, name)]
     if not names or ((args.clean or args.export) and len(names) != 1):
         parser.error("Select SDKs explicitly. Cleanup accepts exactly one backend.")
-    if args.adopt_workspace and (not TERMUX or names != ["openscenegraph"] or
-            any((args.clean, args.source, args.seal, args.probe, args.status,
-                 args.verify, args.paths, args.export, args.dry_run))):
-        parser.error("--adopt-workspace requires a Termux OpenSceneGraph build")
+    if args.legacy and not (args.status or args.verify or args.paths or args.export):
+        parser.error("--legacy is read-only")
+    if (args.native or TERMUX) and "cesium" in names:
+        parser.error("Cesium uses the Linux container")
+    if (args.graphics and not args.qualify) or min(args.seconds, args.repeat) < 1:
+        parser.error("Graphics requires --qualify and positive durations and repetitions")
+    if args.qualify and any(not native(n) for n in names):
+        parser.error("--qualify requires native SDKs")
+    if args.commands_sha256 and not args.adopt_workspace:
+        parser.error("--commands-sha256 requires --adopt-workspace")
+    if args.adopt_workspace or args.max_compile is not None or args.rebuild:
+        if (len(names) != 1 or not native(names[0]) or names[0] not in globe.UPSTREAM or
+                any((args.clean, args.source, args.seal, args.probe, args.qualify, args.status,
+                     args.verify, args.paths, args.export, args.dry_run)) or
+                (args.adopt_workspace and args.rebuild) or (args.max_compile or 0) < 0):
+            parser.error("Select one native globe build and a nonnegative budget")
     if args.sha256 and not (args.source or args.verify):
         parser.error("--sha256 requires --import or --verify")
     if args.source and (not args.sha256 or len(names) != 1):
@@ -377,7 +471,7 @@ def main():
     failed = False
     for name in names:
         try:
-            if args.clean or args.source or not any((args.status, args.verify, args.probe,
+            if args.clean or args.source or not any((args.status, args.verify, args.probe, args.qualify,
                                                        args.paths, args.seal, args.export, args.dry_run)):
                 if not args.dry_run:
                     import fcntl
@@ -387,7 +481,7 @@ def main():
                         process(name, args)
                     continue
             process(name, args)
-        except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
+        except (ValueError, KeyError, OSError, subprocess.SubprocessError) as error:
             print(f"{name}: {error}", file=sys.stderr)
             failed = True
     return int(failed)

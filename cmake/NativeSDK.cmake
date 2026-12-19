@@ -1,6 +1,6 @@
 # Verify the complete payload before loading vendor CMake or exposing headers.
 function(earthforge_paths backend count result)
-  if(PROJECT_NAME STREQUAL "EarthForgeSDKProbe" AND DEFINED ENV{TERMUX_VERSION}
+  if(PROJECT_NAME STREQUAL "EarthForgeSDKProbe" AND DEFINED ENV{EARTHFORGE_NATIVE}
       AND DEFINED ENV{EARTHFORGE_TERMUX_PROBE} AND backend STREQUAL "maplibre")
     set(${result} "$ENV{EARTHFORGE_TERMUX_PROBE}/source;$ENV{EARTHFORGE_TERMUX_PROBE}/lib" PARENT_SCOPE)
     return()
@@ -93,4 +93,19 @@ function(earthforge_cesium_sdk)
     set(cesium-native_DIR "${prefix}/share/cesium-native/cmake")
   endif()
   find_package(cesium-native CONFIG REQUIRED NO_DEFAULT_PATH PATHS "${cesium-native_DIR}")
+endfunction()
+
+# Pin both configurations so FindOpenSceneGraph cannot mix system and SDK components.
+function(earthforge_select_osg prefix)
+  foreach(component osg osgDB osgViewer osgUtil osgText osgGA osgManipulator osgShadow osgSim OpenThreads)
+    string(TOUPPER "${component}" key)
+    set(library "${prefix}/lib/lib${component}.so")
+    if(NOT EXISTS "${library}")
+      message(FATAL_ERROR "Missing verified component ${library}")
+    endif()
+    set(${key}_INCLUDE_DIR "${prefix}/include" PARENT_SCOPE)
+    foreach(suffix "" _RELEASE _DEBUG)
+      set(${key}_LIBRARY${suffix} "${library}" PARENT_SCOPE)
+    endforeach()
+  endforeach()
 endfunction()
