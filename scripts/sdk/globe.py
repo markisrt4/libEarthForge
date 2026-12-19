@@ -15,6 +15,15 @@ UPSTREAM = {"openscenegraph": "openscenegraph/OpenSceneGraph", "osgearth": "gwal
 COMPONENTS = "osgManipulator osgShadow osgSim osgViewer osgGA osgUtil osgText osgDB osg OpenThreads".split()
 
 
+CONFIGURATION = [
+    "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
+    "-DCMAKE_CXX_STANDARD=17", "-DCMAKE_CXX_STANDARD_REQUIRED=ON",
+    "-DCMAKE_CXX_EXTENSIONS=OFF", "-DBUILD_SHARED_LIBS=ON",
+    "-DCMAKE_INSTALL_LIBDIR=lib", "-DCMAKE_INSTALL_RPATH=$ORIGIN;$ORIGIN/..",
+    "-DCMAKE_INSTALL_PREFIX=/forge-sdk",
+]
+
+
 def output(*args, **kwargs):
     return subprocess.check_output(args, text=True, **kwargs).strip()
 
@@ -179,17 +188,11 @@ def build_sdk(name, work, stage, meta, osg, args, abi):
             raise ValueError("Adopted source must be a sibling of build within this workspace")
     if src.is_symlink() or build.is_symlink():
         raise ValueError("Unsafe workspace links")
-    if adopting:
-        check_cache(src, build, name, osg, abi)
     prepare(src, name, meta["revision"], adopting)
     env = dict(os.environ)
+    env.setdefault("CCACHE_DIR", str(work / "ccache"))
     if not adopting:
-        options = ["-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
-                   "-DCMAKE_CXX_STANDARD=17", "-DCMAKE_CXX_STANDARD_REQUIRED=ON",
-                   "-DCMAKE_CXX_EXTENSIONS=OFF", "-DBUILD_SHARED_LIBS=ON",
-                   "-DCMAKE_INSTALL_LIBDIR=lib", "-DCMAKE_INSTALL_RPATH=$ORIGIN;$ORIGIN/..",
-                   "-DCMAKE_INSTALL_PREFIX=/forge-sdk", f"-DCMAKE_C_COMPILER={CC}",
-                   f"-DCMAKE_CXX_COMPILER={CXX}"]
+        options = [*CONFIGURATION, f"-DCMAKE_C_COMPILER={CC}", f"-DCMAKE_CXX_COMPILER={CXX}"]
         if shutil.which("ccache"):
             for lang in ("C", "CXX"):
                 env.setdefault(f"CMAKE_{lang}_COMPILER_LAUNCHER", "ccache")
@@ -204,7 +207,6 @@ def build_sdk(name, work, stage, meta, osg, args, abi):
             options.append("-DOSG_FORGE_NATIVE_TERMUX=ON")
         run("cmake", "-S", src, "-B", build, "-G", "Ninja", *options,
             "-DCMAKE_PREFIX_PATH=" + ";".join(prefixes), "-C", HERE / f"{name}.cmake", env=env)
-    env.setdefault("CCACHE_DIR", str(work / "ccache"))
     cache = check_cache(src, build, name, osg, abi)
     limit = args.max_compile
     if adopting and limit is None:
@@ -220,8 +222,11 @@ def build_sdk(name, work, stage, meta, osg, args, abi):
         raise ValueError("Review ninja -t commands and repeat with --commands-sha256 DIGEST")
     record.write_text(fingerprint + "\n")
     run("cmake", "--build", build, "--parallel", env["BUILD_JOBS"], env=env)
+    prepare(src, name, meta["revision"], True)
     prefix = stage / "prefix"
     run("cmake", "--install", build, "--prefix", prefix, env=env)
     relocate(prefix, cache, work, osg)
     (stage / "licenses").mkdir()
     shutil.copyfile(src / "LICENSE.txt", stage / "licenses/LICENSE.txt")
+    return dict(commands_sha256=fingerprint, adopted=adopting,
+                dialect="c++17" if cache.get("CMAKE_CXX_STANDARD") else "compiler-default-gnu++17")

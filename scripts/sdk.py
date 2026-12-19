@@ -85,10 +85,13 @@ def identity(name):
         if name in globe.UPSTREAM:
             files = [f"scripts/sdk/{name}.cmake"]
             meta["c_compiler"] = compiler_version(CC)
+            meta["configuration_flags"] = globe.CONFIGURATION
             modules = "gl x11 gdal libcurl zlib"
             if name == "openscenegraph":
                 files.append("scripts/sdk/openscenegraph.patch")
-                modules += " libpng libjpeg libtiff-4 freetype2 xinerama xrandr"
+                modules += " libpng libjpeg libtiff-4 freetype2 fontconfig xinerama xrandr"
+                meta["gif"] = query("pkg-config", "--modversion", "libgif") or query(
+                    "dpkg-query", "-W", "-f=${Version}", "giflib" if TERMUX else "libgif-dev")
             else:
                 meta["openscenegraph"] = osg_dependency()
                 files.append("scripts/sdk/FindWebP.cmake")
@@ -99,7 +102,7 @@ def identity(name):
             modules = "egl glesv2 libcurl libuv libjpeg libwebp icu-uc libpng zlib"
         meta["libraries"] = {lib: query("pkg-config", "--modversion", lib) for lib in modules.split()}
     else:
-        files = [IMAGE, f"scripts/sdk/{name}.sh"]
+        files = [f"scripts/sdk/{name}.sh"]
         meta.update(base=LOCK["NATIVE_BASE"], snapshot=LOCK["NATIVE_SNAPSHOT"],
                     compiler="gcc-" + LOCK["NATIVE_GCC_VERSION"], glibc=LOCK["NATIVE_GLIBC"],
                     standard="upstream")
@@ -346,20 +349,27 @@ def process(name, args):
                     (ROOT / "work").mkdir(parents=True, exist_ok=True)
                     work = Path(tempfile.mkdtemp(prefix=name + "-clean-", dir=ROOT / "work"))
                 work.mkdir(parents=True, exist_ok=True)
-                print(f"Building {name} in {work}", flush=True)
+                print(f"No sealed SDK for {folder.name}. Building in {work}", flush=True)
+                tools = ["git", "cmake", "ninja", "pkg-config", CC, CXX]
+                if name in globe.UPSTREAM:
+                    tools.append("readelf")
+                missing = [tool for tool in tools if not shutil.which(tool)]
+                if missing:
+                    raise ValueError(f"Missing {', '.join(missing)}. Review scripts/setup_host.sh --{name} --print")
                 import fcntl
                 with (work / ".build.lock").open("a") as work_lock:
                     fcntl.flock(work_lock, fcntl.LOCK_EX)
                     producer = identity(name)
+                    build_info = {}
                     if name in globe.UPSTREAM:
                         osg = ROOT / key("openscenegraph") / "prefix" if name == "osgearth" else None
-                        globe.build_sdk(name, work, stage, producer, osg, args, abi)
+                        build_info = globe.build_sdk(name, work, stage, producer, osg, args, abi)
                     else:
                         env = dict(os.environ, FORGE_BUILD_STAGE=str(stage), FORGE_NATIVE_WORK=str(work))
                         recipe = "termux-maplibre.sh" if TERMUX else "maplibre.sh"
                         run("bash", REPO / "scripts/sdk" / recipe, env=env)
                 qualify(name, stage, Path(tmp) / "probe", args)
-                meta = dict(identity=producer, abi=producer["abi"], files=inventory(stage),
+                meta = dict(identity=producer, build=build_info, abi=producer["abi"], files=inventory(stage),
                             image=image, version=producer["compiler"])
                 manifest = stage / "manifest.json"
                 manifest.write_text(json.dumps(meta, sort_keys=True, indent=2) + "\n")
