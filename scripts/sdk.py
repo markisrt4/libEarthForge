@@ -17,6 +17,7 @@ REPO = Path(__file__).resolve().parents[1]
 LOCK = dict(line.split("=", 1) for line in (REPO / "dependencies.env").read_text().splitlines()
             if line and not line.startswith("#"))
 LAYOUT = {"maplibre": ["source", "lib"], "osgearth": ["prefix"], "cesium": ["prefix", "deps"]}
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(REPO / "scripts/sdk"))
 from host import ARCH, TERMUX, CC, CXX, query, report, resources
 import globe
@@ -127,8 +128,9 @@ def legacy_folder(name):
     raise ValueError("No recognized sealed legacy manifest")
 
 
-def abi(compiler):
-    result = subprocess.run([compiler, *json.loads(os.environ.get("FORGE_ABI_FLAGS", "[]")),
+def abi(compiler, flags=None):
+    options = shlex.split(flags) if flags is not None else json.loads(os.environ.get("FORGE_ABI_FLAGS", "[]"))
+    result = subprocess.run([compiler, *options,
                              "-std=c++20", "-dM", "-E", "-x", "c++", "-"],
                             input="#include <string>\n", text=True, stdout=subprocess.PIPE, check=True)
     macros = {parts[1]: parts[2] for line in result.stdout.splitlines()
@@ -289,6 +291,8 @@ def process(name, args):
             if args.legacy:
                 raise
     receipt = ROOT / (folder.name + ".sha256")
+    if args.adopt_workspace and (folder.exists() or receipt.exists()):
+        raise ValueError("SDK already selected. Verify it before attempting adoption in another root.")
     if args.rebuild and (folder.exists() or receipt.exists()):
         raise ValueError("Protected SDK already exists. Select a separate EARTHFORGE_SDK_ROOT.")
     if args.seal:
@@ -448,6 +452,8 @@ def main():
     names = [name for name in LAYOUT if (args.all and name != "openscenegraph") or getattr(args, name)]
     if not names or ((args.clean or args.export) and len(names) != 1):
         parser.error("Select SDKs explicitly. Cleanup accepts exactly one backend.")
+    if args.legacy and (args.clean or args.source or args.seal or args.probe or args.qualify):
+        parser.error("--legacy cannot modify or qualify a baseline")
     if args.legacy and not (args.status or args.verify or args.paths or args.export):
         parser.error("--legacy is read-only")
     if (args.native or TERMUX) and "cesium" in names:

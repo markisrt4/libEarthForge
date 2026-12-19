@@ -119,13 +119,14 @@ def check_cache(src, build, name, osg, abi):
         records = list(build.glob(f"CMakeFiles/*/CMake{lang}Compiler.cmake"))
         if len(records) != 1:
             raise ValueError(f"Ambiguous {lang} compiler history")
-        version = output(compiler, "-dumpfullversion", "-dumpversion")
+        version = output(compiler, "-dumpversion") if "clang" in output(compiler, "--version").lower() else output(compiler, "-dumpfullversion")
         if f'set(CMAKE_{lang}_COMPILER_VERSION "{version}")' not in records[0].read_text():
             raise ValueError(f"Changed {lang} compiler version")
     if cache.get("CMAKE_CXX_STANDARD"):
         if cache.get("CMAKE_CXX_EXTENSIONS") != "OFF" or cache.get("CMAKE_CXX_STANDARD_REQUIRED") != "ON":
             raise ValueError("Explicit C++17 requires extensions off and standard required")
-    if abi(cache["CMAKE_CXX_COMPILER"]) != abi(CXX):
+    if abi(cache["CMAKE_CXX_COMPILER"], flags=cache.get("CMAKE_CXX_FLAGS", "") + " " +
+           cache.get("CMAKE_CXX_FLAGS_RELEASE", "")) != abi(CXX):
         raise ValueError("Workspace ABI mismatch")
     if cache.get("CMAKE_CXX_STANDARD") != "17":
         macros = output(CXX, "-dM", "-E", "-x", "c++", os.devnull)
@@ -147,6 +148,26 @@ def inspect_graph(build, limit):
     if limit is not None and len(compiles) > limit:
         raise ValueError("Compilation budget exceeded before build")
     return fingerprint
+
+
+def relocate(prefix, cache, work, osg):
+    # Upstream exports resolved absolute OSG link paths. Rebind only the exact
+    # verified library entries to the consumer's selected OSG_DIR.
+    for file in prefix.rglob("*"):
+        if file.suffix not in (".pc", ".cmake") or not file.is_file():
+            continue
+        if file.is_symlink():
+            raise ValueError("Unexpected package metadata symlink")
+        data = file.read_text()
+        if file.suffix == ".pc":
+            data = data.replace("prefix=" + cache["CMAKE_INSTALL_PREFIX"], "prefix=${pcfiledir}/../..")
+        if osg:
+            for lib in COMPONENTS:
+                path = cache[lib.upper() + "_LIBRARY_RELEASE"]
+                data = data.replace(path, "${OSG_DIR}/lib/lib" + lib + ".so")
+        if any(str(path) in data for path in (work, prefix, osg) if path):
+            raise ValueError(f"Stale absolute SDK path in {file}")
+        file.write_text(data)
 
 
 def build_sdk(name, work, stage, meta, osg, args, abi):
@@ -201,10 +222,6 @@ def build_sdk(name, work, stage, meta, osg, args, abi):
     run("cmake", "--build", build, "--parallel", env["BUILD_JOBS"], env=env)
     prefix = stage / "prefix"
     run("cmake", "--install", build, "--prefix", prefix, env=env)
-    for pc in prefix.rglob("*.pc"):
-        if pc.is_symlink():
-            raise ValueError("Unexpected pkg-config symlink")
-        pc.write_text(pc.read_text().replace("prefix=" + cache["CMAKE_INSTALL_PREFIX"],
-                                             "prefix=${pcfiledir}/../.."))
+    relocate(prefix, cache, work, osg)
     (stage / "licenses").mkdir()
     shutil.copyfile(src / "LICENSE.txt", stage / "licenses/LICENSE.txt")
