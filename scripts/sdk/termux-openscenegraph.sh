@@ -114,10 +114,13 @@ cmake -S "$src" -B "$build" -G Ninja \
 if [[ "${FORGE_ADOPT_WORKSPACE:-0}" == 1 ]]; then
     plan="$(ninja -C "$build" -n)"
     printf '%s\n' "$plan" | tail -n 12
-    printf 'C/C++ compilation operations: '
-    grep -Ec 'Building (CXX|C) object' <<< "$plan" || true
-    if grep -Eq 'Building (CXX|C) object' <<< "$plan"; then
-        echo "Adoption requires recompilation; stopping before build" >&2
+    count="$(grep -Ec 'Building (CXX|C) object' <<< "$plan" || true)"
+    limit="${FORGE_ADOPT_MAX_COMPILE:-0}"
+    [[ "$limit" =~ ^(0|[1-9][0-9]{0,3})$ ]] || exit 2
+    printf 'C/C++ compilation operations: %s (limit: %s)\n' "$count" "$limit"
+    grep -E 'Building (CXX|C) object' <<< "$plan" | head -n 50 || true
+    if (( count > limit )); then
+        echo "Adoption exceeds compilation budget; stopping before build" >&2
         exit 1
     fi
 fi
