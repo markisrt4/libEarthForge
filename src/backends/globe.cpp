@@ -33,8 +33,8 @@ class Globe final : public RendererIf, public CameraIf {
      * @param project WGS84 to Earth-centered metres.
      * @param embedded Use the current external context instead of opening a window.
      */
-    Globe(CreditSink credit, osg::ref_ptr<osg::Node> surface, Project project, bool embedded)
-        : credit_(std::move(credit)), project_(project), embedded_(embedded) {
+    Globe(CreditSink credit, osg::ref_ptr<osg::Node> surface, Project project, bool embedded, bool modern_gl)
+        : credit_(std::move(credit)), project_(project), embedded_(embedded), modern_gl_(modern_gl) {
         if (!credit_)
             throw std::invalid_argument("Missing globe credit sink");
         osg::ref_ptr<osg::Group> root = new osg::Group;
@@ -299,6 +299,12 @@ class Globe final : public RendererIf, public CameraIf {
                 viewer_.setUpViewerAsEmbeddedInWindow(0, 0, size.width_px, size.height_px);
             else
                 viewer_.setUpViewInWindow(0, 0, size.width_px, size.height_px);
+            if (modern_gl_) {
+                auto* gc = viewer_.getCamera()->getGraphicsContext();
+                if (!gc || !gc->getState()) return false;
+                gc->getState()->setUseVertexAttributeAliasing(true);
+                gc->getState()->setUseModelViewAndProjectionUniforms(true);
+            }
             viewer_.realize();
             if (!viewer_.isRealized())
                 return false;
@@ -336,6 +342,7 @@ class Globe final : public RendererIf, public CameraIf {
     CreditSink credit_;
     Project project_;
     bool embedded_;
+    bool modern_gl_;
     std::optional<FlightView> flight_;
     MapCamera pose_{{}, 1, 0, 0};
     Viewport size_{};
@@ -346,7 +353,7 @@ class Globe final : public RendererIf, public CameraIf {
 };
 } // namespace
 std::unique_ptr<RendererIf> globe(CreditSink credit, osg::ref_ptr<osg::Node> surface,
-                                  Project project, bool embedded) {
-    return std::make_unique<Globe>(std::move(credit), surface, project, embedded);
+                                  Project project, bool embedded, bool modern_gl) {
+    return std::make_unique<Globe>(std::move(credit), surface, project, embedded, modern_gl);
 }
 } // namespace earthforge::detail
