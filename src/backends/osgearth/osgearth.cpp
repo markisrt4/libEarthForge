@@ -26,7 +26,7 @@ std::unique_ptr<RendererIf> make_osgearth(CreditSink credit, bool embedded) {
     osg::ref_ptr<osgEarth::MapNode> map = new osgEarth::MapNode;
     if (!map->open())
         throw std::runtime_error("osgEarth map failed to open");
-    return detail::globe(std::move(credit), map.get(), world, embedded);
+    return detail::globe(std::move(credit), map.get(), world, embedded, true);
 }
 std::unique_ptr<RendererIf> make_osgearth_scene(CreditSink credit, std::string scene_path,
                                                bool embedded) {
@@ -36,6 +36,6 @@ std::unique_ptr<RendererIf> make_osgearth_scene(CreditSink credit, std::string s
     if (!map || !map->open())
         throw std::runtime_error("Unable to open osgEarth scene: " + scene_path);
     osgEarth::GLUtils::setGlobalDefaults(map->getOrCreateStateSet());
-    return detail::globe(std::move(credit), root.get(), world, embedded);
+    return detail::globe(std::move(credit), root.get(), world, embedded, true);
 }
 } // namespace earthforge
