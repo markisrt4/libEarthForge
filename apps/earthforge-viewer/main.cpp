@@ -437,9 +437,7 @@ struct Controls {
      * @param dy Vertical drag.
      */
     void drag(double dx, double dy) {
-        const auto view = camera.view();
-        const double scale = ground_metres_per_pixel(view);
-        if (ground.pan(-dx * scale, dy * scale)) {
+        if (ground.drag_pixels(dx, dy)) {
             flight.reset();
             mode = "manual";
         }
@@ -448,12 +446,8 @@ struct Controls {
      * @param delta Dimensionless change in map level.
      */
     void zoom(double delta) {
-        auto view = camera.view();
-        const auto limits = camera.limits();
-        view.zoom_level = std::clamp(view.zoom_level + delta, limits.minimum_zoom_level,
-                                     limits.maximum_zoom_level);
         if (!flight)
-            camera.set_view(view);
+            ground.zoom(delta);
     }
     /** @brief Resume tracking the lead entity.
      */
@@ -467,11 +461,8 @@ struct Controls {
      */
     void north() {
         flight.reset();
-        ground.suspend();
-        mode = "manual";
-        auto view = camera.view();
-        view.bearing_rad = 0;
-        camera.set_view(view);
+        if (ground.north())
+            mode = "manual";
     }
     /** @brief Dispatch a press to the embedded controls.
      * @param x Horizontal pixel coordinate.
@@ -505,9 +496,8 @@ struct Controls {
                 choose_layer();
             if (i == 6 && initial_view) {
                 flight.reset();
-                ground.suspend();
-                camera.set_view(*initial_view);
-                mode = "manual";
+                if (ground.reset_view(*initial_view))
+                    mode = "manual";
             }
             return true;
         }
