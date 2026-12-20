@@ -406,41 +406,22 @@ struct Controls {
 
     void choose_layer() {
         if (!renderer) return;
-        const auto layers = presentation_layers(*renderer, camera.view().zoom_level);
-        std::vector<std::string> labels;
-        std::vector<std::pair<LayerSelection, std::optional<bool>>> actions;
-        for (const auto& layer : layers) {
-            if (!layer.toggleable) continue;
-            const std::string name = (layer.selection.domain == LayerDomain::native ?
-                "Scene: " : "Map: ") + layer.name;
-            if (!layer.visible || !*layer.visible) {
-                labels.push_back("Show " + name);
-                actions.emplace_back(layer.selection, true);
-            }
-            if (!layer.visible || *layer.visible) {
-                labels.push_back("Hide " + name);
-                actions.emplace_back(layer.selection, false);
-            }
-            if (layer.selection.domain == LayerDomain::semantic && layer.visible) {
-                labels.push_back("Default " + name);
-                actions.emplace_back(layer.selection, std::nullopt);
-            }
-        }
-        if (labels.empty()) {
+        const auto actions = layer_actions(*renderer, camera.view().zoom_level);
+        if (actions.empty()) {
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Layers",
                                      "No switchable geographic layers in this scene.", window);
             return;
         }
         std::vector<SDL_MessageBoxButtonData> buttons;
         buttons.push_back({SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, -1, "Close"});
-        for (std::size_t i = 0; i < labels.size(); ++i)
-            buttons.push_back({0, static_cast<int>(i), labels[i].c_str()});
+        for (std::size_t i = 0; i < actions.size(); ++i)
+            buttons.push_back({0, static_cast<int>(i), actions[i].label.c_str()});
         const SDL_MessageBoxData dialog{SDL_MESSAGEBOX_INFORMATION, window, "Geographic layers",
             "Select a layer to change visibility.", static_cast<int>(buttons.size()), buttons.data(), nullptr};
         int selected = -1;
         if (SDL_ShowMessageBox(&dialog, &selected) == 0 && selected >= 0 &&
             static_cast<std::size_t>(selected) < actions.size()) {
-            if (!set_layer_visibility(*renderer, actions[selected].first, actions[selected].second))
+            if (!apply_layer_action(*renderer, actions[selected]))
                 mode = "layer change rejected";
         }
     }
