@@ -113,10 +113,10 @@ bool RendererIf::render_impl(Viewport viewport, const BoundaryLayer* boundaries,
     try {
         if (!viewport.width_px || !viewport.height_px)
             throw std::invalid_argument("Empty renderer viewport");
-        const auto* snapshot =
-            boundaries && layout.visible(Layer::boundaries) ? &boundaries->snapshot() : nullptr;
-        if (snapshot && snapshot->regions.empty())
-            snapshot = nullptr;
+        submitted_boundaries_ = boundaries && layout.visible(Layer::boundaries)
+                                    ? boundaries->shared_snapshot()
+                                    : nullptr;
+        const auto* snapshot = submitted_boundaries_.get();
         if (snapshot && !capabilities().styled_boundaries)
             return finish(RenderHealth::unsupported);
         if (snapshot)

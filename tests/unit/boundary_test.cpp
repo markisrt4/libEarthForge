@@ -50,5 +50,16 @@ int main() {
         return earthforge::test_failure(7);
     } catch (const std::invalid_argument&) {
     }
+    const auto retained = layer.shared_snapshot();
+    const auto copy = layer;
+    if (!retained || copy.shared_snapshot() != retained)
+        return earthforge::test_failure(8);
+    layer.replace({{{"replacement", BoundaryKind::country, false, shared}}, "fixture"});
+    if (layer.shared_snapshot() == retained || retained->regions.front().name != "state" ||
+        copy.snapshot().regions.front().name != "state")
+        return earthforge::test_failure(9);
+    const BoundaryLayer empty;
+    if (empty.shared_snapshot() || !empty.snapshot().regions.empty())
+        return earthforge::test_failure(10);
     return 0;
 }
