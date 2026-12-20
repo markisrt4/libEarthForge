@@ -16,4 +16,16 @@ struct RenderStatistics {
     std::size_t vertices = 0;                 ///< Borrowed line and marker positions.
     std::size_t geometry_bytes = 0;           ///< Position payload, excluding driver allocations.
 };
+/** @brief Cumulative native globe timings, including initial scene construction. */
+struct GlobeStatistics {
+    std::uint64_t frames = 0;             ///< Completed native frames.
+    std::uint64_t boundary_hits = 0;      ///< Reused nonempty boundary snapshots.
+    std::uint64_t boundary_rebuilds = 0;  ///< Nonempty boundary geometry publications.
+    std::uint64_t dash_updates = 0;       ///< Camera-dependent dash refreshes.
+    double camera_s = 0;                 ///< Camera matrix preparation time.
+    double geography_s = 0;              ///< Static geographic update time.
+    double boundary_s = 0;               ///< Boundary rebuild and dash update time.
+    double overlay_s = 0;                ///< Dynamic overlay preparation time.
+    double traversal_s = 0;              ///< Native viewer frame wall time.
+};
 } // namespace earthforge

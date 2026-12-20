@@ -4,6 +4,7 @@
 #include "earthforge/layers/boundary_style.hpp"
 #include "earthforge/layers/geographic_style.hpp"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <numbers>
 #include <osg/AutoTransform>
@@ -100,6 +101,19 @@ class Globe final : public RendererIf, public CameraIf {
         viewer_.setSceneData(root.get());
         viewer_.getCamera()->setClearColor({0.025f, 0.04f, 0.07f, 1});
     }
+    /** @brief Stop native traversal and detach scene ownership before viewer destruction. */
+    ~Globe() override {
+        viewer_.setDone(true);
+        viewer_.stopThreading();
+        viewer_.setSceneData(nullptr);
+        toggle_ = {};
+        layers_ = {};
+    }
+
+    std::optional<GlobeStatistics> globe_statistics() const noexcept override {
+        return timings_;
+    }
+
     RendererCapabilities capabilities() const noexcept override {
         return {.styled_boundaries = true,
                 .desktop_gl = true,
@@ -362,15 +376,27 @@ class Globe final : public RendererIf, public CameraIf {
         }
         if (size.width_px != size_.width_px || size.height_px != size_.height_px)
             return false;
+        using Clock = std::chrono::steady_clock;
+        auto stage = Clock::now();
+        const auto measure = [&](double& total) {
+            const auto now = Clock::now();
+            total += std::chrono::duration<double>(now - stage).count();
+            stage = now;
+        };
         orient(size);
+        measure(timings_.camera_s);
         update_geography();
+        measure(timings_.geography_s);
         const auto view = viewer_.getCamera()->getViewMatrix();
         const auto projection = viewer_.getCamera()->getProjectionMatrix();
         const bool same_boundaries = boundaries == cached_boundaries_.get();
+        if (boundaries && same_boundaries)
+            ++timings_.boundary_hits;
         if (!same_boundaries) {
             boundary_world_.clear();
             boundary_lines_->removeDrawables(0, boundary_lines_->getNumDrawables());
             if (boundaries) {
+                ++timings_.boundary_rebuilds;
                 next_bin_ = overlay_bin_;
                 for (const auto& region : boundaries->regions)
                     draw(boundary_style(region.kind, region.emphasized), region.paths, {}, 0, {},
@@ -384,6 +410,7 @@ class Globe final : public RendererIf, public CameraIf {
         }
         if (boundaries && same_boundaries &&
             (cached_view_ != view || cached_projection_ != projection)) {
+            ++timings_.dash_updates;
             const auto clip = view * projection;
             for (unsigned k = 0; k < boundary_lines_->getNumDrawables(); ++k) {
                 auto* geometry = static_cast<osg::Geometry*>(boundary_lines_->getDrawable(k));
@@ -418,6 +445,7 @@ class Globe final : public RendererIf, public CameraIf {
             cached_view_ = view;
             cached_projection_ = projection;
         }
+        measure(timings_.boundary_s);
         lines_->removeDrawables(0, lines_->getNumDrawables());
         marker_->removeChildren(0, marker_->getNumChildren());
         next_bin_ = overlay_bin_;
@@ -439,7 +467,10 @@ class Globe final : public RendererIf, public CameraIf {
                 draw({p.rgb, p.opacity, p.size_px, 0, 0xffff}, {}, p.vertices, p.height_m);
         }
         credit_(credits(boundaries));
+        measure(timings_.overlay_s);
         viewer_.frame();
+        measure(timings_.traversal_s);
+        ++timings_.frames;
         return true;
     }
 
@@ -464,6 +495,7 @@ class Globe final : public RendererIf, public CameraIf {
     osg::Matrixd cached_view_, cached_projection_;
     osg::ref_ptr<osg::Geode> boundary_lines_ = new osg::Geode;
     std::vector<std::vector<osg::Vec3d>> boundary_world_;
+    GlobeStatistics timings_; ///< Cumulative native stage measurements.
     osgViewer::Viewer viewer_;
 };
 } // namespace

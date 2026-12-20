@@ -72,6 +72,9 @@ class RendererIf {
         return false;
     }
 
+    /** @brief Inspect native globe timings. @return Empty for other backends. */
+    virtual std::optional<GlobeStatistics> globe_statistics() const noexcept { return {}; }
+
     /** @brief Read host-side statistics. @return Snapshot of this renderer's submissions. */
     RenderStatistics statistics() const noexcept { return statistics_; }
 

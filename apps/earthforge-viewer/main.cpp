@@ -1146,6 +1146,18 @@ void run(Options options) {
             std::cerr << "stage_mean_ms preparation=" << preparation_ms / stage_frames
                       << " render=" << render_ms / stage_frames << " ui=" << ui_ms / stage_frames
                       << " swap=" << swap_ms / stage_frames << '\n';
+        if (const auto native = renderer->globe_statistics(); native && native->frames) {
+            const double scale = 1000.0 / native->frames;
+            std::cerr << "globe_stage_mean_ms camera=" << native->camera_s * scale
+                      << " geography=" << native->geography_s * scale
+                      << " boundaries=" << native->boundary_s * scale
+                      << " overlays=" << native->overlay_s * scale
+                      << " traversal=" << native->traversal_s * scale << '\n'
+                      << "globe_cache frames=" << native->frames
+                      << " boundary_hits=" << native->boundary_hits
+                      << " boundary_rebuilds=" << native->boundary_rebuilds
+                      << " dash_updates=" << native->dash_updates << '\n';
+        }
         report_samples("warm_processing", processing);
         report_samples("presentation_interval", intervals);
         const double interval_sum = std::accumulate(intervals.begin(), intervals.end(), 0.0);
