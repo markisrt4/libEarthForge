@@ -261,18 +261,18 @@ std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::str
 
 /** @brief Event state shared by map and globe surfaces. */
 // Shared drawing and hit-test geometry, in top-left drawable pixels.
-std::array<SDL_Rect, 7> control_rects(Viewport size) {
-    const int side = std::min({56, int(size.width_px) / 5, int(size.height_px) / 8});
+std::array<SDL_Rect, 8> control_rects(Viewport size) {
+    const int side = std::min({56, int(size.width_px) / 5, int(size.height_px) / 9});
     const int gap = std::max(1, side / 8);
-    std::array<SDL_Rect, 7> result{};
-    for (int i = 0; i < 7; ++i)
+    std::array<SDL_Rect, 8> result{};
+    for (int i = 0; i < 8; ++i)
         result[i] = {int(size.width_px) - side - gap, gap + i * (side + gap), side, side};
     return result;
 }
 template <class Fill> void paint_controls(Viewport size, Fill fill) {
-    const char* glyphs[] = {"010111010", "000111000", "111100110100100", "101111111111101", "111101101101111", "001011111110100", "111100101101111"};
+    const char* glyphs[] = {"010111010", "000111000", "111100110100100", "101111111111101", "111101101101111", "001011111110100", "111100101101111", "111000111000111"};
     const auto rects = control_rects(size);
-    for (int i = 0; i < 7; ++i) {
+    for (int i = 0; i < 8; ++i) {
         const auto r = rects[i];
         if (r.w < 10)
             continue;
@@ -399,6 +399,37 @@ struct Controls {
         button_fingers;        ///< Contacts consumed by viewer buttons.
     bool explore = false;
     std::optional<decltype(camera.view())> initial_view;
+    RendererIf* renderer = nullptr; ///< Borrowed presentation contract.
+    SDL_Window* window = nullptr; ///< Parent for the native layer chooser.
+
+    void choose_layer() {
+        if (!renderer) return;
+        const auto layers = renderer->native_layers();
+        std::vector<std::string> labels;
+        std::vector<unsigned> indices;
+        for (const auto& layer : layers) {
+            if (!layer.toggleable) continue;
+            labels.push_back(std::string(layer.visible ? "Hide " : "Show ") + layer.name);
+            indices.push_back(layer.index);
+        }
+        if (labels.empty()) {
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Layers",
+                                     "No switchable native layers in this scene.", window);
+            return;
+        }
+        std::vector<SDL_MessageBoxButtonData> buttons;
+        buttons.push_back({SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, -1, "Close"});
+        for (std::size_t i = 0; i < labels.size(); ++i)
+            buttons.push_back({0, static_cast<int>(i), labels[i].c_str()});
+        const SDL_MessageBoxData dialog{SDL_MESSAGEBOX_INFORMATION, window, "Geographic layers",
+            "Select a layer to change visibility.", static_cast<int>(buttons.size()), buttons.data(), nullptr};
+        int selected = -1;
+        if (SDL_ShowMessageBox(&dialog, &selected) == 0 && selected >= 0 &&
+            static_cast<std::size_t>(selected) < indices.size()) {
+            if (!renderer->toggle_native_layer(indices[selected]))
+                mode = "layer change rejected";
+        }
+    }
     std::string mode = "Lead"; ///< Visible mode or capability message.
 
     /** @brief Translate a drag in pixels to ground motion.
@@ -452,7 +483,7 @@ struct Controls {
         if (!embedded)
             return false;
         const auto rects = control_rects(size);
-        for (int i = 0; i < 7; ++i) {
+        for (int i = 0; i < 8; ++i) {
             const auto r = rects[i];
             if (x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h)
                 continue;
@@ -470,6 +501,8 @@ struct Controls {
                 mode = "manual";
                 ground.tilt(i == 4 ? 0.0 : std::min(0.75, camera.limits().maximum_tilt_rad));
             }
+            if (i == 7)
+                choose_layer();
             if (i == 6 && initial_view) {
                 flight.reset();
                 ground.suspend();
@@ -573,6 +606,10 @@ struct Controls {
         const auto key = event.key.keysym.sym;
         if (key == SDLK_ESCAPE)
             return false;
+        if (key == SDLK_l) {
+            if (!event.key.repeat) choose_layer();
+            return true;
+        }
         if (explore && (key == SDLK_v || key == SDLK_a || key == SDLK_c ||
                         key == SDLK_o || key == SDLK_k))
             return true;
@@ -943,6 +980,8 @@ void run(Options options) {
         *camera, CameraControls(*camera, navigation_math(), camera->limits().maximum_tilt_rad), {}};
     controls.explore = options.explore;
     controls.initial_view = camera->view();
+    controls.renderer = renderer.get();
+    controls.window = window.get();
     if (options.explore || options.initial_camera) {
         controls.ground.suspend();
         controls.mode = "manual";
