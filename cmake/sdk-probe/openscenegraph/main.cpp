@@ -9,6 +9,7 @@
 #include <osgViewer/Viewer>
 #ifdef WITH_EARTH
 #include <osgEarth/Common>
+#include <osgEarth/GLUtils>
 #include <osgEarth/ElevationLayer>
 #include <osgEarth/ImageLayer>
 #include <osgEarth/Layer>
@@ -102,6 +103,7 @@ int render(int duration_s, [[maybe_unused]] bool tiles) {
     viewer.setThreadingModel(osgViewer::Viewer::SingleThreaded);
     viewer.setUpViewInWindow(20, 20, 640, 480);
 #ifdef WITH_EARTH
+    viewer.setRealizeOperation(new osgEarth::GL3RealizeOperation());
     const auto root = globe(tiles);
     constexpr double radius_m = 6378137.;
 #else
@@ -117,6 +119,12 @@ int render(int duration_s, [[maybe_unused]] bool tiles) {
     viewer.realize();
     if (!viewer.isRealized())
         return 3;
+    #ifdef WITH_EARTH
+    const auto* state = camera->getGraphicsContext()->getState();
+    if (!state || !state->getUseVertexAttributeAliasing() ||
+        !state->getUseModelViewAndProjectionUniforms())
+        throw std::runtime_error("osgEarth GL3 state initialization failed");
+    #endif
     double first_s = 0;
     while (!viewer.done() && elapsed_s(start) < duration_s) {
         const auto angle_rad = tiles ? .002 * std::sin(elapsed_s(start)) : elapsed_s(start) * .3;
