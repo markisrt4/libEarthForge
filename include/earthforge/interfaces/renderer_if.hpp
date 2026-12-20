@@ -2,25 +2,6 @@
 #include "earthforge/interfaces/renderer_types.hpp"
 
 namespace earthforge {
-/** @brief Native geographic layer state, copied on the renderer thread. */
-struct NativeLayerState {
-    unsigned index;
-    std::string name;
-    bool visible;
-    bool toggleable;
-};
-
-/** @brief Scene-specific visual terrain controls. Missing values mean unsupported.
- * Exaggeration is dimensionless and never changes source elevation samples.
- */
-struct TerrainPresentation {
-    std::optional<bool> elevation_visible;
-    std::optional<double> exaggeration;
-    std::optional<double> minimum_exaggeration;
-    std::optional<double> maximum_exaggeration;
-};
-
-
 /** @brief Synchronous frame submission on the renderer's owning thread.
  * Construct a ready backend with its native context. Destroy it on that
  * thread before releasing host resources. Implementations own and drain
@@ -56,7 +37,9 @@ class RendererIf {
      */
     virtual CameraIf* camera() noexcept = 0;
 
-    /** @brief Enumerate native layers in their current order. */
+    /** @brief Enumerate native layers in their current order.
+     * @return Current native layer states.
+     */
     virtual std::vector<NativeLayerState> native_layers() const { return {}; }
 
     /** @brief Toggle a native geographic layer on the owning thread.
@@ -68,12 +51,26 @@ class RendererIf {
         return false;
     }
 
-    /** @brief Query active visual terrain controls on the renderer thread. */
+    /** @brief Query active visual terrain controls on the renderer thread.
+     * @return Supported terrain presentation state.
+     */
     virtual TerrainPresentation terrain_presentation() const { return {}; }
-    /** @brief Set visual elevation visibility; unsupported requests return false. */
-    virtual bool set_elevation_visible(bool visible) { (void)visible; return false; }
-    /** @brief Set visual vertical exaggeration within advertised limits. */
-    virtual bool set_terrain_exaggeration(double scale) { (void)scale; return false; }
+    /** @brief Set visual elevation visibility; unsupported requests return false.
+     * @param visible Requested elevation visibility.
+     * @return Whether accepted.
+     */
+    virtual bool set_elevation_visible(bool visible) {
+        (void)visible;
+        return false;
+    }
+    /** @brief Set visual vertical exaggeration within advertised limits.
+     * @param scale Dimensionless vertical scale.
+     * @return Whether accepted.
+     */
+    virtual bool set_terrain_exaggeration(double scale) {
+        (void)scale;
+        return false;
+    }
 
     /** @brief Read host-side statistics. @return Snapshot of this renderer's submissions. */
     RenderStatistics statistics() const noexcept { return statistics_; }

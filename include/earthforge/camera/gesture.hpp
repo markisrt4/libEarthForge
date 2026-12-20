@@ -7,23 +7,36 @@
 namespace earthforge {
 /** @brief Contact position in framebuffer pixels. */
 struct GesturePoint {
+    /// Horizontal framebuffer coordinate.
     double x;
+    /// Vertical framebuffer coordinate.
     double y;
 };
 
 /** @brief Relative camera intent, independent of input toolkit and backend. */
 struct GestureMotion {
+    /// Horizontal drag in pixels.
     double drag_x = 0;
+    /// Vertical drag in pixels.
     double drag_y = 0;
+    /// Relative map zoom level.
     double zoom = 0;
+    /// Relative orbit angle in radians.
     double orbit_rad = 0;
+    /// Relative tilt angle in radians.
     double tilt_rad = 0;
 };
 
-/** @brief Interpret one moved contact; the host owns contact identity and capture. */
-inline GestureMotion interpret_gesture(unsigned contacts, GesturePoint before,
-                                       GesturePoint after, double height_px,
-                                       std::optional<GesturePoint> other = {}) {
+/** @brief Interpret one moved contact; the host owns contact identity and capture.
+ * @param contacts Number of active contacts.
+ * @param before Previous contact position.
+ * @param after Updated contact position.
+ * @param height_px Framebuffer height in pixels.
+ * @param other Optional second contact position.
+ * @return Relative camera motion.
+ */
+inline GestureMotion interpret_gesture(unsigned contacts, GesturePoint before, GesturePoint after,
+                                       double height_px, std::optional<GesturePoint> other = {}) {
     const double dx = after.x - before.x;
     const double dy = after.y - before.y;
     if (contacts == 1)
@@ -35,7 +48,8 @@ inline GestureMotion interpret_gesture(unsigned contacts, GesturePoint before,
             return {};
         const double angle = std::atan2(after.y - other->y, after.x - other->x) -
                              std::atan2(before.y - other->y, before.x - other->x);
-        return {.drag_x = dx / 2, .drag_y = dy / 2,
+        return {.drag_x = dx / 2,
+                .drag_y = dy / 2,
                 .zoom = std::clamp(std::log2(b / a), -0.5, 0.5),
                 .orbit_rad = -std::remainder(angle, 2 * std::numbers::pi)};
     }

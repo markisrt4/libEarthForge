@@ -57,8 +57,8 @@ bool CameraControls::zoom(double delta) {
         throw std::invalid_argument("Invalid zoom delta");
     auto pose = camera_.view();
     const auto limits = camera_.limits();
-    pose.zoom_level = std::clamp(pose.zoom_level + delta, limits.minimum_zoom_level,
-                                 limits.maximum_zoom_level);
+    pose.zoom_level =
+        std::clamp(pose.zoom_level + delta, limits.minimum_zoom_level, limits.maximum_zoom_level);
     return camera_.set_view(pose);
 }
 

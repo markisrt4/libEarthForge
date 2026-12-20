@@ -31,13 +31,25 @@ class CameraControls {
      * @return Whether a displacement was applied.
      */
     bool pan(double right_m, double up_m);
-    /** @brief Zoom relative to the current map level, clamped to camera limits. */
+    /** @brief Zoom relative to the current map level, clamped to camera limits.
+     * @param delta Relative zoom level.
+     * @return Whether accepted.
+     */
     bool zoom(double delta);
-    /** @brief Align to true north while retaining target, zoom and tilt. */
+    /** @brief Align to true north while retaining target, zoom and tilt.
+     * @return Whether accepted.
+     */
     bool north();
-    /** @brief Restore a caller-owned map pose and suspend tracking on success. */
+    /** @brief Restore a caller-owned map pose and suspend tracking on success.
+     * @param view Requested map pose.
+     * @return Whether accepted.
+     */
     bool reset_view(const MapCamera& view);
-    /** @brief Translate a drag in framebuffer pixels into ground displacement. */
+    /** @brief Translate a drag in framebuffer pixels into ground displacement.
+     * @param dx Horizontal displacement in pixels.
+     * @param dy Vertical displacement in pixels.
+     * @return Whether applied.
+     */
     bool drag_pixels(double dx, double dy);
     /** @brief Explicitly resume vehicle tracking. */
     void follow_vehicle();

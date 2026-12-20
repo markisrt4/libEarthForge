@@ -33,8 +33,11 @@ class Globe final : public RendererIf, public CameraIf {
      * @param project WGS84 to Earth-centered metres.
      * @param embedded Use the current external context instead of opening a window.
      */
-    Globe(CreditSink credit, osg::ref_ptr<osg::Node> surface, Project project, bool embedded, bool modern_gl, std::function<bool(unsigned)> toggle, std::function<std::vector<NativeLayerState>()> layers)
-        : credit_(std::move(credit)), project_(project), embedded_(embedded), modern_gl_(modern_gl), toggle_(std::move(toggle)), layers_(std::move(layers)) {
+    Globe(CreditSink credit, osg::ref_ptr<osg::Node> surface, Project project, bool embedded,
+          bool modern_gl, std::function<bool(unsigned)> toggle,
+          std::function<std::vector<NativeLayerState>()> layers)
+        : credit_(std::move(credit)), project_(project), embedded_(embedded), modern_gl_(modern_gl),
+          toggle_(std::move(toggle)), layers_(std::move(layers)) {
         if (!credit_)
             throw std::invalid_argument("Missing globe credit sink");
         osg::ref_ptr<osg::Group> root = new osg::Group;
@@ -200,7 +203,8 @@ class Globe final : public RendererIf, public CameraIf {
             auto append = [&](GeographicPoint point) {
                 const auto world = project_(point, height_m == 0 ? 5 : height_m);
                 vertices->push_back(osg::Vec3(world.x(), world.y(), world.z()));
-                if (target) boundary_world.push_back(world);
+                if (target)
+                    boundary_world.push_back(world);
                 if (overlay.empty() && !retained) {
                     const auto pos = osg::Vec4d(world.x(), world.y(), world.z(), 1) * clip;
                     if (pos.w() > 0.001) {
@@ -260,7 +264,8 @@ class Globe final : public RendererIf, public CameraIf {
             state->addUniform(
                 new osg::Uniform("dash", osg::Vec2(style.dash_length_px, style.visible_px())));
         }
-        if (target) boundary_world_.push_back(std::move(boundary_world));
+        if (target)
+            boundary_world_.push_back(std::move(boundary_world));
         (target ? target : (retained ? static_.get() : lines_.get()))->addDrawable(geometry.get());
     }
 
@@ -339,7 +344,8 @@ class Globe final : public RendererIf, public CameraIf {
                 viewer_.setUpViewInWindow(0, 0, size.width_px, size.height_px);
             if (modern_gl_) {
                 auto* gc = viewer_.getCamera()->getGraphicsContext();
-                if (!gc || !gc->getState()) return false;
+                if (!gc || !gc->getState())
+                    return false;
                 gc->getState()->setUseVertexAttributeAliasing(true);
                 gc->getState()->setUseModelViewAndProjectionUniforms(true);
             }
@@ -354,7 +360,8 @@ class Globe final : public RendererIf, public CameraIf {
         update_geography();
         const auto view = viewer_.getCamera()->getViewMatrix();
         const auto projection = viewer_.getCamera()->getProjectionMatrix();
-        const bool same_boundaries = boundaries && cached_boundaries_ &&
+        const bool same_boundaries =
+            boundaries && cached_boundaries_ &&
             boundaries->regions.size() == cached_boundaries_->regions.size() &&
             std::equal(boundaries->regions.begin(), boundaries->regions.end(),
                        cached_boundaries_->regions.begin(),
@@ -368,8 +375,8 @@ class Globe final : public RendererIf, public CameraIf {
             if (boundaries) {
                 next_bin_ = overlay_bin_;
                 for (const auto& region : boundaries->regions)
-                    draw(boundary_style(region.kind, region.emphasized), region.paths,
-                         {}, 0, {}, boundary_lines_.get());
+                    draw(boundary_style(region.kind, region.emphasized), region.paths, {}, 0, {},
+                         boundary_lines_.get());
                 cached_boundaries_ = *boundaries;
                 cached_view_ = view;
                 cached_projection_ = projection;
@@ -384,16 +391,19 @@ class Globe final : public RendererIf, public CameraIf {
                 auto* arcs = static_cast<osg::Vec2Array*>(geometry->getTexCoordArray(0));
                 const auto& world = boundary_world_[k];
                 for (unsigned p = 0; p < geometry->getNumPrimitiveSets(); ++p) {
-                    const auto* range = static_cast<const osg::DrawArrays*>(geometry->getPrimitiveSet(p));
+                    const auto* range =
+                        static_cast<const osg::DrawArrays*>(geometry->getPrimitiveSet(p));
                     std::optional<osg::Vec2d> last;
                     double arc = 0;
-                    for (int n = range->getFirst(); n < range->getFirst() + range->getCount(); ++n) {
+                    for (int n = range->getFirst(); n < range->getFirst() + range->getCount();
+                         ++n) {
                         const auto& w = world[n];
                         const auto pos = osg::Vec4d(w.x(), w.y(), w.z(), 1) * clip;
                         if (pos.w() > 0.001) {
                             const osg::Vec2d screen(pos.x() / pos.w() * size_.width_px / 2,
-                                                   pos.y() / pos.w() * size_.height_px / 2);
-                            if (last) arc += (screen - *last).length();
+                                                    pos.y() / pos.w() * size_.height_px / 2);
+                            if (last)
+                                arc += (screen - *last).length();
                             last = screen;
                         } else {
                             arc = 0;
@@ -458,7 +468,10 @@ class Globe final : public RendererIf, public CameraIf {
 };
 } // namespace
 std::unique_ptr<RendererIf> globe(CreditSink credit, osg::ref_ptr<osg::Node> surface,
-                                  Project project, bool embedded, bool modern_gl, std::function<bool(unsigned)> toggle, std::function<std::vector<NativeLayerState>()> layers) {
-    return std::make_unique<Globe>(std::move(credit), surface, project, embedded, modern_gl, std::move(toggle), std::move(layers));
+                                  Project project, bool embedded, bool modern_gl,
+                                  std::function<bool(unsigned)> toggle,
+                                  std::function<std::vector<NativeLayerState>()> layers) {
+    return std::make_unique<Globe>(std::move(credit), surface, project, embedded, modern_gl,
+                                   std::move(toggle), std::move(layers));
 }
 } // namespace earthforge::detail

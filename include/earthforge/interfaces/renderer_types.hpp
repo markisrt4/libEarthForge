@@ -6,6 +6,8 @@
 #include "earthforge/layers/theme.hpp"
 #include "earthforge/scene/overlay_primitives.hpp"
 #include <cstdint>
+#include <optional>
+#include <string>
 
 namespace earthforge {
 /** @brief Output dimensions in framebuffer pixels. */
@@ -26,4 +28,24 @@ struct RendererCapabilities {
     bool entity_labels = false;      ///< Has a glyph source for entity captions.
     bool geography = false;          ///< Accepts shared geographic snapshots.
 };
+
+/** @brief Native geographic layer state, copied on the renderer thread. */
+struct NativeLayerState {
+    unsigned index;   ///< Zero-based scene-local layer index.
+    std::string name; ///< Display name supplied by the backend.
+    bool visible;     ///< Current layer visibility.
+    bool toggleable;  ///< Whether visibility can be changed.
+};
+
+/** @brief Scene-specific visual terrain controls.
+ * Missing values mean unsupported.
+ * Exaggeration never changes source elevation samples.
+ */
+struct TerrainPresentation {
+    std::optional<bool> elevation_visible;      ///< Visual elevation state.
+    std::optional<double> exaggeration;         ///< Current dimensionless scale.
+    std::optional<double> minimum_exaggeration; ///< Minimum supported scale.
+    std::optional<double> maximum_exaggeration; ///< Maximum supported scale.
+};
+
 } // namespace earthforge
