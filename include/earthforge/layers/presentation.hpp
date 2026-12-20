@@ -57,4 +57,32 @@ inline bool set_layer_visibility(RendererIf& renderer, LayerSelection selection,
     renderer.set_theme(std::move(theme));
     return true;
 }
+/** @brief An explicit layer command, with no dependency on widget state. */
+struct LayerAction {
+    LayerSelection selection;
+    std::optional<bool> visible;
+    std::string label;
+};
+
+/** @brief Generate actions from a fresh presentation snapshot. */
+inline std::vector<LayerAction> layer_actions(const RendererIf& renderer, double zoom) {
+    std::vector<LayerAction> result;
+    for (const auto& layer : presentation_layers(renderer, zoom)) {
+        if (!layer.toggleable) continue;
+        const std::string name = (layer.selection.domain == LayerDomain::native ?
+            "Scene: " : "Map: ") + layer.name;
+        if (!layer.visible || !*layer.visible)
+            result.push_back({layer.selection, true, "Show " + name});
+        if (!layer.visible || *layer.visible)
+            result.push_back({layer.selection, false, "Hide " + name});
+        if (layer.selection.domain == LayerDomain::semantic && layer.visible)
+            result.push_back({layer.selection, std::nullopt, "Default " + name});
+    }
+    return result;
+}
+
+/** @brief Dispatch an explicit action; refresh native selections after scene changes. */
+inline bool apply_layer_action(RendererIf& renderer, const LayerAction& action) {
+    return set_layer_visibility(renderer, action.selection, action.visible);
+}
 } // namespace earthforge
