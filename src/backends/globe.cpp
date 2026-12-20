@@ -33,8 +33,8 @@ class Globe final : public RendererIf, public CameraIf {
      * @param project WGS84 to Earth-centered metres.
      * @param embedded Use the current external context instead of opening a window.
      */
-    Globe(CreditSink credit, osg::ref_ptr<osg::Node> surface, Project project, bool embedded, bool modern_gl)
-        : credit_(std::move(credit)), project_(project), embedded_(embedded), modern_gl_(modern_gl) {
+    Globe(CreditSink credit, osg::ref_ptr<osg::Node> surface, Project project, bool embedded, bool modern_gl, std::function<bool(unsigned)> toggle)
+        : credit_(std::move(credit)), project_(project), embedded_(embedded), modern_gl_(modern_gl), toggle_(std::move(toggle)) {
         if (!credit_)
             throw std::invalid_argument("Missing globe credit sink");
         osg::ref_ptr<osg::Group> root = new osg::Group;
@@ -82,6 +82,7 @@ class Globe final : public RendererIf, public CameraIf {
     CameraLimits limits() const noexcept override {
         return {0, 15, 1.4844222297453324, std::numbers::pi / 3, true};
     }
+    bool toggle_native_layer(unsigned index) override { return toggle_ && toggle_(index); }
     CameraIf* camera() noexcept override { return this; }
     std::optional<FlightView> flight_view() const override { return flight_; }
     MapCamera view() const override { return pose_; }
@@ -343,6 +344,7 @@ class Globe final : public RendererIf, public CameraIf {
     Project project_;
     bool embedded_;
     bool modern_gl_;
+    std::function<bool(unsigned)> toggle_;
     std::optional<FlightView> flight_;
     MapCamera pose_{{}, 1, 0, 0};
     Viewport size_{};
@@ -353,7 +355,7 @@ class Globe final : public RendererIf, public CameraIf {
 };
 } // namespace
 std::unique_ptr<RendererIf> globe(CreditSink credit, osg::ref_ptr<osg::Node> surface,
-                                  Project project, bool embedded, bool modern_gl) {
-    return std::make_unique<Globe>(std::move(credit), surface, project, embedded, modern_gl);
+                                  Project project, bool embedded, bool modern_gl, std::function<bool(unsigned)> toggle) {
+    return std::make_unique<Globe>(std::move(credit), surface, project, embedded, modern_gl, std::move(toggle));
 }
 } // namespace earthforge::detail
