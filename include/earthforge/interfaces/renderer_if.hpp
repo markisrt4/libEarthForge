@@ -6,6 +6,7 @@
 #include "earthforge/layers/theme.hpp"
 #include "earthforge/scene/overlay_primitives.hpp"
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,16 @@ struct NativeLayerState {
     std::string name;
     bool visible;
     bool toggleable;
+};
+
+/** @brief Scene-specific visual terrain controls. Missing values mean unsupported.
+ * Exaggeration is dimensionless and never changes source elevation samples.
+ */
+struct TerrainPresentation {
+    std::optional<bool> elevation_visible;
+    std::optional<double> exaggeration;
+    std::optional<double> minimum_exaggeration;
+    std::optional<double> maximum_exaggeration;
 };
 
 /** @brief Synchronous frame submission on the renderer's owning thread.
@@ -77,6 +88,13 @@ class RendererIf {
 
     /** @brief Toggle a named native geographic layer on the owning thread. */
     virtual bool toggle_native_layer(unsigned index) { (void)index; return false; }
+
+    /** @brief Query active visual terrain controls on the renderer thread. */
+    virtual TerrainPresentation terrain_presentation() const { return {}; }
+    /** @brief Set visual elevation visibility; unsupported requests return false. */
+    virtual bool set_elevation_visible(bool visible) { (void)visible; return false; }
+    /** @brief Set visual vertical exaggeration within advertised limits. */
+    virtual bool set_terrain_exaggeration(double scale) { (void)scale; return false; }
 
     /** @brief Read host-side statistics. @return Snapshot of this renderer's submissions. */
     RenderStatistics statistics() const noexcept { return statistics_; }
