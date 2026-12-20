@@ -14,5 +14,6 @@ using Project = osg::Vec3d (*)(GeographicPoint, double height_m);
  */
 std::unique_ptr<RendererIf> globe(CreditSink credit, osg::ref_ptr<osg::Node> surface,
                                   Project project, bool embedded, bool modern_gl = false,
-                                  std::function<bool(unsigned)> toggle = {});
+                                  std::function<bool(unsigned)> toggle = {},
+                                  std::function<std::vector<NativeLayerState>()> layers = {});
 } // namespace earthforge::detail
