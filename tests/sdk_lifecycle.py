@@ -202,16 +202,31 @@ class Lifecycle(unittest.TestCase):
             self.assertEqual((directory / tile["content"]["uri"]).read_bytes()[:4], b"glTF")
             args = mock.Mock(seconds=1, repeat=2)
             with mock.patch.object(subprocess, "run", side_effect=[
-                    mock.Mock(returncode=status) for status in (0, -11, 0, 0)]) as run:
+                    mock.Mock(returncode=status, stdout="") for status in (0, -11, 0, 0)]) as run:
                 with self.assertRaisesRegex(ValueError, "--tiles.*-11"):
                     sdk.qualification.graphics(["probe", "--graphics"], args, {}, directory)
                 self.assertEqual([call.args[0][1] for call in run.call_args_list],
                                  ["--graphics", "--tiles"] * 2)
 
+    def test_shader_failure_rejects_successful_exit(self):
+        args = mock.Mock(seconds=1, repeat=1)
+        for log in ("VERTEX glCompileShader \"main(vertex)\" FAILED",
+                    "glLinkProgram GDALImageLayer FAILED",
+                    "[VirtualProgram] Program will not link!",
+                    "ASSERTION FAILURE (createMains @ ShaderFactory.cpp:360)"):
+            with self.subTest(log=log):
+                with mock.patch.object(subprocess, "run", return_value=
+                                       subprocess.CompletedProcess(["probe"], 0, stdout=log)):
+                    with self.assertRaisesRegex(ValueError, "shader/state failure"):
+                        sdk.qualification.graphics(["probe"], args, {}, ROOT)
+        with mock.patch.object(subprocess, "run", return_value=
+                               subprocess.CompletedProcess(["probe"], 0, stdout="fps=60")):
+            sdk.qualification.graphics(["probe"], args, {}, ROOT)
+
     def test_shutdown_failure_is_not_hidden_by_retry(self):
         args = mock.Mock(seconds=1, repeat=2)
-        with mock.patch.object(subprocess, "run", side_effect=[mock.Mock(returncode=-11),
-                                                              mock.Mock(returncode=0)]) as run:
+        with mock.patch.object(subprocess, "run", side_effect=[mock.Mock(returncode=-11, stdout=""),
+                                                              mock.Mock(returncode=0, stdout="")]) as run:
             with self.assertRaisesRegex(ValueError, "-11"):
                 sdk.qualification.graphics(["probe"], args, {}, ROOT)
             self.assertEqual(run.call_count, 2)
