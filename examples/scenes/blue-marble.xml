@@ -1,0 +1,19 @@
+<GDAL_WMS>
+  <Service name="WMS">
+    <Version>1.1.1</Version>
+    <ServerUrl>https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?</ServerUrl>
+    <Layers>BlueMarble_ShadedRelief_Bathymetry</Layers>
+    <SRS>EPSG:4326</SRS>
+    <ImageFormat>image/jpeg</ImageFormat>
+  </Service>
+  <DataWindow>
+    <UpperLeftX>-180</UpperLeftX><UpperLeftY>90</UpperLeftY>
+    <LowerRightX>180</LowerRightX><LowerRightY>-90</LowerRightY>
+    <SizeX>43200</SizeX><SizeY>21600</SizeY>
+  </DataWindow>
+  <Projection>EPSG:4326</Projection>
+  <BandsCount>3</BandsCount>
+  <BlockSizeX>512</BlockSizeX><BlockSizeY>512</BlockSizeY>
+  <OverviewCount>6</OverviewCount>
+  <Timeout>20</Timeout>
+</GDAL_WMS>
