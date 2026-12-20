@@ -3,6 +3,8 @@
 #include <osgEarth/Common>
 #include <osgEarth/GeoData>
 #include <osgEarth/MapNode>
+#include <osgEarth/GLUtils>
+#include <osgDB/ReadFile>
 #include <stdexcept>
 #include <utility>
 
@@ -25,5 +27,15 @@ std::unique_ptr<RendererIf> make_osgearth(CreditSink credit, bool embedded) {
     if (!map->open())
         throw std::runtime_error("osgEarth map failed to open");
     return detail::globe(std::move(credit), map.get(), world, embedded);
+}
+std::unique_ptr<RendererIf> make_osgearth_scene(CreditSink credit, std::string scene_path,
+                                               bool embedded) {
+    osgEarth::initialize();
+    auto root = osgDB::readRefNodeFile(scene_path);
+    auto* map = root ? osgEarth::MapNode::findMapNode(root.get()) : nullptr;
+    if (!map || !map->open())
+        throw std::runtime_error("Unable to open osgEarth scene: " + scene_path);
+    osgEarth::GLUtils::setGlobalDefaults(map->getOrCreateStateSet());
+    return detail::globe(std::move(credit), root.get(), world, embedded);
 }
 } // namespace earthforge
