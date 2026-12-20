@@ -2,6 +2,7 @@
 #include <cmath>
 #include <vector>
 #include <fstream>
+#include <iomanip>
 #include <algorithm>
 #include <sys/resource.h>
 #include <cstdlib>
@@ -56,8 +57,8 @@ void check_tiles(osgEarth::Map& map) {
     std::cout << "PASS local 3D Tiles root content" << std::endl;
 }
 
-osg::ref_ptr<osg::Node> globe(bool tiles, bool hierarchy = false) {
-    auto root = osgDB::readRefNodeFile(hierarchy ? "hierarchy.earth" : tiles ? "tiles.earth" : "local.earth");
+osg::ref_ptr<osg::Node> globe(bool tiles, bool hierarchy = false, bool stream = false) {
+    auto root = osgDB::readRefNodeFile(stream ? "stream.earth" : hierarchy ? "hierarchy.earth" : tiles ? "tiles.earth" : "local.earth");
     if (!root)
         throw std::runtime_error("Local .earth reader failed");
     auto* node = osgEarth::MapNode::findMapNode(root.get());
@@ -88,7 +89,7 @@ osg::ref_ptr<osg::Node> globe(bool tiles, bool hierarchy = false) {
 
 class FrameObserver final : public osg::Camera::DrawCallback {
   public:
-    explicit FrameObserver(bool tiles, bool hierarchy) : requireTiles(tiles), hierarchy(hierarchy) {}
+    explicit FrameObserver(bool tiles, bool hierarchy, bool stream) : requireTiles(tiles), hierarchy(hierarchy), stream(stream) {}
     void operator()(osg::RenderInfo&) const override {
         if (++frames == 1)
             graphics_info();
@@ -100,7 +101,13 @@ class FrameObserver final : public osg::Camera::DrawCallback {
         if (requireTiles && (hierarchy || !tileVisible) && (frames == 1 || frames % 30 == 0)) {
             std::vector<unsigned char> pixels(640 * 480 * 4);
             glReadPixels(0, 0, 640, 480, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-            unsigned count = 0, child = 0;
+            unsigned count = 0, child = 0, cyan = 0, red = 0, blue = 0;
+            for (std::size_t i = 0; i < pixels.size(); i += 4) {
+                const auto r = pixels[i], g = pixels[i+1], b = pixels[i+2];
+                if (g > 180 && b > 180 && r < 80) ++cyan;
+                if (r > 180 && g < 80 && b < 80) ++red;
+                if (b > 180 && r < 80 && g < 80) ++blue;
+            }
             for (std::size_t i = 0; i < pixels.size(); i += 4)
                 if (pixels[i] > 120 && pixels[i+1] > 120 &&
                     pixels[i] > 2 * pixels[i+2] && pixels[i+1] > 2 * pixels[i+2])
@@ -110,11 +117,16 @@ class FrameObserver final : public osg::Camera::DrawCallback {
                     pixels[i] > 2 * pixels[i+1] && pixels[i+2] > 2 * pixels[i+1])
                     ++count;
             if (hierarchy && !phasePassed[phase]) {
-                const bool expected = phase % 2 == 1 ? child >= 32 && count < 32 : count >= 32 && child < 32;
+                const unsigned level = stream ? (phase <= 2 ? phase : 4 - phase) : phase % 2;
+                const bool expected = stream ?
+                    (level == 0 ? count >= 32 && child < 32 && cyan < 32 && red < 32 && blue < 32 :
+                     level == 1 ? child >= 32 && cyan >= 32 && count < 32 && red < 32 && blue < 32 :
+                     red >= 32 && blue >= 32 && count < 32 && child < 32 && cyan < 32) :
+                    (level == 1 ? child >= 32 && count < 32 : count >= 32 && child < 32);
                 if (expected) {
                     phasePassed[phase] = true;
                     std::cout << "PASS hierarchy phase=" << phase << " parent_pixels=" << count
-                              << " child_pixels=" << child
+                              << " child_pixels=" << child << " cyan_pixels=" << cyan << " red_pixels=" << red << " blue_pixels=" << blue
                               << " refinement_ms=" << (elapsed_s(Clock::time_point{}) - phase_started) * 1000
                               << std::endl;
                 }
@@ -127,6 +139,7 @@ class FrameObserver final : public osg::Camera::DrawCallback {
     }
     const bool requireTiles;
     const bool hierarchy;
+    const bool stream;
     unsigned phase = 0;
     double phase_started = 0;
     mutable std::vector<bool> phasePassed = std::vector<bool>(3, false);
@@ -135,14 +148,14 @@ class FrameObserver final : public osg::Camera::DrawCallback {
     mutable bool visible = false;
 };
 
-int render(int duration_s, [[maybe_unused]] bool tiles, bool hierarchy = false) {
+int render(int duration_s, [[maybe_unused]] bool tiles, bool hierarchy = false, bool stream = false) {
     const auto start = Clock::now();
     osgViewer::Viewer viewer;
     viewer.setThreadingModel(osgViewer::Viewer::SingleThreaded);
     viewer.setUpViewInWindow(20, 20, 640, 480);
 #ifdef WITH_EARTH
     viewer.setRealizeOperation(new osgEarth::GL3RealizeOperation());
-    const auto root = globe(tiles, hierarchy);
+    const auto root = globe(tiles, hierarchy, stream);
     constexpr double radius_m = 6378137.;
 #else
     osg::ref_ptr<osg::Geode> root = new osg::Geode;
@@ -150,7 +163,7 @@ int render(int duration_s, [[maybe_unused]] bool tiles, bool hierarchy = false) 
     root->addDrawable(new osg::ShapeDrawable(new osg::Box(osg::Vec3(), 1.f)));
 #endif
     viewer.setSceneData(root.get());
-    osg::ref_ptr<FrameObserver> observer = new FrameObserver(tiles, hierarchy);
+    osg::ref_ptr<FrameObserver> observer = new FrameObserver(tiles, hierarchy, stream);
     auto* camera = viewer.getCamera();
     camera->setClearColor(osg::Vec4(0, 0, 0, 1));
     camera->setFinalDrawCallback(observer.get());
@@ -167,10 +180,11 @@ int render(int duration_s, [[maybe_unused]] bool tiles, bool hierarchy = false) 
     std::vector<double> frameTimes;
     double previous_s = 0;
     const double phaseStart = elapsed_s(start);
-    const unsigned phases = hierarchy && duration_s >= 60 ? 2U * (duration_s / 10) + 1U : 3U;
+    const unsigned phases = stream ? 5U : hierarchy && duration_s >= 60 ? 2U * (duration_s / 10) + 1U : 3U;
     observer->phasePassed.resize(phases, false);
     observer->phase_started = elapsed_s(Clock::time_point{});
     unsigned reportedPhase = 0;
+    if (stream) std::cout << "STREAM phase=0 monotonic_s=" << std::fixed << std::setprecision(6) << observer->phase_started << std::endl;
     while (!viewer.done() && elapsed_s(start) < phaseStart + duration_s) {
         if (hierarchy) {
             observer->phase = std::min(phases - 1, static_cast<unsigned>(phases * (elapsed_s(start) - phaseStart) / duration_s));
@@ -184,11 +198,13 @@ int render(int duration_s, [[maybe_unused]] bool tiles, bool hierarchy = false) 
                     }
                 reportedPhase = observer->phase;
                 observer->phase_started = elapsed_s(Clock::time_point{});
+                if (stream) std::cout << "STREAM phase=" << observer->phase << " monotonic_s=" << std::fixed << std::setprecision(6) << observer->phase_started << std::endl;
             }
         }
         const auto angle_rad = tiles ? .002 * std::sin(elapsed_s(start)) : elapsed_s(start) * .3;
         const auto range_m = radius_m * (3. + .5 * std::sin(angle_rad));
-        const double distance_m = hierarchy ? radius_m + (observer->phase % 2 == 1 ? 180000. : 2500000.) :
+        const unsigned level = stream ? (observer->phase <= 2 ? observer->phase : 4 - observer->phase) : 0;
+        const double distance_m = stream ? radius_m + (level == 0 ? 2500000. : level == 1 ? 180000. : 30000.) : hierarchy ? radius_m + (observer->phase % 2 == 1 ? 180000. : 2500000.) :
                                   tiles ? radius_m + 180000. : range_m;
         camera->setViewMatrixAsLookAt(
             osg::Vec3d(distance_m * std::cos(angle_rad), distance_m * std::sin(angle_rad),
@@ -240,8 +256,8 @@ int main(int argc, char** argv) try {
 #ifdef WITH_EARTH
     osgEarth::initialize();
 #endif
-    if (action == "--graphics" || action == "--tiles" || action == "--hierarchy")
-        return earthforge::render(std::stoi(argv[2]), action != "--graphics", action == "--hierarchy");
+    if (action == "--graphics" || action == "--tiles" || action == "--hierarchy" || action == "--stream")
+        return earthforge::render(std::stoi(argv[2]), action != "--graphics", action == "--hierarchy" || action == "--stream", action == "--stream");
     if (argc != 4 || action != "--offline")
         return 2;
     for (const auto* file : {"sample.png", "sample.jpeg", "sample.tiff", "sample.gif",
