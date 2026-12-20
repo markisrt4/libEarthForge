@@ -50,6 +50,16 @@ std::unique_ptr<RendererIf> make_osgearth_scene(CreditSink credit, std::string s
     for (unsigned i = 0; i < map->getMap()->getNumLayers(); ++i)
         std::cerr << "EarthForge layer " << i + 1 << ": "
                   << map->getMap()->getLayerAt(i)->getName() << '\n';
-    return detail::globe(std::move(credit), root.get(), world, embedded, true, toggle);
+    auto layers = [map]() {
+        std::vector<NativeLayerState> result;
+        for (unsigned i = 0; i < map->getMap()->getNumLayers(); ++i) {
+            auto* layer = map->getMap()->getLayerAt(i);
+            if (!layer) continue;
+            auto* visible = dynamic_cast<osgEarth::VisibleLayer*>(layer);
+            result.push_back({i, layer->getName(), visible && visible->getVisible(), visible != nullptr});
+        }
+        return result;
+    };
+    return detail::globe(std::move(credit), root.get(), world, embedded, true, toggle, layers);
 }
 } // namespace earthforge
