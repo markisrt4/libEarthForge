@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+
 from tools.asset_builder.builder import catalog, generate, raster
 from tools.asset_builder.builder.local_imagery_pyramid import LocalImageryPyramidPack
 from tools.asset_builder.builder.local_terrain_pack import load_terrain
@@ -393,3 +394,46 @@ def test_pbf_refresh_preserves_prior_version(tmp_path, monkeypatch):
     with pytest.raises(build.BuildError, match="mismatch"):
         build._download_and_verify(region, cache_root=tmp_path)
     assert cached.read_bytes() == b"known"
+
+
+def test_mbtiles_sample_and_invalid_coordinates(tmp_path, monkeypatch):
+    import sqlite3
+
+    from tools.asset_builder.builder import validate
+
+    db = tmp_path / "tiles.mbtiles"
+    with sqlite3.connect(db) as connection:
+        connection.executescript(
+            "CREATE TABLE metadata(name,value);CREATE TABLE tiles(zoom_level,tile_column,tile_row,tile_data);INSERT INTO tiles VALUES(0,0,0,X''),(1,0,1,X'');"
+        )
+        monkeypatch.setenv("EARTHFORGE_VECTOR_TILE_SCAN_LIMIT", "1")
+        assert validate.validate_mbtiles(db, ())["vector_tiles"]["checked"] == 1
+        monkeypatch.setenv("EARTHFORGE_VECTOR_TILE_FULL_SCAN", "1")
+        assert validate.validate_mbtiles(db, ())["vector_tiles"]["checked"] == 2
+        connection.execute("UPDATE tiles SET zoom_level=99")
+    with pytest.raises(validate.ValidationError, match="coordinates"):
+        validate.validate_mbtiles(db, ())
+
+
+def test_descriptor_directory(tmp_path):
+    import zipfile
+
+    from tools.asset_builder.builder.validate import sha256
+
+    package = tmp_path / "legacy.zip"
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("manifest.json", "{}")
+    catalog.write(
+        tmp_path / "legacy.zip.json",
+        {
+            "schema": 1,
+            "archive": package.name,
+            "coverage": "legacy",
+            "bytes": package.stat().st_size,
+            "sha256": sha256(package),
+        },
+    )
+    assert cli("validate", tmp_path)["legacy.zip"] == "archive"
+    package.write_bytes(b"bad")
+    with pytest.raises(ValueError):
+        catalog.inventory(tmp_path, True)

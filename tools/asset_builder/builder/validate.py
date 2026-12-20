@@ -12,6 +12,7 @@ import math
 import os
 import sqlite3
 import subprocess
+from io import BytesIO
 
 
 class ValidationError(RuntimeError):
@@ -170,7 +171,10 @@ def _validate_layer(layer: bytes) -> int:
 def _decode_vector_tile(blob: bytes) -> dict:
     """Decode enough MVT structure to validate every feature geometry."""
     if blob[:2] == b"\x1f\x8b":
-        blob = gzip.decompress(blob)
+        with gzip.GzipFile(fileobj=BytesIO(blob)) as stream:
+            blob = stream.read(16 * 1024 * 1024 + 1)
+    if len(blob) > 16 * 1024 * 1024:
+        raise ValueError("Oversized vector tile")
 
     layers = 0
     features = 0
@@ -190,12 +194,13 @@ def _vector_tile_rows(db, tile_count):
     }
     limit = int(os.environ.get("EARTHFORGE_VECTOR_TILE_SCAN_LIMIT", "2000"))
     if full_scan:
-        return db.execute(
+        yield from db.execute(
             "SELECT zoom_level,tile_column,tile_row,tile_data "
             "FROM tiles ORDER BY zoom_level,tile_column,tile_row"
         )
+        return
     if limit <= 0:
-        return ()
+        return
     zooms = [
         row[0]
         for row in db.execute(
@@ -203,16 +208,16 @@ def _vector_tile_rows(db, tile_count):
         )
     ]
     per_zoom = max(1, limit // max(1, len(zooms)))
-    rows = []
     for zoom in zooms:
-        rows.extend(
-            db.execute(
-                "SELECT zoom_level,tile_column,tile_row,tile_data "
-                "FROM tiles WHERE zoom_level=? ORDER BY tile_column,tile_row LIMIT ?",
-                (zoom, per_zoom),
-            )
-        )
-    return rows[:limit]
+        count = min(limit, per_zoom)
+        if count <= 0:
+            break
+        for row in db.execute(
+            "SELECT zoom_level,tile_column,tile_row,tile_data FROM tiles WHERE zoom_level=? ORDER BY tile_column,tile_row LIMIT ?",
+            (zoom, count),
+        ):
+            yield row
+            limit -= 1
 
 
 def validate_vector_tiles(db, tile_count):
@@ -244,6 +249,11 @@ def validate_mbtiles(
         if integrity != "ok":
             raise ValidationError(f"MBTiles integrity check failed: {integrity}")
         tile_count = db.execute("SELECT COUNT(*) FROM tiles").fetchone()[0]
+        invalid = db.execute(
+            "SELECT 1 FROM tiles WHERE typeof(zoom_level)!='integer' OR zoom_level NOT BETWEEN 0 AND 30 OR typeof(tile_column)!='integer' OR typeof(tile_row)!='integer' OR tile_row<0 OR tile_column<0 OR tile_row >= (1 << zoom_level) OR tile_column >= (1 << zoom_level) OR typeof(tile_data)!='blob' OR length(tile_data)>16777216 LIMIT 1"
+        ).fetchone()
+        if invalid:
+            raise ValidationError("Invalid MBTiles coordinates or payload")
         metadata = dict(db.execute("SELECT name, value FROM metadata"))
         vector_validation = validate_vector_tiles(db, tile_count)
     if tile_count <= 0:

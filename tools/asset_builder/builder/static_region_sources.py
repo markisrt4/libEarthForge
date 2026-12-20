@@ -249,6 +249,7 @@ def crop_source(item, cache, bounds, size, kind):
     extent, dimensions = crop_spec(item["bounds_deg"], bounds, size)
     spec = {
         "url": item["url"],
+        "source_date": item["date"],
         "bounds_deg": extent,
         "dimensions": dimensions,
         "kind": kind,
@@ -321,6 +322,7 @@ def acquire(spec, cache, jobs):
         items = discover_imagery(bounds)
     else:
         items = discover_terrain(bounds, dataset=spec["product"])
+    cache = cache / hashlib.sha256(spec["revision"].encode()).hexdigest()
     cache.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         crops = list(

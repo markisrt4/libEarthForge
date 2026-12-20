@@ -74,6 +74,9 @@ def inventory(root, check=False):
             raise ValueError("Invalid dataset identity")
         if not isinstance(m["artifacts"], dict) or not m["artifacts"]:
             raise ValueError("Missing dataset artifacts")
+        m_output = m["inputs"]["output"]["format"]
+        if m["inputs"]["algorithm"] != 1:
+            raise ValueError("Unsupported algorithm revision")
         config = m["inputs"]["config"]
         for key in (
             "dataset",
@@ -91,13 +94,27 @@ def inventory(root, check=False):
     if national.is_file():
         from .local_us_terrain import NationalTerrainIndex
 
-        record(national, "us-terrain-index")
+        record(national, "terrain-index")
         document = read(national)
         index = NationalTerrainIndex(root, document)
         record(national, document["kind"])
         if check:
             for key in index.rows:
                 index.chunk(key)
+    for descriptor in sorted(root.glob("*.zip.json")):
+        from .archive import read_local_archive, validate_descriptor
+
+        record(descriptor, "descriptor")
+        if descriptor.stat().st_size > 65536:
+            raise ValueError("Oversized descriptor")
+        coverage = read(descriptor)["coverage"]
+        meta = validate_descriptor(descriptor.read_bytes(), coverage)
+        archive = descriptor.with_suffix("")
+        if archive.name != meta["archive"]:
+            raise ValueError("Mismatched archive name")
+        record(archive, "archive")
+        if check:
+            read_local_archive(archive, coverage)
     legacy = root / "build-manifest.json"
     if legacy.is_file():
         record(legacy, "orc")
@@ -153,6 +170,16 @@ def inventory(root, check=False):
         record(p, kind)
         if check:
             loader(p.parent)
+    if manifest.is_file():
+        category = config["type"]
+        kinds = {
+            "roads": "vector",
+            "imagery": "imagery-pyramid"
+            if m_output == "orc-imagery-pyramid-1"
+            else "imagery",
+        }
+        if kinds.get(category, category) not in found.values():
+            raise ValueError("Dataset type does not match artifacts")
     if not found or set(found.values()) <= {"earthforge", "orc"}:
         raise ValueError("No geographic assets discovered")
     return found

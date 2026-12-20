@@ -5,6 +5,14 @@ Use Python 3.11 or later. Put this directory on PATH or invoke
 Normal inventory, registration, archive handling and validation use the standard
 library. The selector needs curses. No rendering SDK or ORC checkout is required.
 
+For a self-contained first build, run from the repository root with an unused
+output directory. This is also the default fixture for the manual workflow.
+
+```sh
+tools/asset_builder/earthforge-assets generate tools/asset_builder/tests/fixtures/boundaries.json build/example-boundaries
+tools/asset_builder/earthforge-assets validate build/example-boundaries
+```
+
 ## Adopt an existing dataset
 
 The root is the directory above `maps/`, a single pack directory, or a paged
@@ -159,7 +167,7 @@ in place. The descriptor is not a digital signature.
 
 Use the manual geographic-assets workflow for reviewed specs on Ubuntu.
 It caches build work and optionally checks a ZIP round trip. It does not upload
-a release. The runner installs GDAL, Pillow and Osmium. Tilemaker jobs require
+a release. The runner installs GDAL, Pillow and Osmium. Tilemaker jobs use
 the separate builder image. Use build-image.sh with Docker for the heavy
 toolchain. The base and archive snapshot follow the native lock while the
 Tilemaker commit is in toolchain.lock. Set EARTHFORGE_CA_BUNDLE for a host trust

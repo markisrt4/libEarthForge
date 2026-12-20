@@ -4,6 +4,8 @@ Native, offline-first geospatial rendering for embedded Linux and desktop system
 
 ## Status
 
+[Geographic assets](docs/geographic-assets.md) covers standalone generation, the dataset manifest and read-only ORC adoption. See the [builder guide](tools/asset_builder/README.md) and [migration inventory](docs/geographic-migration.md).
+
 [Shared geographic features](docs/shared-geography.md) cover retained roads, political boundaries, building geometry, spatial queries and optional offline MVT streaming.
 Enable `EARTHFORGE_ENABLE_VECTOR_PACK` for the native SQLite and zlib provider.
 The [qualification guide](docs/shared-geography.md#maintainer-validation) covers the read-only

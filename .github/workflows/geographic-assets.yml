@@ -1,0 +1,79 @@
+name: Geographic assets
+on:
+  workflow_dispatch:
+    inputs:
+      specification:
+        description: Repository-relative JSON build specification
+        default: tools/asset_builder/tests/fixtures/boundaries.json
+        required: true
+        type: string
+      jobs:
+        description: Raster workers
+        default: "2"
+        type: string
+      package:
+        description: Validate ZIP round trip on the runner
+        default: false
+        type: boolean
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      SPEC: ${{ inputs.specification }}
+      WORKERS: ${{ inputs.jobs }}
+      CLI: tools/asset_builder/earthforge-assets
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Inspect build inputs
+        id: plan
+        run: |
+          set -eu
+          [[ "$SPEC" == *.json && "$(realpath "$SPEC")" == "$GITHUB_WORKSPACE/"* ]]
+          "$CLI" generate "$SPEC" build/assets/result --jobs "$WORKERS" --dry-run > "$RUNNER_TEMP/plan.json"
+          echo "key=$(sha256sum "$RUNNER_TEMP/plan.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "kind=$(jq -er .inputs.config.type "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+          echo "dataset=$(jq -er .inputs.config.dataset "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+      - name: Restore matching terrain work and verified source crops
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: build/assets
+          key: geo-${{ steps.plan.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: geo-${{ steps.plan.outputs.key }}-
+      - name: Install raster and OSM tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gdal-bin osmium-tool python3-pil
+      - name: Build vector archive in the locked image
+        if: contains(fromJSON('["vector","roads"]'), steps.plan.outputs.kind)
+        run: |
+          tools/asset_builder/build-image.sh
+          mkdir -p build/assets
+          docker run --rm --network none --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE:/inputs:ro" -v "$GITHUB_WORKSPACE/build/assets:/output" \
+            earthforge-assets:local generate "/inputs/$SPEC" /output/result --jobs "$WORKERS"
+      - name: Build raster or other local assets
+        if: "!contains(fromJSON('[\"vector\",\"roads\"]'), steps.plan.outputs.kind)"
+        run: |
+          export PATH="/usr/bin:$PATH"
+          "$CLI" generate "$SPEC" build/assets/result --jobs "$WORKERS"
+      - name: Check output
+        run: '"$CLI" validate build/assets/result'
+      - name: Retain reusable work on failure or success
+        if: always() && steps.plan.outcome == 'success'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: build/assets
+          key: geo-${{ steps.plan.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Check package locally
+        if: inputs.package
+        env:
+          COVERAGE: ${{ steps.plan.outputs.dataset }}
+        run: |
+          "$CLI" export build/assets/result "$RUNNER_TEMP/geographic.zip"
+          "$CLI" install "$RUNNER_TEMP/geographic.zip" "$RUNNER_TEMP/installed" --coverage "$COVERAGE"
+          "$CLI" validate "$RUNNER_TEMP/installed"

@@ -3,6 +3,7 @@ import json
 from unittest.mock import Mock
 
 import pytest
+
 from tools.asset_builder.builder import map_3d
 from tools.asset_builder.builder.building_geometry import normalize
 

@@ -6,6 +6,7 @@
 import sqlite3
 
 import pytest
+
 from tools.asset_builder.builder.validate import (
     ValidationError,
     validate_search_index,

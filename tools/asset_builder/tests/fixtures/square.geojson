@@ -1,0 +1,12 @@
+{
+  "type": "FeatureCollection",
+  "features": [{
+    "type": "Feature",
+    "id": "square",
+    "properties": {"name": "Synthetic square"},
+    "geometry": {
+      "type": "Polygon",
+      "coordinates": [[[0,0],[1,0],[1,1],[0,1],[0,0]]]
+    }
+  }]
+}

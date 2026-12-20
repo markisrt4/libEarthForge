@@ -3,6 +3,7 @@ import math
 from types import SimpleNamespace
 
 import pytest
+
 from tools.asset_builder.builder.local_imagery_state import LocalImageryState
 from tools.asset_builder.builder.local_terrain_state import LocalTerrainState
 from tools.asset_builder.builder.terrain_mesh_sampler import (

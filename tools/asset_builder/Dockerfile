@@ -51,8 +51,5 @@ RUN --mount=type=secret,id=ca,target=/etc/ssl/certs/ca-certificates.crt,mode=044
      && cmake --build /opt/tilemaker/build -j2 \
      && cmake --install /opt/tilemaker/build \
      && ldconfig
-COPY builder /opt/earthforge/builder
-COPY templates /opt/earthforge/templates
-COPY earthforge-assets /opt/earthforge/earthforge-assets
-RUN chmod -R a+rX /opt/earthforge && chmod 755 /opt/earthforge/earthforge-assets
+COPY --chmod=0755 . /opt/earthforge/
 ENTRYPOINT ["/opt/earthforge/earthforge-assets"]
