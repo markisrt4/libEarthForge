@@ -187,6 +187,7 @@ class Globe final : public RendererIf, public CameraIf {
         const bool retained = !batch.empty();
         osg::ref_ptr<osg::Geometry> geometry = new osg::Geometry;
         auto* vertices = new osg::Vec3Array;
+        std::vector<osg::Vec3d> boundary_world;
         geometry->setVertexArray(vertices);
         osg::ref_ptr<osg::Vec2Array> arcs = new osg::Vec2Array;
         const auto* camera = viewer_.getCamera();
@@ -199,6 +200,7 @@ class Globe final : public RendererIf, public CameraIf {
             auto append = [&](GeographicPoint point) {
                 const auto world = project_(point, height_m == 0 ? 5 : height_m);
                 vertices->push_back(osg::Vec3(world.x(), world.y(), world.z()));
+                if (target) boundary_world.push_back(world);
                 if (overlay.empty() && !retained) {
                     const auto pos = osg::Vec4d(world.x(), world.y(), world.z(), 1) * clip;
                     if (pos.w() > 0.001) {
@@ -258,6 +260,7 @@ class Globe final : public RendererIf, public CameraIf {
             state->addUniform(
                 new osg::Uniform("dash", osg::Vec2(style.dash_length_px, style.visible_px())));
         }
+        if (target) boundary_world_.push_back(std::move(boundary_world));
         (target ? target : (retained ? static_.get() : lines_.get()))->addDrawable(geometry.get());
     }
 
@@ -359,9 +362,8 @@ class Globe final : public RendererIf, public CameraIf {
                            return a.kind == b.kind && a.emphasized == b.emphasized &&
                                   a.paths == b.paths;
                        });
-        const bool reuse = same_boundaries && cached_view_ == view &&
-                           cached_projection_ == projection;
-        if (!reuse) {
+        if (!same_boundaries) {
+            boundary_world_.clear();
             boundary_lines_->removeDrawables(0, boundary_lines_->getNumDrawables());
             if (boundaries) {
                 next_bin_ = overlay_bin_;
@@ -374,6 +376,37 @@ class Globe final : public RendererIf, public CameraIf {
             } else {
                 cached_boundaries_.reset();
             }
+        }
+        if (same_boundaries && (cached_view_ != view || cached_projection_ != projection)) {
+            const auto clip = view * projection;
+            for (unsigned k = 0; k < boundary_lines_->getNumDrawables(); ++k) {
+                auto* geometry = static_cast<osg::Geometry*>(boundary_lines_->getDrawable(k));
+                auto* arcs = static_cast<osg::Vec2Array*>(geometry->getTexCoordArray(0));
+                const auto& world = boundary_world_[k];
+                for (unsigned p = 0; p < geometry->getNumPrimitiveSets(); ++p) {
+                    const auto* range = static_cast<const osg::DrawArrays*>(geometry->getPrimitiveSet(p));
+                    std::optional<osg::Vec2d> last;
+                    double arc = 0;
+                    for (int n = range->getFirst(); n < range->getFirst() + range->getCount(); ++n) {
+                        const auto& w = world[n];
+                        const auto pos = osg::Vec4d(w.x(), w.y(), w.z(), 1) * clip;
+                        if (pos.w() > 0.001) {
+                            const osg::Vec2d screen(pos.x() / pos.w() * size_.width_px / 2,
+                                                   pos.y() / pos.w() * size_.height_px / 2);
+                            if (last) arc += (screen - *last).length();
+                            last = screen;
+                        } else {
+                            arc = 0;
+                            last.reset();
+                        }
+                        (*arcs)[n].set(static_cast<float>(arc), 0);
+                    }
+                }
+                arcs->dirty();
+                geometry->dirtyGLObjects();
+            }
+            cached_view_ = view;
+            cached_projection_ = projection;
         }
         lines_->removeDrawables(0, lines_->getNumDrawables());
         marker_->removeChildren(0, marker_->getNumChildren());
@@ -420,6 +453,7 @@ class Globe final : public RendererIf, public CameraIf {
     std::optional<BoundarySnapshot> cached_boundaries_;
     osg::Matrixd cached_view_, cached_projection_;
     osg::ref_ptr<osg::Geode> boundary_lines_ = new osg::Geode;
+    std::vector<std::vector<osg::Vec3d>> boundary_world_;
     osgViewer::Viewer viewer_;
 };
 } // namespace
