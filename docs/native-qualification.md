@@ -307,3 +307,38 @@ cross-compilation. Portable and optimized SDKs have separate recipe identities.
 Existing objects without optimized CPU provenance cannot be adopted.
 Run `python3 tests/sdk_lifecycle.py` before provisioning. Physical graphics
 qualification and performance measurement are separate from offline tests.
+
+
+## HTTP 3D Tiles qualification (MAR-122)
+
+Physical baseline 8b71b8c, Samsung Galaxy S26 Ultra, native Termux,
+Mesa 26.3.1 Zink/Turnip Adreno 840, OpenGL 4.6, arm64-lse.
+Two 30-second streaming trials passed all ten visibility phases, at
+60.336 and 60.308 FPS. Each transferred exactly six resources and
+3969 body bytes. Intermediate requests began at 6.393/6.404 seconds,
+leaf requests at 12.406/12.410 seconds; retreat caused no transfers.
+Peak RSS was 254652/256432 KiB. All six additional local graphics
+trials exited successfully. This is a synthetic loopback fixture,
+not a throughput benchmark.
+
+The expanded test uses nine phases (0,1,2,1,0,1,2,1,0), a fixed
+camera azimuth and at least 54 seconds per streaming process.
+Each process has a fresh qualification-local osgEarth cache path.
+The server requires exactly one GET per expected resource, full body
+length, and initial transfers within the corresponding demand windows.
+No repeat transfers are permitted during the second visit. Cold means
+first visit in a fresh process/cache directory, not cold OS page cache.
+Warm means second approach within that process. Latency includes
+framebuffer sampling delay. The monotonic clocks must share a timebase
+(as on the Linux/Termux target).
+
+Set EARTHFORGE_STREAM_MAX_GROWTH_KIB to override the default 16384 KiB
+maximum RSS increase between corresponding first and second cycle
+phase-end samples. This is a provisional synthetic workload budget,
+not a GPU memory or leak guarantee.
+
+RESIDENCY reports ready tileset root nodes reachable in the scene graph
+and weak scene lifetime after detachment. These diagnostics do not
+enumerate all internal child tile caches or prove eviction; per-tile
+release needs a verified upstream traversal/lifecycle API. Expanded
+qualification remains pending physical validation.
