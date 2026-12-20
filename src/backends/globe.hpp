@@ -13,5 +13,6 @@ using Project = osg::Vec3d (*)(GeographicPoint, double height_m);
  * @return A renderer owned by the calling thread.
  */
 std::unique_ptr<RendererIf> globe(CreditSink credit, osg::ref_ptr<osg::Node> surface,
-                                  Project project, bool embedded, bool modern_gl = false);
+                                  Project project, bool embedded, bool modern_gl = false,
+                                  std::function<bool(unsigned)> toggle = {});
 } // namespace earthforge::detail
