@@ -62,6 +62,9 @@ class RendererIf {
      */
     virtual CameraIf* camera() noexcept = 0;
 
+    /** @brief Toggle a named native geographic layer on the owning thread. */
+    virtual bool toggle_native_layer(unsigned index) { (void)index; return false; }
+
     /** @brief Read host-side statistics. @return Snapshot of this renderer's submissions. */
     RenderStatistics statistics() const noexcept { return statistics_; }
 
