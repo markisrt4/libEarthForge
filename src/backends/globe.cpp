@@ -347,8 +347,24 @@ class Globe final : public RendererIf, public CameraIf {
         if (size.width_px != size_.width_px || size.height_px != size_.height_px)
             return false;
         orient(size);
-        lines_->removeDrawables(0, lines_->getNumDrawables());
         update_geography();
+        const auto view = viewer_.getCamera()->getViewMatrix();
+        const auto projection = viewer_.getCamera()->getProjectionMatrix();
+        // Boundary dash distances are screen-space: reuse only for identical
+        // camera matrices, content and render-bin ordering.
+        const bool same_boundaries = boundaries && cached_boundaries_ &&
+            boundaries->regions.size() == cached_boundaries_->regions.size() &&
+            std::equal(boundaries->regions.begin(), boundaries->regions.end(),
+                       cached_boundaries_->regions.begin(),
+                       [](const BoundaryRegion& a, const BoundaryRegion& b) {
+                           return a.kind == b.kind && a.emphasized == b.emphasized &&
+                                  a.paths == b.paths;
+                       });
+        const bool reuse = primitives.empty() && same_boundaries &&
+            cached_view_ == view && cached_projection_ == projection &&
+            cached_bin_ == overlay_bin_;
+        if (!reuse) {
+        lines_->removeDrawables(0, lines_->getNumDrawables());
         next_bin_ = overlay_bin_;
         marker_->removeChildren(0, marker_->getNumChildren());
         for (std::size_t i = 0; i <= primitives.size(); ++i) {
@@ -362,6 +378,15 @@ class Globe final : public RendererIf, public CameraIf {
                 draw_vehicle(p);
             else
                 draw({p.rgb, p.opacity, p.size_px, 0, 0xffff}, {}, p.vertices, p.height_m);
+        }
+        if (primitives.empty() && boundaries) {
+            cached_boundaries_ = *boundaries;
+            cached_view_ = view;
+            cached_projection_ = projection;
+            cached_bin_ = overlay_bin_;
+        } else {
+            cached_boundaries_.reset();
+        }
         }
         credit_(credits(boundaries));
         viewer_.frame();
@@ -385,6 +410,9 @@ class Globe final : public RendererIf, public CameraIf {
     osg::ref_ptr<osg::Geode> lines_ = new osg::Geode;
     osg::ref_ptr<osg::AutoTransform> marker_ = new osg::AutoTransform;
     osg::ref_ptr<osg::Texture2D> texture_;
+    std::optional<BoundarySnapshot> cached_boundaries_;
+    osg::Matrixd cached_view_, cached_projection_;
+    int cached_bin_ = -1;
     osgViewer::Viewer viewer_;
 };
 } // namespace
