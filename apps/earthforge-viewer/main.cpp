@@ -976,6 +976,8 @@ void run(Options options) {
         (camera->limits().flight ? " chase/orbit/cockpit" : " map only");
     auto start = Clock::now();
     const auto benchmark_start = start;
+    double render_ms = 0, ui_ms = 0, swap_ms = 0, preparation_ms = 0;
+    std::size_t stage_frames = 0;
     std::cerr << "EarthForge startup pack_ms=" << milliseconds(pack_ready - startup_begin)
               << " scene_ms=" << milliseconds(scene_ready - pack_ready)
               << " window_ms=" << milliseconds(window_ready - scene_ready)
@@ -1040,12 +1042,23 @@ void run(Options options) {
         if (stream)
             stream->advance(*renderer, camera->view());
 #endif
+        const auto render_start = Clock::now();
         if (!scene.render(*renderer, size))
             throw std::runtime_error("Backend rejected scene");
+        const auto render_end = Clock::now();
+        auto ui_end = render_end;
         if (globe) {
             if (options.touch_controls)
                 paint_gpu(size, true, &layer_panel);
+            ui_end = Clock::now();
             SDL_GL_SwapWindow(window.get());
+        }
+        if (options.benchmark) {
+            preparation_ms += milliseconds(render_start - frame_start);
+            render_ms += milliseconds(render_end - render_start);
+            ui_ms += milliseconds(ui_end - render_end);
+            swap_ms += milliseconds(Clock::now() - ui_end);
+            ++stage_frames;
         }
         ++completed;
         if (!timing_ready) {
@@ -1114,6 +1127,11 @@ void run(Options options) {
         if (stream)
             stream->report();
 #endif
+        if (stage_frames)
+            std::cerr << "stage_mean_ms preparation=" << preparation_ms / stage_frames
+                      << " render=" << render_ms / stage_frames
+                      << " ui=" << ui_ms / stage_frames
+                      << " swap=" << swap_ms / stage_frames << '\n';
         report_samples("warm_processing", processing);
         report_samples("presentation_interval", intervals);
         const double interval_sum = std::accumulate(intervals.begin(), intervals.end(), 0.0);
