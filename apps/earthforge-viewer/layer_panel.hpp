@@ -1,6 +1,7 @@
 #pragma once
 #include "earthforge/layers/presentation.hpp"
 #include <SDL.h>
+#include "panel_text.hpp"
 #include <algorithm>
 
 namespace earthforge {
@@ -33,12 +34,23 @@ struct LayerPanel {
         for (std::size_t row = 0; row < count + 2; ++row) {
             const int y = r.y + static_cast<int>(row) * row_height;
             fill(SDL_Rect{r.x + 2, y + 2, r.w - 4, row_height - 4}, 35, 42, 52);
-            if (row > 0 && row <= count) {
+            if (row == 0) {
+                paint_panel_text("LAYERS - CLOSE", r.x + 10, y + 10, r.x + r.w - 8, fill);
+            } else if (row == count + 1) {
+                if (page) paint_panel_text("< PREV", r.x + 10, y + 10, r.x + r.w / 2, fill);
+                if ((page + 1) * count < actions.size())
+                    paint_panel_text("NEXT >", r.x + r.w / 2 + 8, y + 10, r.x + r.w - 8, fill);
+            } else if (row <= count) {
                 const auto index = page * count + row - 1;
-                if (index >= actions.size()) continue;
+                if (index >= actions.size()) {
+                    if (actions.empty() && row == 1)
+                        paint_panel_text("NO AVAILABLE LAYERS", r.x + 10, y + 10, r.x + r.w - 8, fill);
+                    continue;
+                }
                 const auto& action = actions[index];
                 const int red = action.visible && *action.visible ? 90 : 150;
                 fill(SDL_Rect{r.x + 8, y + 8, 20, 20}, red, 150, 180);
+                paint_panel_text(action.label, r.x + 36, y + 10, r.x + r.w - 8, fill);
             }
         }
     }
