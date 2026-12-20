@@ -95,6 +95,10 @@ class RendererIf {
                 const Overlays* overlays = nullptr, const LayerLayout& layout = {});
 
   protected:
+    /** @brief Retain the current boundary submission. @return Immutable snapshot or null. */
+    std::shared_ptr<const BoundarySnapshot> submitted_boundaries() const noexcept {
+        return submitted_boundaries_;
+    }
     /** @brief Inspect the retained snapshot. @return Borrowed view or null. */
     const Geography* geography() const { return geography_.get(); }
     /** @brief Resolve shared layer support. @param feature Paint group. @return Supported
@@ -111,6 +115,7 @@ class RendererIf {
     void geography_applied(double zoom) { geographic_zoom_ = zoom; }
 
   private:
+    std::shared_ptr<const BoundarySnapshot> submitted_boundaries_;
     std::shared_ptr<const Geography> geography_; ///< Snapshot retained across frames.
     std::array<StyleSupport, feature_names.size()>
         geographic_support_{};       ///< Supported paint channels by feature.

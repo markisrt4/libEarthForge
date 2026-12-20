@@ -37,7 +37,10 @@ void BoundaryLayer::replace(BoundarySnapshot snapshot) {
         region.paths = std::move(paths);
     }
     validate_boundary_snapshot(snapshot);
-    snapshot_ = std::move(snapshot);
+    snapshot_ = std::make_shared<const BoundarySnapshot>(std::move(snapshot));
 }
-const BoundarySnapshot& BoundaryLayer::snapshot() const noexcept { return snapshot_; }
+const BoundarySnapshot& BoundaryLayer::snapshot() const noexcept {
+    static const BoundarySnapshot empty;
+    return snapshot_ ? *snapshot_ : empty;
+}
 } // namespace earthforge

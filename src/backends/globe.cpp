@@ -366,15 +366,7 @@ class Globe final : public RendererIf, public CameraIf {
         update_geography();
         const auto view = viewer_.getCamera()->getViewMatrix();
         const auto projection = viewer_.getCamera()->getProjectionMatrix();
-        const bool same_boundaries =
-            boundaries && cached_boundaries_ &&
-            boundaries->regions.size() == cached_boundaries_->regions.size() &&
-            std::equal(boundaries->regions.begin(), boundaries->regions.end(),
-                       cached_boundaries_->regions.begin(),
-                       [](const BoundaryRegion& a, const BoundaryRegion& b) {
-                           return a.kind == b.kind && a.emphasized == b.emphasized &&
-                                  a.paths == b.paths;
-                       });
+        const bool same_boundaries = boundaries == cached_boundaries_.get();
         if (!same_boundaries) {
             boundary_world_.clear();
             boundary_lines_->removeDrawables(0, boundary_lines_->getNumDrawables());
@@ -383,14 +375,15 @@ class Globe final : public RendererIf, public CameraIf {
                 for (const auto& region : boundaries->regions)
                     draw(boundary_style(region.kind, region.emphasized), region.paths, {}, 0, {},
                          boundary_lines_.get());
-                cached_boundaries_ = *boundaries;
+                cached_boundaries_ = submitted_boundaries();
                 cached_view_ = view;
                 cached_projection_ = projection;
             } else {
                 cached_boundaries_.reset();
             }
         }
-        if (same_boundaries && (cached_view_ != view || cached_projection_ != projection)) {
+        if (boundaries && same_boundaries &&
+            (cached_view_ != view || cached_projection_ != projection)) {
             const auto clip = view * projection;
             for (unsigned k = 0; k < boundary_lines_->getNumDrawables(); ++k) {
                 auto* geometry = static_cast<osg::Geometry*>(boundary_lines_->getDrawable(k));
@@ -467,7 +460,7 @@ class Globe final : public RendererIf, public CameraIf {
     osg::ref_ptr<osg::Geode> lines_ = new osg::Geode;
     osg::ref_ptr<osg::AutoTransform> marker_ = new osg::AutoTransform;
     osg::ref_ptr<osg::Texture2D> texture_;
-    std::optional<BoundarySnapshot> cached_boundaries_;
+    std::shared_ptr<const BoundarySnapshot> cached_boundaries_;
     osg::Matrixd cached_view_, cached_projection_;
     osg::ref_ptr<osg::Geode> boundary_lines_ = new osg::Geode;
     std::vector<std::vector<osg::Vec3d>> boundary_world_;
