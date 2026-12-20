@@ -7,6 +7,8 @@
 #include <sys/resource.h>
 #include <cstdlib>
 #include <osg/Geode>
+#include <osg/NodeVisitor>
+#include <osg/observer_ptr>
 #include <osg/ShapeDrawable>
 #include <osgDB/ReadFile>
 #include <osgDB/Registry>
@@ -42,6 +44,21 @@ void decode(const std::string& file) {
 }
 
 #ifdef WITH_EARTH
+class TileResidency final : public osg::NodeVisitor {
+public:
+    TileResidency() : osg::NodeVisitor(TRAVERSE_ALL_CHILDREN) {}
+    void apply(osg::Node& node) override {
+        using namespace osgEarth::Contrib;
+        if (auto* content = dynamic_cast<ThreeDTiles::ThreeDTilesetContentNode*>(&node)) {
+            auto* tile = content->getTileNode();
+            if (tile && tile->isContentReady() && tile->getContent())
+                ++ready;
+        }
+        traverse(node);
+    }
+    unsigned ready = 0;
+};
+
 void check_tiles(osgEarth::Map& map) {
     using namespace osgEarth::Contrib;
     auto* layer = map.getLayerByName<ThreeDTilesLayer>("tiles");
@@ -117,7 +134,7 @@ class FrameObserver final : public osg::Camera::DrawCallback {
                     pixels[i] > 2 * pixels[i+1] && pixels[i+2] > 2 * pixels[i+1])
                     ++count;
             if (hierarchy && !phasePassed[phase]) {
-                const unsigned level = stream ? (phase <= 2 ? phase : 4 - phase) : phase % 2;
+                const unsigned level = stream ? (phase % 4 <= 2 ? phase % 4 : 4 - phase % 4) : phase % 2;
                 const bool expected = stream ?
                     (level == 0 ? count >= 32 && child < 32 && cyan < 32 && red < 32 && blue < 32 :
                      level == 1 ? child >= 32 && cyan >= 32 && count < 32 && red < 32 && blue < 32 :
@@ -155,7 +172,7 @@ int render(int duration_s, [[maybe_unused]] bool tiles, bool hierarchy = false, 
     viewer.setUpViewInWindow(20, 20, 640, 480);
 #ifdef WITH_EARTH
     viewer.setRealizeOperation(new osgEarth::GL3RealizeOperation());
-    const auto root = globe(tiles, hierarchy, stream);
+    auto root = globe(tiles, hierarchy, stream);
     constexpr double radius_m = 6378137.;
 #else
     osg::ref_ptr<osg::Geode> root = new osg::Geode;
@@ -180,7 +197,7 @@ int render(int duration_s, [[maybe_unused]] bool tiles, bool hierarchy = false, 
     std::vector<double> frameTimes;
     double previous_s = 0;
     const double phaseStart = elapsed_s(start);
-    const unsigned phases = stream ? 5U : hierarchy && duration_s >= 60 ? 2U * (duration_s / 10) + 1U : 3U;
+    const unsigned phases = stream ? 9U : hierarchy && duration_s >= 60 ? 2U * (duration_s / 10) + 1U : 3U;
     observer->phasePassed.resize(phases, false);
     observer->phase_started = elapsed_s(Clock::time_point{});
     unsigned reportedPhase = 0;
@@ -189,6 +206,13 @@ int render(int duration_s, [[maybe_unused]] bool tiles, bool hierarchy = false, 
         if (hierarchy) {
             observer->phase = std::min(phases - 1, static_cast<unsigned>(phases * (elapsed_s(start) - phaseStart) / duration_s));
             if (observer->phase != reportedPhase) {
+#ifdef WITH_EARTH
+                if (stream) {
+                    TileResidency residency;
+                    root->accept(residency);
+                    std::cout << "RESIDENCY phase=" << reportedPhase << " ready_tileset_roots=" << residency.ready << std::endl;
+                }
+#endif
                 std::ifstream stat("/proc/self/status");
                 std::string line;
                 while (std::getline(stat, line))
@@ -201,9 +225,9 @@ int render(int duration_s, [[maybe_unused]] bool tiles, bool hierarchy = false, 
                 if (stream) std::cout << "STREAM phase=" << observer->phase << " monotonic_s=" << std::fixed << std::setprecision(6) << observer->phase_started << std::endl;
             }
         }
-        const auto angle_rad = tiles ? .002 * std::sin(elapsed_s(start)) : elapsed_s(start) * .3;
+        const auto angle_rad = stream ? 0. : tiles ? .002 * std::sin(elapsed_s(start)) : elapsed_s(start) * .3;
         const auto range_m = radius_m * (3. + .5 * std::sin(angle_rad));
-        const unsigned level = stream ? (observer->phase <= 2 ? observer->phase : 4 - observer->phase) : 0;
+        const unsigned level = stream ? (observer->phase % 4 <= 2 ? observer->phase % 4 : 4 - observer->phase % 4) : 0;
         const double distance_m = stream ? radius_m + (level == 0 ? 2500000. : level == 1 ? 180000. : 30000.) : hierarchy ? radius_m + (observer->phase % 2 == 1 ? 180000. : 2500000.) :
                                   tiles ? radius_m + 180000. : range_m;
         camera->setViewMatrixAsLookAt(
@@ -232,6 +256,24 @@ int render(int duration_s, [[maybe_unused]] bool tiles, bool hierarchy = false, 
     if (getrusage(RUSAGE_SELF, &usage) == 0)
         std::cout << "peak_rss_kib=" << usage.ru_maxrss << std::endl;
     viewer.setDone(true);
+#ifdef WITH_EARTH
+    if (stream) {
+        TileResidency residency;
+        root->accept(residency);
+        std::cout << "RESIDENCY phase=" << reportedPhase << " ready_tileset_roots=" << residency.ready << std::endl;
+        std::ifstream stat("/proc/self/status");
+        std::string line;
+        while (std::getline(stat, line))
+            if (line.rfind("VmRSS:", 0) == 0) {
+                std::cout << "phase_end=" << reportedPhase << " " << line << std::endl;
+                break;
+            }
+        osg::observer_ptr<osg::Node> lifetime(root.get());
+        viewer.setSceneData(nullptr);
+        root = nullptr;
+        std::cout << "RESIDENCY scene_released=" << !lifetime.valid() << std::endl;
+    }
+#endif
     if (hierarchy && !std::all_of(observer->phasePassed.begin(), observer->phasePassed.end(), [](bool passed) { return passed; })) {
         std::cerr << "FAIL hierarchy parent/child/parent sequence" << std::endl;
         return 1;
