@@ -37,6 +37,7 @@ using Clock = std::chrono::steady_clock;
 struct Options {
     std::string backend, scenario;                  ///< Engine and optional offline paths.
     std::string boundaries = EARTHFORGE_BOUNDARIES; ///< Directory of attributed GeoJSON files.
+    std::string earth_scene;
     std::string pack;         ///< Optional complete ORC map-builder output directory.
     Viewport size{1280, 720}; ///< Fixed drawable dimensions in pixels.
     unsigned seconds = 0;     ///< Wall-clock benchmark duration.
@@ -119,6 +120,8 @@ Options parse(int argc, char** argv) {
             options.backend = argv[i];
         else if (key == "--scenario")
             options.scenario = argv[i];
+        else if (key == "--earth-scene")
+            options.earth_scene = argv[i];
         else if (key == "--map-pack")
             options.pack = argv[i];
         else if (key == "--boundaries")
@@ -151,6 +154,8 @@ Options parse(int argc, char** argv) {
         (options.benchmark && options.frames > 18000))
         throw std::invalid_argument("Benchmark requires bounded frames or seconds; maximum 5000 "
                                     "entities, 300 seconds or 18000 frames");
+    if (!options.earth_scene.empty() && options.backend != "osgearth")
+        throw std::invalid_argument("--earth-scene requires osgearth");
     if (options.touch_controls && options.backend != "maplibre")
         throw std::invalid_argument("--touch-controls currently requires maplibre");
     if (options.gpu_window && options.backend != "maplibre")
@@ -208,7 +213,7 @@ void require_sdl(bool success) {
 
 std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::string& style,
                                          CreditSink credit, ImageSink image,
-                                         std::optional<MapWindow> window) {
+                                         std::optional<MapWindow> window, const std::string& earth_scene) {
 #ifdef EARTHFORGE_MAPLIBRE
     if (name == "maplibre")
         return window ? make_maplibre_window(credit, std::move(*window), style)
@@ -216,12 +221,14 @@ std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::str
 #endif
 #ifdef EARTHFORGE_OSGEARTH
     if (name == "osgearth")
-        return make_osgearth(credit, true);
+        return earth_scene.empty() ? make_osgearth(credit, true)
+                                   : make_osgearth_scene(credit, earth_scene, true);
 #endif
 #ifdef EARTHFORGE_CESIUM
     if (name == "cesium")
         return make_cesium_native(credit, true);
 #endif
+    (void)earth_scene;
     (void)window;
     (void)style;
     (void)credit;
@@ -876,7 +883,7 @@ void run(Options options) {
                 });
             require_sdl(SDL_UpdateWindowSurface(window.get()) == 0);
         },
-        std::move(host));
+        std::move(host), options.earth_scene);
     auto* camera = renderer->camera();
     if (!camera || !camera->set_view({frames.front().vehicle.position, 12, 0, 0}))
         throw std::runtime_error("Initial camera outside backend limits");
