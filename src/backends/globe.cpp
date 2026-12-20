@@ -192,6 +192,10 @@ class Globe final : public RendererIf, public CameraIf {
         auto* vertices = new osg::Vec3Array;
         std::vector<osg::Vec3d> boundary_world;
         geometry->setVertexArray(vertices);
+        if (target) {
+            geometry->setUseDisplayList(false);
+            geometry->setUseVertexBufferObjects(true);
+        }
         osg::ref_ptr<osg::Vec2Array> arcs = new osg::Vec2Array;
         const auto* camera = viewer_.getCamera();
         const auto clip = camera->getViewMatrix() * camera->getProjectionMatrix();
@@ -259,6 +263,8 @@ class Globe final : public RendererIf, public CameraIf {
         if (overlay.size() != 1)
             state->setAttributeAndModes(new osg::LineWidth(style.width_px));
         if (overlay.empty() && !retained) {
+            if (target)
+                arcs->setDataVariance(osg::Object::DYNAMIC);
             geometry->setTexCoordArray(0, arcs.get());
             state->setAttributeAndModes(dash_.get(), osg::StateAttribute::ON);
             state->addUniform(
@@ -412,8 +418,9 @@ class Globe final : public RendererIf, public CameraIf {
                         (*arcs)[n].set(static_cast<float>(arc), 0);
                     }
                 }
+                // Only the screen-space dash coordinates changed. Keep the
+                // retained vertex and primitive buffers intact.
                 arcs->dirty();
-                geometry->dirtyGLObjects();
             }
             cached_view_ = view;
             cached_projection_ = projection;
