@@ -62,6 +62,36 @@ class Globe final : public RendererIf, public CameraIf {
                 gl_FragColor = gl_Color;
             }
         )glsl"));
+        if (modern_gl_) {
+            dash_->removeShader(dash_->getShader(1));
+            dash_->removeShader(dash_->getShader(0));
+            dash_->addShader(new osg::Shader(osg::Shader::VERTEX, R"glsl(#version 130
+                in vec4 osg_Vertex;
+                in vec4 osg_Color;
+                in vec4 osg_MultiTexCoord0;
+                uniform mat4 osg_ModelViewProjectionMatrix;
+                noperspective out float arc;
+                out vec4 strokeColor;
+                void main() {
+                    arc = osg_MultiTexCoord0.x;
+                    strokeColor = osg_Color;
+                    gl_Position = osg_ModelViewProjectionMatrix * osg_Vertex;
+                }
+            )glsl"));
+            dash_->addShader(new osg::Shader(osg::Shader::FRAGMENT, R"glsl(#version 130
+                noperspective in float arc;
+                in vec4 strokeColor;
+                uniform vec2 dash;
+                out vec4 pixel;
+                void main() {
+                    if (mod(arc, dash.x) >= dash.y) discard;
+                    pixel = strokeColor;
+                }
+            )glsl"));
+            dash_->addBindAttribLocation("osg_Vertex", 0);
+            dash_->addBindAttribLocation("osg_Color", 3);
+            dash_->addBindAttribLocation("osg_MultiTexCoord0", 8);
+        }
         viewer_.setThreadingModel(osgViewer::Viewer::SingleThreaded);
         viewer_.setSceneData(root.get());
         viewer_.getCamera()->setClearColor({0.025f, 0.04f, 0.07f, 1});
