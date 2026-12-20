@@ -24,6 +24,24 @@ struct LayerPanel {
         page = std::min(page, actions.empty() ? std::size_t{0} :
                         (actions.size() - 1) / capacity(size));
     }
+    template<class Fill> void paint(Viewport size, Fill fill) const {
+        if (!open) return;
+        const auto r = bounds(size);
+        if (r.w < 20 || r.h < 3 * row_height) return;
+        fill(r, 5, 5, 5);
+        const auto count = capacity(size);
+        for (std::size_t row = 0; row < count + 2; ++row) {
+            const int y = r.y + static_cast<int>(row) * row_height;
+            fill(SDL_Rect{r.x + 2, y + 2, r.w - 4, row_height - 4}, 35, 42, 52);
+            if (row > 0 && row <= count) {
+                const auto index = page * count + row - 1;
+                if (index >= actions.size()) continue;
+                const auto& action = actions[index];
+                const int red = action.visible && *action.visible ? 90 : 150;
+                fill(SDL_Rect{r.x + 8, y + 8, 20, 20}, red, 150, 180);
+            }
+        }
+    }
     bool press(double x, double y, Viewport size, RendererIf& renderer, double zoom) {
         if (!open) return false;
         const auto r = bounds(size);
