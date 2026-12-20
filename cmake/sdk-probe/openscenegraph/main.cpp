@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include <cmath>
+#include <vector>
+#include <algorithm>
+#include <sys/resource.h>
 #include <cstdlib>
 #include <osg/Geode>
 #include <osg/ShapeDrawable>
@@ -84,6 +87,7 @@ osg::ref_ptr<osg::Node> globe(bool tiles) {
 
 class FrameObserver final : public osg::Camera::DrawCallback {
   public:
+    explicit FrameObserver(bool tiles) : requireTiles(tiles) {}
     void operator()(osg::RenderInfo&) const override {
         if (++frames == 1)
             graphics_info();
@@ -92,7 +96,22 @@ class FrameObserver final : public osg::Camera::DrawCallback {
             glReadPixels(320, 240, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
             visible = pixel[0] || pixel[1] || pixel[2];
         }
+        if (requireTiles && !tileVisible && (frames == 1 || frames % 30 == 0)) {
+            std::vector<unsigned char> pixels(640 * 480 * 4);
+            glReadPixels(0, 0, 640, 480, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+            unsigned count = 0;
+            for (std::size_t i = 0; i < pixels.size(); i += 4)
+                if (pixels[i] > 120 && pixels[i+2] > 120 &&
+                    pixels[i] > 2 * pixels[i+1] && pixels[i+2] > 2 * pixels[i+1])
+                    ++count;
+            if (count >= 32) {
+                tileVisible = true;
+                std::cout << "PASS visible magenta tile pixels=" << count << std::endl;
+            }
+        }
     }
+    const bool requireTiles;
+    mutable bool tileVisible = false;
     mutable unsigned frames = 0;
     mutable bool visible = false;
 };
@@ -112,7 +131,7 @@ int render(int duration_s, [[maybe_unused]] bool tiles) {
     root->addDrawable(new osg::ShapeDrawable(new osg::Box(osg::Vec3(), 1.f)));
 #endif
     viewer.setSceneData(root.get());
-    osg::ref_ptr<FrameObserver> observer = new FrameObserver;
+    osg::ref_ptr<FrameObserver> observer = new FrameObserver(tiles);
     auto* camera = viewer.getCamera();
     camera->setClearColor(osg::Vec4(0, 0, 0, 1));
     camera->setFinalDrawCallback(observer.get());
@@ -126,6 +145,8 @@ int render(int duration_s, [[maybe_unused]] bool tiles) {
         throw std::runtime_error("osgEarth GL3 state initialization failed");
     #endif
     double first_s = 0;
+    std::vector<double> frameTimes;
+    double previous_s = 0;
     while (!viewer.done() && elapsed_s(start) < duration_s) {
         const auto angle_rad = tiles ? .002 * std::sin(elapsed_s(start)) : elapsed_s(start) * .3;
         const auto range_m = radius_m * (3. + .5 * std::sin(angle_rad));
@@ -135,12 +156,31 @@ int render(int duration_s, [[maybe_unused]] bool tiles) {
                        tiles ? 0. : .2 * radius_m),
             osg::Vec3d(), osg::Vec3d(0, 0, 1));
         viewer.frame();
+        const double now_s = elapsed_s(start);
+        if (previous_s > 0) frameTimes.push_back((now_s - previous_s) * 1000);
+        previous_s = now_s;
         if (observer->frames && !first_s)
             first_s = elapsed_s(start);
     }
     const double total_s = elapsed_s(start);
     report_frames(first_s, observer->frames, total_s);
+    std::sort(frameTimes.begin(), frameTimes.end());
+    if (!frameTimes.empty()) {
+        const auto percentile = [&](double p) {
+            return frameTimes[static_cast<std::size_t>(p * (frameTimes.size() - 1))];
+        };
+        std::cout << "frame_ms_p50=" << percentile(.50)
+                  << " frame_ms_p95=" << percentile(.95)
+                  << " frame_ms_p99=" << percentile(.99) << std::endl;
+    }
+    struct rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) == 0)
+        std::cout << "peak_rss_kib=" << usage.ru_maxrss << std::endl;
     viewer.setDone(true);
+    if (tiles && !observer->tileVisible) {
+        std::cerr << "FAIL no distinctive tile geometry pixels" << std::endl;
+        return 1;
+    }
     return observer->visible && observer->frames > 1 && total_s >= duration_s ? 0 : 1;
 }
 } // namespace
