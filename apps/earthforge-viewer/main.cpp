@@ -261,18 +261,18 @@ std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::str
 
 /** @brief Event state shared by map and globe surfaces. */
 // Shared drawing and hit-test geometry, in top-left drawable pixels.
-std::array<SDL_Rect, 6> control_rects(Viewport size) {
-    const int side = std::min({56, int(size.width_px) / 5, int(size.height_px) / 7});
+std::array<SDL_Rect, 7> control_rects(Viewport size) {
+    const int side = std::min({56, int(size.width_px) / 5, int(size.height_px) / 8});
     const int gap = std::max(1, side / 8);
-    std::array<SDL_Rect, 6> result{};
-    for (int i = 0; i < 6; ++i)
+    std::array<SDL_Rect, 7> result{};
+    for (int i = 0; i < 7; ++i)
         result[i] = {int(size.width_px) - side - gap, gap + i * (side + gap), side, side};
     return result;
 }
 template <class Fill> void paint_controls(Viewport size, Fill fill) {
-    const char* glyphs[] = {"010111010", "000111000", "111100110100100", "101111111111101", "111101101101111", "001011111110100"};
+    const char* glyphs[] = {"010111010", "000111000", "111100110100100", "101111111111101", "111101101101111", "001011111110100", "111100101101111"};
     const auto rects = control_rects(size);
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 7; ++i) {
         const auto r = rects[i];
         if (r.w < 10)
             continue;
@@ -398,6 +398,7 @@ struct Controls {
     std::set<std::pair<SDL_TouchID, SDL_FingerID>>
         button_fingers;        ///< Contacts consumed by viewer buttons.
     bool explore = false;
+    std::optional<decltype(camera.view())> initial_view;
     std::string mode = "Lead"; ///< Visible mode or capability message.
 
     /** @brief Translate a drag in pixels to ground motion.
@@ -451,7 +452,7 @@ struct Controls {
         if (!embedded)
             return false;
         const auto rects = control_rects(size);
-        for (int i = 0; i < 6; ++i) {
+        for (int i = 0; i < 7; ++i) {
             const auto r = rects[i];
             if (x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h)
                 continue;
@@ -463,11 +464,17 @@ struct Controls {
                 follow();
             if (i == 3)
                 north();
-            if (i >= 4) {
+            if (i == 4 || i == 5) {
                 flight.reset();
                 ground.suspend();
                 mode = "manual";
                 ground.tilt(i == 4 ? 0.0 : std::min(0.75, camera.limits().maximum_tilt_rad));
+            }
+            if (i == 6 && initial_view) {
+                flight.reset();
+                ground.suspend();
+                camera.set_view(*initial_view);
+                mode = "manual";
             }
             return true;
         }
@@ -935,6 +942,7 @@ void run(Options options) {
     Controls controls{
         *camera, CameraControls(*camera, navigation_math(), camera->limits().maximum_tilt_rad), {}};
     controls.explore = options.explore;
+    controls.initial_view = camera->view();
     if (options.explore || options.initial_camera) {
         controls.ground.suspend();
         controls.mode = "manual";
