@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include <cmath>
 #include <vector>
+#include <fstream>
 #include <algorithm>
 #include <sys/resource.h>
 #include <cstdlib>
@@ -109,11 +110,13 @@ class FrameObserver final : public osg::Camera::DrawCallback {
                     pixels[i] > 2 * pixels[i+1] && pixels[i+2] > 2 * pixels[i+1])
                     ++count;
             if (hierarchy && !phasePassed[phase]) {
-                const bool expected = phase == 1 ? child >= 32 && count < 32 : count >= 32 && child < 32;
+                const bool expected = phase % 2 == 1 ? child >= 32 && count < 32 : count >= 32 && child < 32;
                 if (expected) {
                     phasePassed[phase] = true;
                     std::cout << "PASS hierarchy phase=" << phase << " parent_pixels=" << count
-                              << " child_pixels=" << child << std::endl;
+                              << " child_pixels=" << child
+                              << " refinement_ms=" << (elapsed_s(Clock::time_point{}) - phase_started) * 1000
+                              << std::endl;
                 }
             }
             if (count >= 32 && !tileVisible) {
@@ -125,7 +128,8 @@ class FrameObserver final : public osg::Camera::DrawCallback {
     const bool requireTiles;
     const bool hierarchy;
     unsigned phase = 0;
-    mutable bool phasePassed[3]{};
+    double phase_started = 0;
+    mutable std::vector<bool> phasePassed = std::vector<bool>(3, false);
     mutable bool tileVisible = false;
     mutable unsigned frames = 0;
     mutable bool visible = false;
@@ -163,12 +167,28 @@ int render(int duration_s, [[maybe_unused]] bool tiles, bool hierarchy = false) 
     std::vector<double> frameTimes;
     double previous_s = 0;
     const double phaseStart = elapsed_s(start);
+    const unsigned phases = hierarchy && duration_s >= 60 ? 2U * (duration_s / 10) + 1U : 3U;
+    observer->phasePassed.resize(phases, false);
+    observer->phase_started = elapsed_s(Clock::time_point{});
+    unsigned reportedPhase = 0;
     while (!viewer.done() && elapsed_s(start) < phaseStart + duration_s) {
-        if (hierarchy)
-            observer->phase = std::min(2U, static_cast<unsigned>(3 * (elapsed_s(start) - phaseStart) / duration_s));
+        if (hierarchy) {
+            observer->phase = std::min(phases - 1, static_cast<unsigned>(phases * (elapsed_s(start) - phaseStart) / duration_s));
+            if (observer->phase != reportedPhase) {
+                std::ifstream stat("/proc/self/status");
+                std::string line;
+                while (std::getline(stat, line))
+                    if (line.rfind("VmRSS:", 0) == 0) {
+                        std::cout << "phase_end=" << reportedPhase << " " << line << std::endl;
+                        break;
+                    }
+                reportedPhase = observer->phase;
+                observer->phase_started = elapsed_s(Clock::time_point{});
+            }
+        }
         const auto angle_rad = tiles ? .002 * std::sin(elapsed_s(start)) : elapsed_s(start) * .3;
         const auto range_m = radius_m * (3. + .5 * std::sin(angle_rad));
-        const double distance_m = hierarchy ? radius_m + (observer->phase == 1 ? 180000. : 2500000.) :
+        const double distance_m = hierarchy ? radius_m + (observer->phase % 2 == 1 ? 180000. : 2500000.) :
                                   tiles ? radius_m + 180000. : range_m;
         camera->setViewMatrixAsLookAt(
             osg::Vec3d(distance_m * std::cos(angle_rad), distance_m * std::sin(angle_rad),
@@ -196,7 +216,7 @@ int render(int duration_s, [[maybe_unused]] bool tiles, bool hierarchy = false) 
     if (getrusage(RUSAGE_SELF, &usage) == 0)
         std::cout << "peak_rss_kib=" << usage.ru_maxrss << std::endl;
     viewer.setDone(true);
-    if (hierarchy && !(observer->phasePassed[0] && observer->phasePassed[1] && observer->phasePassed[2])) {
+    if (hierarchy && !std::all_of(observer->phasePassed.begin(), observer->phasePassed.end(), [](bool passed) { return passed; })) {
         std::cerr << "FAIL hierarchy parent/child/parent sequence" << std::endl;
         return 1;
     }
