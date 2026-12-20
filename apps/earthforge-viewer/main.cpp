@@ -970,6 +970,10 @@ void run(Options options) {
         const auto deadline = frame_start + std::chrono::nanoseconds(16666667);
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
+            if (event.type == SDL_KEYDOWN && !event.key.repeat &&
+                event.key.keysym.sym >= SDLK_1 && event.key.keysym.sym <= SDLK_9 &&
+                renderer->toggle_native_layer(event.key.keysym.sym - SDLK_1))
+                continue;
             if (options.editor && event.type == SDL_KEYDOWN && editor.handle(event.key, *renderer))
                 continue;
             if (!controls.handle(event, size)) {
