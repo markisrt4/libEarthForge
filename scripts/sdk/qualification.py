@@ -91,7 +91,7 @@ def tiles_fixture(directory):
         "bufferViews": [{"buffer": 0, "byteLength": len(positions), "target": 34962}],
         "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
                        "min": [0, -30000, -30000], "max": [0, 30000, 30000]}],
-        "materials": [{"doubleSided": True, "emissiveFactor": [1, 0, 0]}],
+        "materials": [{"doubleSided": True, "emissiveFactor": [1, 0, 1], "pbrMetallicRoughness": {"baseColorFactor": [1, 0, 1, 1], "metallicFactor": 0, "roughnessFactor": 1}}],
         "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "material": 0}]}],
     }
     data = json.dumps(model).encode()
