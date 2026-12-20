@@ -1,6 +1,7 @@
 """Generate an external osgEarth scene referencing installed imagery in place."""
 
 import json
+import math
 import os
 import subprocess
 from pathlib import Path
@@ -8,6 +9,48 @@ from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 
 from . import catalog
+from .local_imagery_pack import LocalImageryPack
+from .local_imagery_pyramid import LocalImageryPyramidPack
+
+
+def discover_images(root: Path):
+    """Discover published imagery only, without validating unrelated assets."""
+    paths = [root / "manifest.json"]
+    for directory in (root, root / "map-packs", root / "maps/3d/packs"):
+        if directory.is_dir():
+            paths.extend(sorted(directory.glob("*/manifest.json")))
+    images = []
+    for path in dict.fromkeys(paths):
+        if not path.is_file() or not path.resolve().is_relative_to(root):
+            continue
+        if path.parent != root and (
+            path.parent.name.startswith(".")
+            or path.parent.name.endswith((".download", ".artifacts"))
+        ):
+            continue
+        pack = catalog.read(path)
+        if pack.get("kind") == "imagery-pyramid":
+            LocalImageryPyramidPack.load(path.parent)
+            kind = "imagery-pyramid"
+        elif "image" in pack:
+            LocalImageryPack.load(path.parent)
+            kind = "imagery"
+        else:
+            continue
+        w, s, e, n = pack["bounds_deg"]
+        if not all(math.isfinite(v) for v in (w, s, e, n)) or not (
+            -180 <= w < e <= 180 and -90 <= s < n <= 90
+        ):
+            raise ValueError(f"Invalid imagery coverage: {path}")
+        images.append((path, kind))
+
+    def order(item):
+        path, _ = item
+        pack = catalog.read(path)
+        w, s, e, n = pack["bounds_deg"]
+        return (-((e - w) * (n - s)), str(path))
+
+    return sorted(images, key=order)
 
 
 def scene(root: Path, destination: Path, dry_run: bool):
@@ -19,12 +62,7 @@ def scene(root: Path, destination: Path, dry_run: bool):
         or destination.is_symlink()
     ):
         raise ValueError("Choose a new scene directory outside the installed dataset")
-    assets = catalog.inventory(root, True)
-    images = [
-        (root / name, kind)
-        for name, kind in assets.items()
-        if kind in {"imagery", "imagery-pyramid"}
-    ]
+    images = discover_images(root)
     if not images:
         raise ValueError("No imagery found")
     credits = list(dict.fromkeys(catalog.read(p)["attribution"] for p, _ in images))
