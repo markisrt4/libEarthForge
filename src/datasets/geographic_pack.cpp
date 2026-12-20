@@ -1,3 +1,4 @@
+#include "earthforge/datasets/building_pack.hpp"
 #include "earthforge/datasets/terrain_pack.hpp"
 #include "earthforge/geography/feature_model.hpp"
 #include <algorithm>
@@ -13,25 +14,26 @@ namespace earthforge {
 namespace {
 using Json = nlohmann::json;
 namespace fs = std::filesystem;
-Json document(const fs::path& root, const fs::path& relative) {
+Json document(const fs::path& root, const fs::path& relative,
+              std::uintmax_t limit = 2 * 1024 * 1024) {
     const auto path = fs::canonical(root / relative);
     const auto local = path.lexically_relative(root);
     if (local.empty() || *local.begin() == ".." || !fs::is_regular_file(path) ||
-        fs::file_size(path) > 2 * 1024 * 1024)
-        throw std::runtime_error("Invalid terrain pack path or size");
+        fs::file_size(path) > limit)
+        throw std::runtime_error("Invalid geographic pack path or size");
     return Json::parse(std::ifstream(path));
 }
 GeographicExtent extent(const Json& item) {
     const auto& b = item.at("bounds_deg");
     if (!b.is_array() || b.size() != 4)
-        throw std::runtime_error("Invalid terrain bounds");
+        throw std::runtime_error("Invalid geographic bounds");
     constexpr auto rad = std::numbers::pi / 180;
     GeographicExtent result{{b[0].get<double>() * rad, b[1].get<double>() * rad},
                             {b[2].get<double>() * rad, b[3].get<double>() * rad}};
     if (!valid_point(result.southwest) || !valid_point(result.northeast) ||
         result.southwest.latitude_rad >= result.northeast.latitude_rad ||
         result.southwest.longitude_rad >= result.northeast.longitude_rad)
-        throw std::runtime_error("Invalid terrain extent");
+        throw std::runtime_error("Invalid geographic extent");
     return result;
 }
 struct Entry {
@@ -165,5 +167,76 @@ class TerrainPack final : public TerrainProviderIf {
 std::unique_ptr<TerrainProviderIf> open_terrain_pack(const std::filesystem::path& root,
                                                      std::string id, HeightConversion convert) {
     return std::make_unique<TerrainPack>(root, std::move(id), std::move(convert));
+}
+FeatureLease load_building_tile(const std::filesystem::path& directory, std::string id,
+                                std::string_view tile_id, std::stop_token stop) {
+    if (stop.stop_requested())
+        return {};
+    if (tile_id.empty() || tile_id.size() > 32 ||
+        tile_id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") !=
+            std::string_view::npos)
+        throw std::invalid_argument("Invalid building cell identifier");
+    const auto root = fs::canonical(directory);
+    const auto manifest = document(root, "manifest.json");
+    const auto& entries = manifest.at("tiles");
+    const auto schema = manifest.at("schema").get<int>();
+    if (schema < 1 || schema > 3 || !entries.is_array() || entries.size() > 1024)
+        throw std::invalid_argument("Invalid building pack");
+    for (const auto& entry : entries) {
+        if (entry.at("id").get<std::string>() != tile_id)
+            continue;
+        if (stop.stop_requested())
+            return {};
+        const auto data = document(root, fs::path(tile_id) / "buildings.json", 10 * 1024 * 1024);
+        const auto& buildings = data.at("buildings");
+        if (!buildings.is_array() || buildings.size() > 10000 ||
+            entry.at("buildings_count") != buildings.size())
+            throw std::invalid_argument("Invalid building count");
+        FeatureTile tile{
+            std::move(id), data.at("attribution").get<std::string>(), extent(entry), {}};
+        for (const auto& b : buildings) {
+            if (stop.stop_requested())
+                return {};
+            GeographicFeature f;
+            f.id = std::string(tile_id) + "/" + std::to_string(tile.content.size());
+            auto ring = [&](const Json& points) {
+                if (!points.is_array() || points.size() > 2000)
+                    throw std::invalid_argument("Invalid building ring");
+                auto& path = f.paths.emplace_back();
+                for (const auto& point : points) {
+                    if (!point.is_array() || point.size() != 2)
+                        throw std::invalid_argument("Invalid footprint coordinate");
+                    path.push_back({point[0].get<double>(), point[1].get<double>()});
+                }
+            };
+            ring(b.at("ring_rad"));
+            if (b.contains("holes_rad")) {
+                const auto& holes = b.at("holes_rad");
+                if (!holes.is_array() || holes.size() > 64)
+                    throw std::invalid_argument("Invalid building courtyard count");
+                for (const auto& hole : holes)
+                    ring(hole);
+            }
+            const auto source = b.at("height_source").get<std::string>();
+            if (source != "osm-height" && source != "levels-estimate" && source != "placeholder")
+                throw std::invalid_argument("Invalid building height source");
+            const bool outline = b.value("outline_only", false);
+            BuildingFeature geometry;
+            if (!outline && source != "placeholder") {
+                geometry.height_m = b.at("height_m").get<double>();
+                geometry.minimum_height_m = b.value("min_height_m", 0.);
+                geometry.source =
+                    source == "osm-height" ? HeightSource::reported : HeightSource::estimated;
+            }
+            f.data = geometry;
+            f.attributes = {{"source_id", b.value("source_id", "")},
+                            {"height_source", source},
+                            {"is_part", b.value("is_part", false) ? "true" : "false"},
+                            {"outline_only", outline ? "true" : "false"}};
+            tile.content.push_back(std::move(f));
+        }
+        return retain(std::move(tile));
+    }
+    return {};
 }
 } // namespace earthforge
