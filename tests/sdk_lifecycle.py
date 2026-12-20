@@ -200,13 +200,18 @@ class Lifecycle(unittest.TestCase):
             sdk.qualification.tiles_fixture(directory)
             tile = json.loads((directory / "tileset.json").read_text())["root"]
             self.assertEqual((directory / tile["content"]["uri"]).read_bytes()[:4], b"glTF")
+            hierarchy = json.loads((directory / "hierarchy.json").read_text())["root"]
+            self.assertEqual(hierarchy["refine"], "REPLACE")
+            self.assertGreater(hierarchy["geometricError"], 0)
+            self.assertEqual(hierarchy["children"][0]["geometricError"], 0)
+            self.assertEqual((directory / hierarchy["children"][0]["content"]["uri"]).read_bytes()[:4], b"glTF")
             args = mock.Mock(seconds=1, repeat=2)
             with mock.patch.object(subprocess, "run", side_effect=[
-                    mock.Mock(returncode=status, stdout="") for status in (0, -11, 0, 0)]) as run:
+                    mock.Mock(returncode=status, stdout="") for status in (0, -11, 0, 0, 0, 0)]) as run:
                 with self.assertRaisesRegex(ValueError, "--tiles.*-11"):
                     sdk.qualification.graphics(["probe", "--graphics"], args, {}, directory)
                 self.assertEqual([call.args[0][1] for call in run.call_args_list],
-                                 ["--graphics", "--tiles"] * 2)
+                                 ["--graphics", "--tiles", "--hierarchy"] * 2)
 
     def test_shader_failure_rejects_successful_exit(self):
         args = mock.Mock(seconds=1, repeat=1)
