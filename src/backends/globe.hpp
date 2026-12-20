@@ -10,6 +10,8 @@ using Project = osg::Vec3d (*)(GeographicPoint, double height_m);
  * @param surface Retained globe node.
  * @param project Backend projection.
  * @param embedded Host owns the current graphics context and swaps frames.
+ * @param modern_gl Use the modern GL rendering path for osgEarth.
+ * @param toggle Optional visibility callback taking a zero-based native layer index.
  * @return A renderer owned by the calling thread.
  */
 std::unique_ptr<RendererIf> globe(CreditSink credit, osg::ref_ptr<osg::Node> surface,

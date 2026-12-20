@@ -134,11 +134,13 @@ Options parse(int argc, char** argv) {
             if (used != value.size() || !std::isfinite(number))
                 throw std::invalid_argument("Invalid camera coordinate");
             options.initial_camera = true;
-            if (key == "--latitude") options.latitude = number;
-            if (key == "--longitude") options.longitude = number;
-            if (key == "--zoom") options.zoom = number;
-        }
-        else if (key == "--earth-scene")
+            if (key == "--latitude")
+                options.latitude = number;
+            if (key == "--longitude")
+                options.longitude = number;
+            if (key == "--zoom")
+                options.zoom = number;
+        } else if (key == "--earth-scene")
             options.earth_scene = argv[i];
         else if (key == "--map-pack")
             options.pack = argv[i];
@@ -174,8 +176,8 @@ Options parse(int argc, char** argv) {
                                     "entities, 300 seconds or 18000 frames");
     if (!options.earth_scene.empty() && options.backend != "osgearth")
         throw std::invalid_argument("--earth-scene requires osgearth");
-    if (std::abs(options.latitude) > 85 || std::abs(options.longitude) > 180 ||
-        options.zoom < 0 || options.zoom > 22)
+    if (std::abs(options.latitude) > 85 || std::abs(options.longitude) > 180 || options.zoom < 0 ||
+        options.zoom > 22)
         throw std::invalid_argument("Initial camera outside geographic limits");
     if (options.explore && (!options.scenario.empty() || options.stress_entities))
         throw std::invalid_argument("Exploration cannot use playback or stress entities");
@@ -236,7 +238,8 @@ void require_sdl(bool success) {
 
 std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::string& style,
                                          CreditSink credit, ImageSink image,
-                                         std::optional<MapWindow> window, const std::string& earth_scene) {
+                                         std::optional<MapWindow> window,
+                                         const std::string& earth_scene) {
 #ifdef EARTHFORGE_MAPLIBRE
     if (name == "maplibre")
         return window ? make_maplibre_window(credit, std::move(*window), style)
@@ -396,7 +399,7 @@ struct Controls {
     bool input_debug = false;                   ///< Log viewer gestures.
     bool embedded = false, button_drag = false; ///< Embedded controls and active mouse capture.
     std::set<std::pair<SDL_TouchID, SDL_FingerID>>
-        button_fingers;        ///< Contacts consumed by viewer buttons.
+        button_fingers; ///< Contacts consumed by viewer buttons.
     bool explore = false;
     std::string mode = "Lead"; ///< Visible mode or capability message.
 
@@ -427,7 +430,10 @@ struct Controls {
      */
     void follow() {
         flight.reset();
-        if (explore) { north(); return; }
+        if (explore) {
+            north();
+            return;
+        }
         ground.track_entity("lead");
         mode = "Lead";
     }
@@ -560,8 +566,8 @@ struct Controls {
         const auto key = event.key.keysym.sym;
         if (key == SDLK_ESCAPE)
             return false;
-        if (explore && (key == SDLK_v || key == SDLK_a || key == SDLK_c ||
-                        key == SDLK_o || key == SDLK_k))
+        if (explore &&
+            (key == SDLK_v || key == SDLK_a || key == SDLK_c || key == SDLK_o || key == SDLK_k))
             return true;
         if (key == SDLK_v || key == SDLK_a) {
             flight.reset();
@@ -922,9 +928,9 @@ void run(Options options) {
     auto* camera = renderer->camera();
     constexpr double radians = std::numbers::pi / 180;
     const bool positioned = options.explore || options.initial_camera;
-    const auto center = positioned ? GeographicPoint{options.longitude * radians,
-                                                     options.latitude * radians}
-                                   : frames.front().vehicle.position;
+    const auto center =
+        positioned ? GeographicPoint{options.longitude * radians, options.latitude * radians}
+                   : frames.front().vehicle.position;
     if (!camera || !camera->set_view({center, positioned ? options.zoom : 12, 0, 0}))
         throw std::runtime_error("Initial camera outside backend limits");
     Controls controls{
@@ -971,8 +977,8 @@ void run(Options options) {
         const auto deadline = frame_start + std::chrono::nanoseconds(16666667);
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_KEYDOWN && !event.key.repeat &&
-                event.key.keysym.sym >= SDLK_1 && event.key.keysym.sym <= SDLK_9 &&
+            if (event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym >= SDLK_1 &&
+                event.key.keysym.sym <= SDLK_9 &&
                 renderer->toggle_native_layer(event.key.keysym.sym - SDLK_1))
                 continue;
             if (options.editor && event.type == SDL_KEYDOWN && editor.handle(event.key, *renderer))
@@ -988,23 +994,23 @@ void run(Options options) {
             std::chrono::duration<double>(frame_start - benchmark_start).count();
         const auto sample_tick = static_cast<std::size_t>(playback_s * 60);
         if (!options.explore) {
-        const auto index = sample_tick % frames.size();
-        playback.advance(scene.entities(), playback_s, options.stress_entities != 0);
-        if (options.stress_entities)
-            stress.advance(scene.entities(), frames[index].vehicle.position, sample_tick,
-                           options.stress_entities);
-        const auto& snapshot = playback.flight_state;
-        if (controls.flight && options.stress_entities) {
-            controls.follow();
-        }
-        if (controls.flight) {
-            const auto status = track_flight(*camera, snapshot, "ABC123", *controls.flight,
-                                             index / 60.0, navigation_flight_view);
-            if (status != FlightResult::applied)
-                throw std::runtime_error("Flight pose rejected: " +
-                                         std::to_string(static_cast<int>(status)));
-        } else if (!controls.ground.advance_entities(scene.entities()))
-            throw std::runtime_error("Tracking rejected");
+            const auto index = sample_tick % frames.size();
+            playback.advance(scene.entities(), playback_s, options.stress_entities != 0);
+            if (options.stress_entities)
+                stress.advance(scene.entities(), frames[index].vehicle.position, sample_tick,
+                               options.stress_entities);
+            const auto& snapshot = playback.flight_state;
+            if (controls.flight && options.stress_entities) {
+                controls.follow();
+            }
+            if (controls.flight) {
+                const auto status = track_flight(*camera, snapshot, "ABC123", *controls.flight,
+                                                 index / 60.0, navigation_flight_view);
+                if (status != FlightResult::applied)
+                    throw std::runtime_error("Flight pose rejected: " +
+                                             std::to_string(static_cast<int>(status)));
+            } else if (!controls.ground.advance_entities(scene.entities()))
+                throw std::runtime_error("Tracking rejected");
         }
 #ifdef EARTHFORGE_VECTOR_PACK
         if (stream)

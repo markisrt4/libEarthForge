@@ -1,13 +1,13 @@
 #include "../globe.hpp"
-#include <numbers>
-#include <osgEarth/Common>
-#include <osgEarth/GeoData>
-#include <osgEarth/MapNode>
-#include <osgEarth/GLUtils>
-#include <osgEarth/VisibleLayer>
-#include <osgEarth/Map>
 #include <iostream>
+#include <numbers>
 #include <osgDB/ReadFile>
+#include <osgEarth/Common>
+#include <osgEarth/GLUtils>
+#include <osgEarth/GeoData>
+#include <osgEarth/Map>
+#include <osgEarth/MapNode>
+#include <osgEarth/VisibleLayer>
 #include <stdexcept>
 #include <utility>
 
@@ -32,24 +32,26 @@ std::unique_ptr<RendererIf> make_osgearth(CreditSink credit, bool embedded) {
     return detail::globe(std::move(credit), map.get(), world, embedded, true);
 }
 std::unique_ptr<RendererIf> make_osgearth_scene(CreditSink credit, std::string scene_path,
-                                               bool embedded) {
+                                                bool embedded) {
     osgEarth::initialize();
     auto root = osgDB::readRefNodeFile(scene_path);
     auto* map = root ? osgEarth::MapNode::findMapNode(root.get()) : nullptr;
     if (!map || !map->open())
         throw std::runtime_error("Unable to open osgEarth scene: " + scene_path);
     auto toggle = [map](unsigned index) {
-        if (index >= map->getMap()->getNumLayers()) return false;
+        if (index >= map->getMap()->getNumLayers())
+            return false;
         auto* layer = dynamic_cast<osgEarth::VisibleLayer*>(map->getMap()->getLayerAt(index));
-        if (!layer) return false;
+        if (!layer)
+            return false;
         layer->setVisible(!layer->getVisible());
         std::cerr << "EarthForge layer " << index + 1 << ": " << layer->getName()
                   << " visible=" << layer->getVisible() << '\n';
         return true;
     };
     for (unsigned i = 0; i < map->getMap()->getNumLayers(); ++i)
-        std::cerr << "EarthForge layer " << i + 1 << ": "
-                  << map->getMap()->getLayerAt(i)->getName() << '\n';
+        std::cerr << "EarthForge layer " << i + 1 << ": " << map->getMap()->getLayerAt(i)->getName()
+                  << '\n';
     return detail::globe(std::move(credit), root.get(), world, embedded, true, toggle);
 }
 } // namespace earthforge

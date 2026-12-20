@@ -1,32 +1,7 @@
 #pragma once
-#include "earthforge/diagnostics/render_statistics.hpp"
-#include "earthforge/geography/feature_model.hpp"
-#include "earthforge/interfaces/camera_if.hpp"
-#include "earthforge/layers/boundary_layer.hpp"
-#include "earthforge/layers/theme.hpp"
-#include "earthforge/scene/overlay_primitives.hpp"
-#include <cstdint>
+#include "earthforge/interfaces/renderer_types.hpp"
 
 namespace earthforge {
-/** @brief Output dimensions in framebuffer pixels. */
-struct Viewport {
-    std::uint32_t width_px;  ///< Framebuffer width.
-    std::uint32_t height_px; ///< Framebuffer height.
-};
-
-/** @brief Supported presentation features and graphics context families. */
-struct RendererCapabilities {
-    bool styled_boundaries = false;  ///< Can draw attributed paths with semantic strokes.
-    bool offscreen = false;          ///< Can render outside a visible window.
-    bool headless = false;           ///< Can run without a host window.
-    bool desktop_gl = false;         ///< Supports desktop OpenGL.
-    bool open_gl_es = false;         ///< Supports OpenGL ES.
-    bool overlay_primitives = false; ///< Supports dynamic lines and markers.
-    bool entity_icons = false;       ///< Supports custom artwork instead of fallback points.
-    bool entity_labels = false;      ///< Has a glyph source for entity captions.
-    bool geography = false;          ///< Accepts shared geographic snapshots.
-};
-
 /** @brief Synchronous frame submission on the renderer's owning thread.
  * Construct a ready backend with its native context. Destroy it on that
  * thread before releasing host resources. Implementations own and drain
@@ -62,8 +37,14 @@ class RendererIf {
      */
     virtual CameraIf* camera() noexcept = 0;
 
-    /** @brief Toggle a named native geographic layer on the owning thread. */
-    virtual bool toggle_native_layer(unsigned index) { (void)index; return false; }
+    /** @brief Toggle a native geographic layer on the owning thread.
+     * @param index Zero-based layer number in the loaded scene.
+     * @return True if the layer visibility changed.
+     */
+    virtual bool toggle_native_layer(unsigned index) {
+        (void)index;
+        return false;
+    }
 
     /** @brief Read host-side statistics. @return Snapshot of this renderer's submissions. */
     RenderStatistics statistics() const noexcept { return statistics_; }

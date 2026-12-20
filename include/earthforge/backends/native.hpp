@@ -43,9 +43,14 @@ std::unique_ptr<RendererIf> make_maplibre_window(CreditSink credit, MapWindow wi
  * @return Renderer owning its viewer and map node.
  */
 std::unique_ptr<RendererIf> make_osgearth(CreditSink credit, bool embedded = false);
-/** Load a caller-selected .earth scene, including imagery, terrain and 3D Tiles. */
+/** @brief Open a caller-selected osgEarth scene.
+ * @param credit Host attribution callback.
+ * @param scene_path Local .earth scene to load.
+ * @param embedded Use a current host GL context that outlives this renderer.
+ * @return Renderer owning the loaded scene and viewer.
+ */
 std::unique_ptr<RendererIf> make_osgearth_scene(CreditSink credit, std::string scene_path,
-                                               bool embedded = false);
+                                                bool embedded = false);
 /** @brief Create a Cesium Native WGS84 globe with OpenSceneGraph drawing.
  * @param credit Required host attribution display.
  * @param embedded Use a current host GL context. Host presents each frame and outlives the
