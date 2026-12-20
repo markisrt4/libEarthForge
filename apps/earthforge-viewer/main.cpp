@@ -6,6 +6,7 @@
 #endif
 #include "earthforge/backends/native.hpp"
 #include "earthforge/camera/camera_controls.hpp"
+#include "earthforge/camera/gesture.hpp"
 #include "earthforge/camera/navigation_runtime.hpp"
 #include "earthforge/datasets/geojson_boundary_provider.hpp"
 #include "earthforge/datasets/map_pack.hpp"
@@ -528,30 +529,25 @@ struct Controls {
         }
         const auto old = fingers.at(key);
         fingers[key] = position;
-        if (fingers.size() == 1) {
-            drag(position.first - old.first, position.second - old.second);
-        } else if (fingers.size() == 2) {
+        std::optional<GesturePoint> other_point;
+        if (fingers.size() == 2) {
             const auto& other = fingers.begin()->first == key ? std::next(fingers.begin())->second
                                                               : fingers.begin()->second;
-            const double before = std::hypot(old.first - other.first, old.second - other.second);
-            const double after =
-                std::hypot(position.first - other.first, position.second - other.second);
-            if (before > 4 && after > 4) {
-                const double angle_before =
-                    std::atan2(old.second - other.second, old.first - other.first);
-                const double angle_after =
-                    std::atan2(position.second - other.second, position.first - other.first);
-                const double twist =
-                    std::remainder(angle_after - angle_before, 2 * std::numbers::pi);
-                drag((position.first - old.first) / 2, (position.second - old.second) / 2);
-                zoom(std::clamp(std::log2(after / before), -0.5, 0.5));
-                ground.orbit(-twist);
-            }
-        } else if (fingers.size() == 3) {
+            other_point = GesturePoint{other.first, other.second};
+        }
+        const auto motion = interpret_gesture(static_cast<unsigned>(fingers.size()),
+            {old.first, old.second}, {position.first, position.second},
+            size.height_px, other_point);
+        if (motion.drag_x != 0 || motion.drag_y != 0)
+            drag(motion.drag_x, motion.drag_y);
+        if (motion.zoom != 0)
+            zoom(motion.zoom);
+        if (motion.orbit_rad != 0)
+            ground.orbit(motion.orbit_rad);
+        if (motion.tilt_rad != 0) {
             flight.reset();
             ground.suspend();
-            ground.tilt(camera.view().pitch_rad +
-                        (position.second - old.second) * 3.0 / size.height_px);
+            ground.tilt(camera.view().pitch_rad + motion.tilt_rad);
             mode = "manual";
         }
     }
