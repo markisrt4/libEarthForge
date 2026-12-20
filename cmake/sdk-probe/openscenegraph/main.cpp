@@ -55,8 +55,8 @@ void check_tiles(osgEarth::Map& map) {
     std::cout << "PASS local 3D Tiles root content" << std::endl;
 }
 
-osg::ref_ptr<osg::Node> globe(bool tiles) {
-    auto root = osgDB::readRefNodeFile(tiles ? "tiles.earth" : "local.earth");
+osg::ref_ptr<osg::Node> globe(bool tiles, bool hierarchy = false) {
+    auto root = osgDB::readRefNodeFile(hierarchy ? "hierarchy.earth" : tiles ? "tiles.earth" : "local.earth");
     if (!root)
         throw std::runtime_error("Local .earth reader failed");
     auto* node = osgEarth::MapNode::findMapNode(root.get());
@@ -87,7 +87,7 @@ osg::ref_ptr<osg::Node> globe(bool tiles) {
 
 class FrameObserver final : public osg::Camera::DrawCallback {
   public:
-    explicit FrameObserver(bool tiles) : requireTiles(tiles) {}
+    explicit FrameObserver(bool tiles, bool hierarchy) : requireTiles(tiles), hierarchy(hierarchy) {}
     void operator()(osg::RenderInfo&) const override {
         if (++frames == 1)
             graphics_info();
@@ -96,34 +96,49 @@ class FrameObserver final : public osg::Camera::DrawCallback {
             glReadPixels(320, 240, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
             visible = pixel[0] || pixel[1] || pixel[2];
         }
-        if (requireTiles && !tileVisible && (frames == 1 || frames % 30 == 0)) {
+        if (requireTiles && (hierarchy || !tileVisible) && (frames == 1 || frames % 30 == 0)) {
             std::vector<unsigned char> pixels(640 * 480 * 4);
             glReadPixels(0, 0, 640, 480, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-            unsigned count = 0;
+            unsigned count = 0, child = 0;
+            for (std::size_t i = 0; i < pixels.size(); i += 4)
+                if (pixels[i] > 120 && pixels[i+1] > 120 &&
+                    pixels[i] > 2 * pixels[i+2] && pixels[i+1] > 2 * pixels[i+2])
+                    ++child;
             for (std::size_t i = 0; i < pixels.size(); i += 4)
                 if (pixels[i] > 120 && pixels[i+2] > 120 &&
                     pixels[i] > 2 * pixels[i+1] && pixels[i+2] > 2 * pixels[i+1])
                     ++count;
-            if (count >= 32) {
+            if (hierarchy && !phasePassed[phase]) {
+                const bool expected = phase == 1 ? child >= 32 && count < 32 : count >= 32 && child < 32;
+                if (expected) {
+                    phasePassed[phase] = true;
+                    std::cout << "PASS hierarchy phase=" << phase << " parent_pixels=" << count
+                              << " child_pixels=" << child << std::endl;
+                }
+            }
+            if (count >= 32 && !tileVisible) {
                 tileVisible = true;
                 std::cout << "PASS visible magenta tile pixels=" << count << std::endl;
             }
         }
     }
     const bool requireTiles;
+    const bool hierarchy;
+    unsigned phase = 0;
+    mutable bool phasePassed[3]{};
     mutable bool tileVisible = false;
     mutable unsigned frames = 0;
     mutable bool visible = false;
 };
 
-int render(int duration_s, [[maybe_unused]] bool tiles) {
+int render(int duration_s, [[maybe_unused]] bool tiles, bool hierarchy = false) {
     const auto start = Clock::now();
     osgViewer::Viewer viewer;
     viewer.setThreadingModel(osgViewer::Viewer::SingleThreaded);
     viewer.setUpViewInWindow(20, 20, 640, 480);
 #ifdef WITH_EARTH
     viewer.setRealizeOperation(new osgEarth::GL3RealizeOperation());
-    const auto root = globe(tiles);
+    const auto root = globe(tiles, hierarchy);
     constexpr double radius_m = 6378137.;
 #else
     osg::ref_ptr<osg::Geode> root = new osg::Geode;
@@ -131,7 +146,7 @@ int render(int duration_s, [[maybe_unused]] bool tiles) {
     root->addDrawable(new osg::ShapeDrawable(new osg::Box(osg::Vec3(), 1.f)));
 #endif
     viewer.setSceneData(root.get());
-    osg::ref_ptr<FrameObserver> observer = new FrameObserver(tiles);
+    osg::ref_ptr<FrameObserver> observer = new FrameObserver(tiles, hierarchy);
     auto* camera = viewer.getCamera();
     camera->setClearColor(osg::Vec4(0, 0, 0, 1));
     camera->setFinalDrawCallback(observer.get());
@@ -147,10 +162,14 @@ int render(int duration_s, [[maybe_unused]] bool tiles) {
     double first_s = 0;
     std::vector<double> frameTimes;
     double previous_s = 0;
-    while (!viewer.done() && elapsed_s(start) < duration_s) {
+    const double phaseStart = elapsed_s(start);
+    while (!viewer.done() && elapsed_s(start) < phaseStart + duration_s) {
+        if (hierarchy)
+            observer->phase = std::min(2U, static_cast<unsigned>(3 * (elapsed_s(start) - phaseStart) / duration_s));
         const auto angle_rad = tiles ? .002 * std::sin(elapsed_s(start)) : elapsed_s(start) * .3;
         const auto range_m = radius_m * (3. + .5 * std::sin(angle_rad));
-        const double distance_m = tiles ? radius_m + 180000. : range_m;
+        const double distance_m = hierarchy ? radius_m + (observer->phase == 1 ? 180000. : 2500000.) :
+                                  tiles ? radius_m + 180000. : range_m;
         camera->setViewMatrixAsLookAt(
             osg::Vec3d(distance_m * std::cos(angle_rad), distance_m * std::sin(angle_rad),
                        tiles ? 0. : .2 * radius_m),
@@ -177,6 +196,10 @@ int render(int duration_s, [[maybe_unused]] bool tiles) {
     if (getrusage(RUSAGE_SELF, &usage) == 0)
         std::cout << "peak_rss_kib=" << usage.ru_maxrss << std::endl;
     viewer.setDone(true);
+    if (hierarchy && !(observer->phasePassed[0] && observer->phasePassed[1] && observer->phasePassed[2])) {
+        std::cerr << "FAIL hierarchy parent/child/parent sequence" << std::endl;
+        return 1;
+    }
     if (tiles && !observer->tileVisible) {
         std::cerr << "FAIL no distinctive tile geometry pixels" << std::endl;
         return 1;
@@ -197,8 +220,8 @@ int main(int argc, char** argv) try {
 #ifdef WITH_EARTH
     osgEarth::initialize();
 #endif
-    if (action == "--graphics" || action == "--tiles")
-        return earthforge::render(std::stoi(argv[2]), action == "--tiles");
+    if (action == "--graphics" || action == "--tiles" || action == "--hierarchy")
+        return earthforge::render(std::stoi(argv[2]), action != "--graphics", action == "--hierarchy");
     if (argc != 4 || action != "--offline")
         return 2;
     for (const auto* file : {"sample.png", "sample.jpeg", "sample.tiff", "sample.gif",
