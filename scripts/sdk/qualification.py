@@ -82,8 +82,8 @@ def integrity(name, prefix, arch):
                 raise ValueError(f"Stale build or staging path in {file}")
 
 
-def tiles_fixture(directory):
-    """One GLB root tile in a local ECEF frame above the equator (metres)."""
+def tile_model(directory, filename, color):
+    """Write a deterministic colored GLB triangle."""
     positions = struct.pack("<9f", 0, -30000, -30000, 0, -30000, 30000, 0, 30000, 0)
     model = {
         "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}],
@@ -91,14 +91,18 @@ def tiles_fixture(directory):
         "bufferViews": [{"buffer": 0, "byteLength": len(positions), "target": 34962}],
         "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
                        "min": [0, -30000, -30000], "max": [0, 30000, 30000]}],
-        "materials": [{"doubleSided": True, "emissiveFactor": [1, 0, 1], "pbrMetallicRoughness": {"baseColorFactor": [1, 0, 1, 1], "metallicFactor": 0, "roughnessFactor": 1}}],
+        "materials": [{"doubleSided": True, "emissiveFactor": color, "pbrMetallicRoughness": {"baseColorFactor": [*color, 1], "metallicFactor": 0, "roughnessFactor": 1}}],
         "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "material": 0}]}],
     }
     data = json.dumps(model).encode()
     data += b" " * (-len(data) % 4)
     chunks = (struct.pack("<I4s", len(data), b"JSON") + data +
               struct.pack("<I4s", len(positions), b"BIN\0") + positions)
-    (directory / "root.glb").write_bytes(struct.pack("<4sII", b"glTF", 2, 12 + len(chunks)) + chunks)
+    (directory / filename).write_bytes(struct.pack("<4sII", b"glTF", 2, 12 + len(chunks)) + chunks)
+
+
+def tiles_fixture(directory):
+    tile_model(directory, "root.glb", [1, 0, 1])
     root = {"boundingVolume": {"sphere": [0, 0, 0, 45000]}, "geometricError": 0,
             "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 6388137, 0, 0, 1],
             "refine": "REPLACE", "content": {"uri": "root.glb"}}
@@ -107,6 +111,14 @@ def tiles_fixture(directory):
     scene = (directory / "local.earth").read_text()
     layer = '<ThreeDTiles name="tiles"><url>tileset.json</url></ThreeDTiles>'
     (directory / "tiles.earth").write_text(scene.replace("</map>", layer + "\n</map>"))
+    tile_model(directory, "child.glb", [1, 1, 0])
+    root["geometricError"] = 20000
+    root["children"] = [{"boundingVolume": {"sphere": [0, 0, 0, 45000]},
+                         "geometricError": 0, "content": {"uri": "child.glb"}}]
+    (directory / "hierarchy.json").write_text(json.dumps({
+        "asset": {"version": "1.1"}, "geometricError": 20000, "root": root}))
+    (directory / "hierarchy.earth").write_text(scene.replace(
+        "</map>", layer.replace("tileset.json", "hierarchy.json") + "\n</map>"))
 
 
 def check_image_dependencies():
@@ -157,6 +169,8 @@ def graphics(command, args, env, cwd):
     cases = [command]
     if command[-1] == "--graphics" and (cwd / "tiles.earth").exists():
         cases.append([command[0], "--tiles"])
+        if (cwd / "hierarchy.earth").exists():
+            cases.append([command[0], "--hierarchy"])
     for attempt in range(args.repeat):
         for case in cases:
             print(f"Graphics run {attempt + 1} case={case[-1]}", flush=True)
