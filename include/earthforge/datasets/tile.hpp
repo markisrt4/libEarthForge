@@ -13,6 +13,11 @@ struct GeographicExtent {
      * @return True for covered positions including either antimeridian representation.
      */
     bool contains(GeographicPoint point) const noexcept;
+    /** @brief Test coverage of a 33 by 33 north-first terrain mesh without traversing every vertex.
+     * @param mesh WGS84 sample extent in radians. Split crossing meshes at the seam first.
+     * @return Whether any vertex lies in this coverage. Invalid meshes return false.
+     */
+    bool covers_terrain_sample(const GeographicExtent& mesh) const noexcept;
 };
 /** @brief Offline tile request using XYZ coordinates with north-origin rows. */
 struct TileKey {

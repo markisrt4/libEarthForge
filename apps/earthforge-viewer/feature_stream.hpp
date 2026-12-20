@@ -30,13 +30,15 @@ class FeatureStream {
      * @param pack Archive paths borrowed during construction.
      */
     explicit FeatureStream(const MapPack& pack) {
-        auto open = [](const auto& file, bool corridors) {
+        auto open = [&pack](const auto& file, bool corridors) {
             const auto stamp = std::filesystem::last_write_time(file).time_since_epoch();
             const auto ticks = std::chrono::duration_cast<std::chrono::nanoseconds>(stamp);
             const auto version = std::to_string(std::filesystem::file_size(file)) + "-" +
                                  std::to_string(ticks.count());
+            const auto credit =
+                corridors ? "U.S. Census Bureau · TIGER/Line" : pack.regional_credit;
             auto source = open_vector_pack(file, corridors ? "national" : "regional", version,
-                                           "© OpenStreetMap contributors · ODbL", corridors, false);
+                                           credit, corridors, false);
             if (corridors)
                 source = generalized_corridors(std::move(source));
             return std::make_unique<FeatureRepository>(std::move(source));

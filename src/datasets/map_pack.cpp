@@ -19,6 +19,27 @@ MapPack open_map_pack(const std::filesystem::path& root, bool shared) {
             throw std::invalid_argument("Invalid map pack asset");
         return path;
     };
+    auto check_header = [](const fs::path& file) {
+        std::ifstream stream(file, std::ios::binary);
+        char header[16]{};
+        if (!stream.read(header, sizeof header) ||
+            std::string_view(header, 16) != std::string_view("SQLite format 3\0", 16))
+            throw std::invalid_argument("Invalid MBTiles database header");
+    };
+    if (shared && !fs::exists(base / "build-manifest.json")) {
+        const auto dataset = Json::parse(std::ifstream(asset("earthforge.json")));
+        const auto& config = dataset.at("inputs").at("config");
+        constexpr auto archive = "maps/vector/openroadcode.mbtiles";
+        MapPack result;
+        result.regional = asset(archive);
+        result.regional_credit = config.at("attribution").get<std::string>();
+        if (dataset.at("schema") != 1 || config.at("type") != "vector" ||
+            result.regional_credit.empty() ||
+            dataset.at("artifacts").at(archive).at("size") != fs::file_size(result.regional))
+            throw std::invalid_argument("Invalid EarthForge vector dataset");
+        check_header(result.regional);
+        return result;
+    }
     const auto manifest = Json::parse(std::ifstream(asset("build-manifest.json")));
     if (manifest.at("schema") != 2 || !manifest.at("regions").is_array() ||
         manifest.at("regions").empty() || !manifest.at("validation").is_object())
@@ -47,11 +68,7 @@ MapPack open_map_pack(const std::filesystem::path& root, bool shared) {
             regional = file;
         else
             national = file;
-        std::ifstream stream(file, std::ios::binary);
-        char header[16]{};
-        if (!stream.read(header, sizeof header) ||
-            std::string_view(header, 16) != std::string_view("SQLite format 3\0", 16))
-            throw std::invalid_argument("Invalid MBTiles database header");
+        check_header(file);
         if (style.at("sources").at(id).at("type") != "vector")
             throw std::invalid_argument("Expected ORC vector source");
         sources[id] = {{"type", "vector"}, {"url", "mbtiles://" + file.string()}};

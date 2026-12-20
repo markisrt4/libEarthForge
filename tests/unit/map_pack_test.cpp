@@ -66,4 +66,19 @@ int main() {
         return earthforge::test_failure(2);
     } catch (const std::invalid_argument&) {
     }
+    fs::remove(root / "build-manifest.json");
+    std::ofstream(maps / "vector/openroadcode.mbtiles").write("SQLite format 3\0", 16);
+    std::ofstream(root / "earthforge.json") << R"({
+        "schema":1,"inputs":{"config":{"type":"vector","attribution":"Fixture"}},
+        "artifacts":{"maps/vector/openroadcode.mbtiles":{"size":16}}})";
+    const auto standalone = earthforge::open_map_pack(root, true);
+    if (standalone.regional != regional.regional || standalone.regional_credit != "Fixture" ||
+        !standalone.boundaries.empty() || !standalone.style.empty())
+        return earthforge::test_failure(7);
+    std::ofstream(maps / "vector/openroadcode.mbtiles") << "truncated";
+    try {
+        earthforge::open_map_pack(root, true);
+        return earthforge::test_failure(8);
+    } catch (const std::invalid_argument&) {
+    }
 }
