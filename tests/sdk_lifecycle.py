@@ -213,6 +213,30 @@ class Lifecycle(unittest.TestCase):
                 self.assertEqual([call.args[0][1] for call in run.call_args_list],
                                  ["--graphics", "--tiles", "--hierarchy"] * 2)
 
+    def test_streaming_acceptance(self):
+        paths = ["/stream.json", "/root.glb", "/left.glb", "/right.glb",
+                 "/left-leaf.glb", "/right-leaf.glb"]
+        requests = list(zip(paths, (99., 99.1, 110.1, 110.2, 120.1, 120.2)))
+        transfers = [(p, 10, t, t+.1) for p, t in requests]
+        sizes = dict.fromkeys(paths, 10)
+        log = "\n".join(
+            f"STREAM phase={i} monotonic_s={100+i*10}.0\n"
+            f"PASS hierarchy phase={i} refinement_ms=100.0\n"
+            f"phase_end={i} VmRSS: 1000 kB" for i in range(9))
+        validate = sdk.qualification.validate_streaming
+        self.assertEqual(validate(log, requests, transfers, sizes, 0), 0)
+        for bad in (requests + [requests[-1]], requests[:-1],
+                    requests[:2] + [(paths[2], 105.)] + requests[3:],
+                    requests[:2] + [(paths[2], 150.)] + requests[3:],
+                    requests[:-1] + [("/unexpected", 120.)]):
+            with self.assertRaises(ValueError):
+                validate(log, bad, transfers, sizes, 0)
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            validate(log, requests, transfers[:-1] + [(paths[-1], 9, 120.2, 120.3)], sizes, 0)
+        with self.assertRaisesRegex(ValueError, "RSS growth"):
+            validate(log.replace("phase_end=6 VmRSS: 1000", "phase_end=6 VmRSS: 1100"),
+                     requests, transfers, sizes, 99)
+
     def test_shader_failure_rejects_successful_exit(self):
         args = mock.Mock(seconds=1, repeat=1)
         for log in ("VERTEX glCompileShader \"main(vertex)\" FAILED",
