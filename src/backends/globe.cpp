@@ -41,6 +41,7 @@ class Globe final : public RendererIf, public CameraIf {
         root->addChild(surface.get());
         root->addChild(static_.get());
         root->addChild(lines_.get());
+        root->addChild(boundary_lines_.get());
         root->addChild(marker_.get());
         marker_->setAutoRotateMode(osg::AutoTransform::ROTATE_TO_SCREEN);
         marker_->setAutoScaleToScreen(true);
@@ -182,7 +183,7 @@ class Globe final : public RendererIf, public CameraIf {
      */
     void draw(const BoundaryStyle& style, std::span<const Polyline> paths,
               std::span<const GeographicPoint> overlay = {}, double height_m = 0,
-              std::span<const GeographicDraw> batch = {}) {
+              std::span<const GeographicDraw> batch = {}, osg::Geode* target = nullptr) {
         const bool retained = !batch.empty();
         osg::ref_ptr<osg::Geometry> geometry = new osg::Geometry;
         auto* vertices = new osg::Vec3Array;
@@ -257,7 +258,7 @@ class Globe final : public RendererIf, public CameraIf {
             state->addUniform(
                 new osg::Uniform("dash", osg::Vec2(style.dash_length_px, style.visible_px())));
         }
-        (retained ? static_ : lines_)->addDrawable(geometry.get());
+        (target ? target : (retained ? static_.get() : lines_.get()))->addDrawable(geometry.get());
     }
 
     /** @brief Rebuild static drawables only when the retained scene or resolved presentation
@@ -350,8 +351,6 @@ class Globe final : public RendererIf, public CameraIf {
         update_geography();
         const auto view = viewer_.getCamera()->getViewMatrix();
         const auto projection = viewer_.getCamera()->getProjectionMatrix();
-        // Boundary dash distances are screen-space: reuse only for identical
-        // camera matrices, content and render-bin ordering.
         const bool same_boundaries = boundaries && cached_boundaries_ &&
             boundaries->regions.size() == cached_boundaries_->regions.size() &&
             std::equal(boundaries->regions.begin(), boundaries->regions.end(),
@@ -360,17 +359,34 @@ class Globe final : public RendererIf, public CameraIf {
                            return a.kind == b.kind && a.emphasized == b.emphasized &&
                                   a.paths == b.paths;
                        });
-        const bool reuse = primitives.empty() && same_boundaries &&
-            cached_view_ == view && cached_projection_ == projection &&
-            cached_bin_ == overlay_bin_;
+        const bool reuse = same_boundaries && cached_view_ == view &&
+                           cached_projection_ == projection;
         if (!reuse) {
-        lines_->removeDrawables(0, lines_->getNumDrawables());
-        next_bin_ = overlay_bin_;
-        marker_->removeChildren(0, marker_->getNumChildren());
-        for (std::size_t i = 0; i <= primitives.size(); ++i) {
-            if (boundaries && i == boundary_index)
+            boundary_lines_->removeDrawables(0, boundary_lines_->getNumDrawables());
+            if (boundaries) {
+                next_bin_ = overlay_bin_;
                 for (const auto& region : boundaries->regions)
-                    draw(boundary_style(region.kind, region.emphasized), region.paths);
+                    draw(boundary_style(region.kind, region.emphasized), region.paths,
+                         {}, 0, {}, boundary_lines_.get());
+                cached_boundaries_ = *boundaries;
+                cached_view_ = view;
+                cached_projection_ = projection;
+            } else {
+                cached_boundaries_.reset();
+            }
+        }
+        lines_->removeDrawables(0, lines_->getNumDrawables());
+        marker_->removeChildren(0, marker_->getNumChildren());
+        next_bin_ = overlay_bin_;
+        for (std::size_t i = 0; i <= primitives.size(); ++i) {
+            if (boundaries && i == boundary_index) {
+                for (unsigned k = 0; k < boundary_lines_->getNumDrawables(); ++k) {
+                    auto* state = boundary_lines_->getDrawable(k)->getOrCreateStateSet();
+                    if (state->getBinNumber() != next_bin_)
+                        state->setRenderBinDetails(next_bin_, "RenderBin");
+                    ++next_bin_;
+                }
+            }
             if (i == primitives.size())
                 break;
             const auto& p = primitives[i];
@@ -378,15 +394,6 @@ class Globe final : public RendererIf, public CameraIf {
                 draw_vehicle(p);
             else
                 draw({p.rgb, p.opacity, p.size_px, 0, 0xffff}, {}, p.vertices, p.height_m);
-        }
-        if (primitives.empty() && boundaries) {
-            cached_boundaries_ = *boundaries;
-            cached_view_ = view;
-            cached_projection_ = projection;
-            cached_bin_ = overlay_bin_;
-        } else {
-            cached_boundaries_.reset();
-        }
         }
         credit_(credits(boundaries));
         viewer_.frame();
@@ -412,7 +419,7 @@ class Globe final : public RendererIf, public CameraIf {
     osg::ref_ptr<osg::Texture2D> texture_;
     std::optional<BoundarySnapshot> cached_boundaries_;
     osg::Matrixd cached_view_, cached_projection_;
-    int cached_bin_ = -1;
+    osg::ref_ptr<osg::Geode> boundary_lines_ = new osg::Geode;
     osgViewer::Viewer viewer_;
 };
 } // namespace
