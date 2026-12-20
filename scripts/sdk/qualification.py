@@ -162,8 +162,13 @@ def graphics(command, args, env, cwd):
             print(f"Graphics run {attempt + 1} case={case[-1]}", flush=True)
             try:
                 result = subprocess.run([*case, str(args.seconds)], cwd=cwd, env=env,
-                                        timeout=args.seconds + 90)
+                                        timeout=args.seconds + 90, stdout=subprocess.PIPE,
+                                        stderr=subprocess.STDOUT, text=True, errors="replace")
+                log = result.stdout or ""
+                print(log, end="", flush=True)
                 status = result.returncode
+                if re.search(r"gl(?:CompileShader|LinkProgram).*FAILED|Program will not link|ASSERTION FAILURE", log, re.IGNORECASE):
+                    status = status or "shader/state failure"
             except subprocess.TimeoutExpired:
                 status = "timeout"
             print(f"Graphics run {attempt + 1} exit={status}", flush=True)
