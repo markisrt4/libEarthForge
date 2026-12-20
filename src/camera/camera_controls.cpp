@@ -52,6 +52,34 @@ bool CameraControls::pan(double right_m, double up_m) {
     return true;
 }
 
+bool CameraControls::zoom(double delta) {
+    if (!std::isfinite(delta))
+        throw std::invalid_argument("Invalid zoom delta");
+    auto pose = camera_.view();
+    const auto limits = camera_.limits();
+    pose.zoom_level = std::clamp(pose.zoom_level + delta, limits.minimum_zoom_level,
+                                 limits.maximum_zoom_level);
+    return camera_.set_view(pose);
+}
+
+bool CameraControls::north() {
+    auto pose = camera_.view();
+    pose.bearing_rad = 0;
+    return reset_view(pose);
+}
+
+bool CameraControls::reset_view(const MapCamera& view) {
+    if (!camera_.set_view(view))
+        return false;
+    suspend();
+    return true;
+}
+
+bool CameraControls::drag_pixels(double dx, double dy) {
+    const double scale = ground_metres_per_pixel(camera_.view());
+    return pan(-dx * scale, dy * scale);
+}
+
 void CameraControls::suspend() {
     target_id_.clear();
     vehicle_.suspend();
