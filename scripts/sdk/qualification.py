@@ -150,41 +150,94 @@ def streaming_fixture(directory, base_url):
 
 
 class StreamingHandler(SimpleHTTPRequestHandler):
-    """Record completed response body writes, excluding HTTP headers."""
+    """Record every GET/HEAD and completed response body writes."""
+    def do_GET(self):
+        import time
+        self.request_started = time.monotonic()
+        with self.server.transfer_lock:
+            self.server.requests.append((self.path, self.request_started))
+        super().do_GET()
+
+    def do_HEAD(self):
+        import time
+        with self.server.transfer_lock:
+            self.server.requests.append(("HEAD " + self.path, time.monotonic()))
+        super().do_HEAD()
+
     def copyfile(self, source, outputfile):
         import time
         count = 0
-        started = time.monotonic()
         while chunk := source.read(65536):
             outputfile.write(chunk)
             count += len(chunk)
         with self.server.transfer_lock:
-            self.server.transfers.append((self.path, count, started, time.monotonic()))
+            self.server.transfers.append((self.path, count, self.request_started, time.monotonic()))
+
+
+def validate_streaming(log, requests, transfers, sizes, max_growth_kib):
+    phases = {int(p): float(t) for p, t in re.findall(
+        r"STREAM phase=(\d+) monotonic_s=([\d.]+)", log)}
+    if set(phases) != set(range(9)) or any(phases[i] >= phases[i+1] for i in range(8)):
+        raise ValueError("Missing or unordered streaming phases")
+    levels = {"/stream.json": 0, "/root.glb": 0, "/left.glb": 1, "/right.glb": 1,
+              "/left-leaf.glb": 2, "/right-leaf.glb": 2}
+    if len(requests) != len(levels) or {p for p, _ in requests} != set(levels):
+        raise ValueError("Unexpected, repeated or missing HTTP requests")
+    if len(transfers) != len(levels) or {t[0] for t in transfers} != set(levels):
+        raise ValueError("Missing or repeated completed transfers")
+    for path, began in requests:
+        level = levels[path]
+        if (level and began < phases[level]) or began >= phases[level+1]:
+            raise ValueError(f"Premature or late HTTP request: {path}")
+    for path, count, began, ended in transfers:
+        if count != sizes[path] or ended < began or ended >= phases[levels[path]+1]:
+            raise ValueError(f"Incomplete or late HTTP transfer: {path}")
+    latency = {int(p): float(t) for p, t in re.findall(
+        r"PASS hierarchy phase=(\d+)[^\n]*refinement_ms=([\d.]+)", log)}
+    rss = {int(p): int(k) for p, k in re.findall(r"phase_end=(\d+) VmRSS:\s+(\d+) kB", log)}
+    if set(latency) != set(range(9)) or set(rss) != set(range(9)):
+        raise ValueError("Missing visibility or RSS samples")
+    growth = max(rss[i+4] - rss[i] for i in range(1, 5))
+    if growth > max_growth_kib:
+        raise ValueError(f"Warm-cycle RSS growth {growth} KiB exceeds {max_growth_kib} KiB")
+    print(f"PASS demand ordering and warm reuse; growth_kib={growth} limit_kib={max_growth_kib}")
+    for cold, warm in ((1, 5), (2, 6)):
+        print(f"CACHE level={cold} cold_ms={latency[cold]} warm_ms={latency[warm]}")
+    return growth
 
 
 def streaming_graphics(binary, args, env, directory, server):
     import time
+    limit = int(os.getenv("EARTHFORGE_STREAM_MAX_GROWTH_KIB", "16384"))
+    if limit < 0:
+        raise ValueError("Streaming memory limit must be nonnegative")
+    sizes = {"/" + name: (directory / name).stat().st_size for name in
+             ("stream.json", "root.glb", "left.glb", "right.glb", "left-leaf.glb", "right-leaf.glb")}
     for attempt in range(args.repeat):
         with server.transfer_lock:
             server.transfers.clear()
+            server.requests.clear()
         start = time.monotonic()
-        result = subprocess.run([binary, "--stream", str(max(30, args.seconds))],
-                                cwd=directory, env=env, stdout=subprocess.PIPE,
+        # Fresh process and isolated disk cache; warm visits occur within that process.
+        cache = directory / f"stream-cache-{attempt}"
+        cache.mkdir()
+        trial_env = dict(env, OSGEARTH_CACHE_PATH=str(cache))
+        result = subprocess.run([binary, "--stream", str(max(54, args.seconds))],
+                                cwd=directory, env=trial_env, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True, errors="replace",
-                                timeout=max(30, args.seconds) + 90)
+                                timeout=max(54, args.seconds) + 90)
         print(result.stdout, flush=True)
         with server.transfer_lock:
             transfers = list(server.transfers)
+            requests = list(server.requests)
         for path, count, began, ended in transfers:
             print(f"HTTP transfer path={path} bytes={count} start_s={began-start:.3f} duration_ms={(ended-began)*1000:.2f}")
-        print(f"HTTP trial={attempt+1} requests={len(transfers)} bytes={sum(t[1] for t in transfers)}")
-        required = {"/stream.json", "/root.glb", "/left.glb", "/right.glb",
-                    "/left-leaf.glb", "/right-leaf.glb"}
-        seen = {t[0] for t in transfers}
-        if result.returncode or required - seen or re.search(
+        print(f"HTTP trial={attempt+1} requests={len(requests)} bytes={sum(t[1] for t in transfers)}")
+        if result.returncode or re.search(
                 r"gl(?:CompileShader|LinkProgram).*FAILED|Program will not link|ASSERTION FAILURE",
                 result.stdout, re.IGNORECASE):
-            raise ValueError(f"HTTP streaming qualification failed: exit={result.returncode}, missing={required-seen}")
+            raise ValueError(f"HTTP streaming qualification failed: exit={result.returncode}")
+        validate_streaming(result.stdout, requests, transfers, sizes, limit)
         print("PASS HTTP streaming content transfers", flush=True)
 
 
@@ -306,6 +359,7 @@ def probe(name, folder, osg, build, args):
     handler = partial(StreamingHandler, directory=str(directory))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         server.transfers = []
+        server.requests = []
         server.transfer_lock = threading.Lock()
         if earth:
             streaming_fixture(directory, f'http://127.0.0.1:{server.server_port}')
