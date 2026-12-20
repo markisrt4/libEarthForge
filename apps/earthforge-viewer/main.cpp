@@ -779,7 +779,8 @@ void run(Options options) {
     MapPack pack;
     if (!options.pack.empty()) {
         pack = open_map_pack(options.pack, options.shared);
-        options.boundaries = pack.boundaries.string();
+        if (!pack.boundaries.empty())
+            options.boundaries = pack.boundaries.string();
     }
 #ifdef EARTHFORGE_VECTOR_PACK
     std::optional<FeatureStream> stream;
