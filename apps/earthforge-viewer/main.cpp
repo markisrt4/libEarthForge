@@ -541,7 +541,8 @@ struct Controls {
      * @return False when the user requests exit.
      */
     bool handle(const SDL_Event& event, Viewport size) {
-        if (event.type == SDL_QUIT)
+        if (event.type == SDL_QUIT ||
+            (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE))
             return false;
         if (input_debug && (event.type == SDL_FINGERDOWN || event.type == SDL_FINGERUP ||
                             event.type == SDL_FINGERMOTION || event.type == SDL_MULTIGESTURE ||
