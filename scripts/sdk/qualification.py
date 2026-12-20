@@ -82,15 +82,17 @@ def integrity(name, prefix, arch):
                 raise ValueError(f"Stale build or staging path in {file}")
 
 
-def tile_model(directory, filename, color):
+def tile_model(directory, filename, color, vertices=None):
     """Write a deterministic colored GLB triangle."""
-    positions = struct.pack("<9f", 0, -30000, -30000, 0, -30000, 30000, 0, 30000, 0)
+    vertices = vertices or (0, -30000, -30000, 0, -30000, 30000, 0, 30000, 0)
+    positions = struct.pack("<9f", *vertices)
     model = {
         "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}],
         "nodes": [{"mesh": 0}], "buffers": [{"byteLength": len(positions)}],
         "bufferViews": [{"buffer": 0, "byteLength": len(positions), "target": 34962}],
         "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
-                       "min": [0, -30000, -30000], "max": [0, 30000, 30000]}],
+                       "min": [min(vertices[i::3]) for i in range(3)],
+                       "max": [max(vertices[i::3]) for i in range(3)]}],
         "materials": [{"doubleSided": True, "emissiveFactor": color, "pbrMetallicRoughness": {"baseColorFactor": [*color, 1], "metallicFactor": 0, "roughnessFactor": 1}}],
         "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "material": 0}]}],
     }
@@ -119,6 +121,71 @@ def tiles_fixture(directory):
         "asset": {"version": "1.1"}, "geometricError": 20000, "root": root}))
     (directory / "hierarchy.earth").write_text(scene.replace(
         "</map>", layer.replace("tileset.json", "hierarchy.json") + "\n</map>"))
+
+
+
+def streaming_fixture(directory, base_url):
+    """Three levels, two independently colored branches, served over loopback."""
+    import copy
+    root = copy.deepcopy(json.loads((directory / "hierarchy.json").read_text())["root"])
+    root["geometricError"] = 20000
+    root["children"] = []
+    for name, sign, color, leaf_color in (
+            ("left", -1, [1, 1, 0], [1, 0, 0]),
+            ("right", 1, [0, 1, 1], [0, 0, 1])):
+        vertices = (0, sign * 3000, -22000, 0, sign * 3000, 22000, 0, sign * 28000, 0)
+        tile_model(directory, name + ".glb", color, vertices)
+        tile_model(directory, name + "-leaf.glb", leaf_color, vertices)
+        bound = {"sphere": [0, sign * 15000, 0, 30000]}
+        root["children"].append({
+            "boundingVolume": bound, "geometricError": 1000,
+            "content": {"uri": name + ".glb"},
+            "children": [{"boundingVolume": bound, "geometricError": 0,
+                          "content": {"uri": name + "-leaf.glb"}}]})
+    (directory / "stream.json").write_text(json.dumps({
+        "asset": {"version": "1.1"}, "geometricError": 20000, "root": root}))
+    scene = (directory / "local.earth").read_text()
+    (directory / "stream.earth").write_text(scene.replace(
+        "</map>", f'<ThreeDTiles name="tiles"><url>{base_url}/stream.json</url></ThreeDTiles></map>'))
+
+
+class StreamingHandler(SimpleHTTPRequestHandler):
+    """Record completed response body writes, excluding HTTP headers."""
+    def copyfile(self, source, outputfile):
+        import time
+        count = 0
+        started = time.monotonic()
+        while chunk := source.read(65536):
+            outputfile.write(chunk)
+            count += len(chunk)
+        with self.server.transfer_lock:
+            self.server.transfers.append((self.path, count, started, time.monotonic()))
+
+
+def streaming_graphics(binary, args, env, directory, server):
+    import time
+    for attempt in range(args.repeat):
+        with server.transfer_lock:
+            server.transfers.clear()
+        start = time.monotonic()
+        result = subprocess.run([binary, "--stream", str(max(30, args.seconds))],
+                                cwd=directory, env=env, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, errors="replace",
+                                timeout=max(30, args.seconds) + 90)
+        print(result.stdout, flush=True)
+        with server.transfer_lock:
+            transfers = list(server.transfers)
+        for path, count, began, ended in transfers:
+            print(f"HTTP transfer path={path} bytes={count} start_s={began-start:.3f} duration_ms={(ended-began)*1000:.2f}")
+        print(f"HTTP trial={attempt+1} requests={len(transfers)} bytes={sum(t[1] for t in transfers)}")
+        required = {"/stream.json", "/root.glb", "/left.glb", "/right.glb",
+                    "/left-leaf.glb", "/right-leaf.glb"}
+        seen = {t[0] for t in transfers}
+        if result.returncode or required - seen or re.search(
+                r"gl(?:CompileShader|LinkProgram).*FAILED|Program will not link|ASSERTION FAILURE",
+                result.stdout, re.IGNORECASE):
+            raise ValueError(f"HTTP streaming qualification failed: exit={result.returncode}, missing={required-seen}")
+        print("PASS HTTP streaming content transfers", flush=True)
 
 
 def check_image_dependencies():
@@ -236,13 +303,19 @@ def probe(name, folder, osg, build, args):
     font = os.getenv("EARTHFORGE_TEST_FONT") or query("fc-match", "-f", "%{file}", "sans") or "/system/fonts/Roboto-Regular.ttf"
     if not Path(font).is_file():
         raise ValueError("Set EARTHFORGE_TEST_FONT to a local TrueType file")
-    handler = partial(SimpleHTTPRequestHandler, directory=str(directory))
+    handler = partial(StreamingHandler, directory=str(directory))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        server.transfers = []
+        server.transfer_lock = threading.Lock()
+        if earth:
+            streaming_fixture(directory, f'http://127.0.0.1:{server.server_port}')
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:
             run(binary, "--offline", font, f"http://127.0.0.1:{server.server_port}/sample.png",
                 env=env, cwd=directory, timeout=90)
+            if args.graphics and earth:
+                streaming_graphics(binary, args, env, directory, server)
         finally:
             server.shutdown()
             worker.join()
