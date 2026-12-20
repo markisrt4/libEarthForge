@@ -28,7 +28,10 @@ class GeofabrikTests(unittest.TestCase):
     def test_reject_parent_and_child(self):
         with self.assertRaises(ValueError):
             validate_selection(
-                [self.mapping["europe/germany"], self.mapping["europe/germany/bavaria"]],
+                [
+                    self.mapping["europe/germany"],
+                    self.mapping["europe/germany/bavaria"],
+                ],
                 self.mapping,
             )
 

@@ -1,0 +1,149 @@
+"""Standalone geographic asset commands."""
+
+import argparse
+import json
+import sqlite3
+import subprocess
+import sys
+import zipfile
+from contextlib import redirect_stdout
+from pathlib import Path
+
+from . import archive, build, catalog, geofabrik, selection, tui
+from .generate import generate, plan
+from .scene import scene
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="earthforge-assets")
+    subs = parser.add_subparsers(dest="action", required=True)
+    for name in ("inventory", "validate", "import"):
+        cmd = subs.add_parser(name)
+        cmd.add_argument("root", type=Path)
+        if name == "import":
+            cmd.add_argument("--catalog", type=Path, required=True)
+            cmd.add_argument("--dry-run", action="store_true")
+    for name in ("export", "install", "scene"):
+        cmd = subs.add_parser(name)
+        cmd.add_argument("source", type=Path)
+        cmd.add_argument("destination", type=Path)
+        if name == "install":
+            cmd.add_argument("--coverage", required=True)
+        cmd.add_argument("--dry-run", action="store_true")
+    cmd = subs.add_parser("status")
+    cmd.add_argument("--catalog", type=Path, required=True)
+    for name in ("list", "tui", "download"):
+        cmd = subs.add_parser(name)
+        cmd.add_argument("--index", type=Path, required=True)
+        if name == "download":
+            cmd.add_argument("regions", nargs="*")
+            cmd.add_argument("--selection", type=Path)
+            cmd.add_argument("--cache", type=Path, required=True)
+            cmd.add_argument("--dry-run", action="store_true")
+        if name == "tui":
+            cmd.add_argument("--selection", type=Path, required=True)
+    for name in ("generate", "update"):
+        cmd = subs.add_parser(name, help="build a new dataset version from JSON")
+        if name == "update":
+            cmd.add_argument("previous", type=Path)
+        cmd.add_argument("spec", type=Path)
+        cmd.add_argument("output", type=Path)
+        cmd.add_argument("--jobs", type=int, default=1)
+        cmd.add_argument(
+            "--force", action="store_true", help="ignore partial work for a new output"
+        )
+        cmd.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+    try:
+        with redirect_stdout(sys.stderr):
+            result = execute(args)
+        print(json.dumps(result, indent=2))
+    except KeyboardInterrupt:
+        return 130
+    except (
+        zipfile.BadZipFile,
+        AttributeError,
+        IndexError,
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        RuntimeError,
+        sqlite3.Error,
+        subprocess.CalledProcessError,
+    ) as error:
+        parser.error(str(error))
+
+
+def execute(args):
+    action = args.action
+    if action == "scene":
+        return scene(args.source, args.destination, args.dry_run)
+    if action == "export":
+        return archive.export(args.source, args.destination, args.dry_run)
+    if action == "install":
+        return archive.install(
+            args.source, args.destination, args.coverage, args.dry_run
+        )
+    if action == "update":
+        previous = catalog.read(args.previous / "earthforge.json")
+        inputs, _ = plan(args.spec)
+        config = previous["inputs"]["config"]
+        if any(config[k] != inputs["config"][k] for k in ("type", "dataset")):
+            raise ValueError("Update must target the same dataset and type")
+        if not args.force and all(
+            previous["inputs"].get(k) == v for k, v in inputs.items()
+        ):
+            return {
+                "reused": str(args.previous),
+                "assets": catalog.inventory(args.previous, True),
+            }
+        if args.output.resolve().is_relative_to(args.previous.resolve()):
+            raise ValueError("Use a separate version directory")
+    if action in ("generate", "update"):
+        return generate(args.spec, args.output, args.jobs, args.force, args.dry_run)
+    if action == "status":
+        return {p: catalog.inventory(Path(p)) for p in catalog.read(args.catalog)}
+    if action in ("inventory", "import", "validate"):
+        result = catalog.inventory(args.root, action == "validate")
+        if action == "import" and not args.dry_run:
+            path = args.catalog.resolve()
+            roots = set(catalog.read(path) if path.exists() else [])
+            roots.add(str(args.root.resolve()))
+            if any(path.is_relative_to(Path(root)) for root in roots):
+                raise ValueError("Catalog must be external")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            catalog.write(path, sorted(roots))
+        return result
+    regions = (
+        geofabrik.load_index(args.index)
+        if getattr(args, "dry_run", False)
+        else geofabrik.fetch_index(args.index)
+    )
+    if action == "list":
+        return {r.id: r.name for r in regions}
+    if action == "tui":
+        import curses
+
+        try:
+            chosen = tui.select_regions(
+                regions, selection.load_region_ids(args.selection)
+            )
+        except curses.error as exc:
+            raise ValueError("Region selection requires a usable terminal") from exc
+        if chosen is None:
+            return None
+        selection.save_region_ids(args.selection, [r.id for r in chosen])
+        return [r.id for r in chosen]
+    ids = args.regions
+    if args.selection:
+        ids = ids + sorted(selection.load_region_ids(args.selection))
+    if not ids:
+        raise ValueError("Specify a region or accepted selection")
+    chosen = geofabrik.resolve_region_ids(regions, ids)
+    return [
+        r.pbf_url
+        if args.dry_run
+        else str(build._download_and_verify(r, cache_root=args.cache))
+        for r in chosen
+    ]

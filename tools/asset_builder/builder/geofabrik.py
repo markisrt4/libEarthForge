@@ -6,9 +6,9 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
 from urllib.request import Request, urlopen
 
 INDEX_URL = "https://download.geofabrik.de/index-v1-nogeom.json"
@@ -34,7 +34,9 @@ def _feature_to_region(feature: dict) -> Region | None:
     pbf = urls.get("pbf")
     region_id = props.get("id")
     name = props.get("name")
-    if not (isinstance(region_id, str) and isinstance(name, str) and isinstance(pbf, str)):
+    if not (
+        isinstance(region_id, str) and isinstance(name, str) and isinstance(pbf, str)
+    ):
         return None
     return Region(
         id=region_id,
@@ -49,9 +51,18 @@ def _feature_to_region(feature: dict) -> Region | None:
 def parse_index(payload: dict) -> list[Region]:
     features = payload.get("features")
     if not isinstance(features, list):
-        raise ValueError("Geofabrik index is missing features")
-    regions = [r for f in features if isinstance(f, dict) and (r := _feature_to_region(f))]
+        raise TypeError("Geofabrik index is missing features")
+    regions = [
+        r for f in features if isinstance(f, dict) and (r := _feature_to_region(f))
+    ]
     regions.sort(key=lambda r: (r.id.count("/"), r.id))
+    mapping = region_map(regions)
+    if len(mapping) != len(regions) or len({r.safe_id for r in regions}) != len(
+        regions
+    ):
+        raise ValueError("Duplicate region or cache key")
+    for region in regions:
+        _ancestors(region, mapping)
     return regions
 
 
@@ -66,6 +77,7 @@ def fetch_index(path: Path, *, refresh: bool = False) -> list[Region]:
     request = Request(INDEX_URL, headers={"User-Agent": "EarthForge-assets/1.0"})
     with urlopen(request, timeout=60) as response:
         data = response.read()
+    parse_index(json.loads(data))
     tmp = path.with_suffix(path.suffix + ".part")
     tmp.write_bytes(data)
     tmp.replace(path)
@@ -95,6 +107,8 @@ def _ancestors(region: Region, mapping: dict[str, Region]) -> set[str]:
     result: set[str] = set()
     parent = region.parent
     while parent:
+        if parent in result:
+            raise ValueError("Cyclic region hierarchy")
         result.add(parent)
         parent_region = mapping.get(parent)
         parent = parent_region.parent if parent_region else None
