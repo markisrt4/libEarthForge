@@ -1,6 +1,6 @@
 #pragma once
 #include "earthforge/diagnostics/render_statistics.hpp"
-#include "earthforge/geography/feature_model.hpp"
+#include "earthforge/geography/GeographyFwd.h"
 #include "earthforge/interfaces/camera_if.hpp"
 #include "earthforge/layers/boundary_layer.hpp"
 #include "earthforge/layers/theme.hpp"

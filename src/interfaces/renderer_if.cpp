@@ -1,3 +1,4 @@
+#include "earthforge/geography/feature_model.hpp"
 #include "earthforge/interfaces/renderer_if.hpp"
 #include "earthforge/geometry/antimeridian.hpp"
 #include <algorithm>
