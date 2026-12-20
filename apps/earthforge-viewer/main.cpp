@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "scenario.hpp"
 #include "theme_editor.hpp"
+#include "layer_panel.hpp"
 #ifdef EARTHFORGE_VECTOR_PACK
 #include "feature_stream.hpp"
 #endif
@@ -333,7 +334,7 @@ void probe_gpu(Viewport size) {
         throw std::runtime_error("GPU pixel probe GL error " + std::to_string(status));
     probe_pixels(size, pixels.data(), true, "gpu");
 }
-void paint_gpu(Viewport size, bool controls) {
+void paint_gpu(Viewport size, bool controls, const LayerPanel* panel = nullptr) {
     using Enum = unsigned int;
     using Bool = unsigned char;
     auto get = [](const char* name) {
@@ -371,11 +372,13 @@ void paint_gpu(Viewport size, bool controls) {
     if (controls) {
         enable(scissor_test);
         mask(1, 1, 1, 1);
-        paint_controls(size, [&](SDL_Rect r, int red, int green, int blue) {
+        const auto fill = [&](SDL_Rect r, int red, int green, int blue) {
             scissor(r.x, int(size.height_px) - r.y - r.h, r.w, r.h);
             color(red / 255.f, green / 255.f, blue / 255.f, 1);
             clear(color_buffer);
-        });
+        };
+        paint_controls(size, fill);
+        if (panel) panel->paint(size, fill);
     }
     color(old_color[0], old_color[1], old_color[2], old_color[3]);
     mask(old_mask[0], old_mask[1], old_mask[2], old_mask[3]);
@@ -402,28 +405,13 @@ struct Controls {
     bool explore = false;
     std::optional<decltype(camera.view())> initial_view;
     RendererIf* renderer = nullptr; ///< Borrowed presentation contract.
-    SDL_Window* window = nullptr; ///< Parent for the native layer chooser.
+    LayerPanel* panel = nullptr; ///< Borrowed frontend panel.
 
     void choose_layer() {
-        if (!renderer) return;
-        const auto actions = layer_actions(*renderer, camera.view().zoom_level);
-        if (actions.empty()) {
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Layers",
-                                     "No switchable geographic layers in this scene.", window);
-            return;
-        }
-        std::vector<SDL_MessageBoxButtonData> buttons;
-        buttons.push_back({SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, -1, "Close"});
-        for (std::size_t i = 0; i < actions.size(); ++i)
-            buttons.push_back({0, static_cast<int>(i), actions[i].label.c_str()});
-        const SDL_MessageBoxData dialog{SDL_MESSAGEBOX_INFORMATION, window, "Geographic layers",
-            "Select a layer to change visibility.", static_cast<int>(buttons.size()), buttons.data(), nullptr};
-        int selected = -1;
-        if (SDL_ShowMessageBox(&dialog, &selected) == 0 && selected >= 0 &&
-            static_cast<std::size_t>(selected) < actions.size()) {
-            if (!apply_layer_action(*renderer, actions[selected]))
-                mode = "layer change rejected";
-        }
+        if (!renderer || !panel) return;
+        panel->open = !panel->open;
+        panel->page = 0;
+        if (panel->open) panel->refresh(*renderer, camera.view().zoom_level);
     }
     std::string mode = "Lead"; ///< Visible mode or capability message.
 
@@ -468,6 +456,8 @@ struct Controls {
     bool button(double x, double y, Viewport size) {
         if (!embedded)
             return false;
+        if (panel && renderer && panel->press(x, y, size, *renderer, camera.view().zoom_level))
+            return true;
         const auto rects = control_rects(size);
         for (int i = 0; i < 8; ++i) {
             const auto r = rects[i];
@@ -584,8 +574,10 @@ struct Controls {
         if (event.type != SDL_KEYDOWN)
             return true;
         const auto key = event.key.keysym.sym;
-        if (key == SDLK_ESCAPE)
+        if (key == SDLK_ESCAPE) {
+            if (panel && panel->open) { panel->open = false; return true; }
             return false;
+        }
         if (key == SDLK_l) {
             if (!event.key.repeat) choose_layer();
             return true;
@@ -869,6 +861,7 @@ void run(Options options) {
     if (!gl_window)
         require_sdl(SDL_GetWindowSurface(window.get()) != nullptr);
     unsigned probe_frame = 0;
+    LayerPanel layer_panel;
     std::optional<MapWindow> host;
     if (options.gpu_window) {
         if (SDL_GL_SetSwapInterval(0) != 0)
@@ -905,7 +898,7 @@ void run(Options options) {
                                  std::cerr << "Probe frame=" << probe_frame << '\n';
                                  probe_gpu(size);
                              }
-                             paint_gpu(size, options.touch_controls);
+                             paint_gpu(size, options.touch_controls, &layer_panel);
                              SDL_GL_SwapWindow(window.get());
                          },
                          [](const char* name) { return SDL_GL_GetProcAddress(name); }};
@@ -940,11 +933,14 @@ void run(Options options) {
                 surface->format->format, surface->pixels, surface->pitch);
             SDL_UnlockSurface(surface);
             require_sdl(converted == 0);
-            if (options.touch_controls)
-                paint_controls(viewport, [&](SDL_Rect r, int red, int green, int blue) {
+            if (options.touch_controls) {
+                const auto fill = [&](SDL_Rect r, int red, int green, int blue) {
                     require_sdl(SDL_FillRect(surface, &r,
                                              SDL_MapRGB(surface->format, red, green, blue)) == 0);
-                });
+                };
+                paint_controls(viewport, fill);
+                layer_panel.paint(viewport, fill);
+            }
             require_sdl(SDL_UpdateWindowSurface(window.get()) == 0);
         },
         std::move(host), options.earth_scene);
@@ -961,7 +957,7 @@ void run(Options options) {
     controls.explore = options.explore;
     controls.initial_view = camera->view();
     controls.renderer = renderer.get();
-    controls.window = window.get();
+    controls.panel = &layer_panel;
     if (options.explore || options.initial_camera) {
         controls.ground.suspend();
         controls.mode = "manual";
@@ -1046,7 +1042,7 @@ void run(Options options) {
             throw std::runtime_error("Backend rejected scene");
         if (globe) {
             if (options.touch_controls)
-                paint_gpu(size, true);
+                paint_gpu(size, true, &layer_panel);
             SDL_GL_SwapWindow(window.get());
         }
         ++completed;
