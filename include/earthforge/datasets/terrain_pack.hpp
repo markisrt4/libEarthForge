@@ -12,6 +12,19 @@ namespace earthforge {
 using HeightConversion =
     std::function<std::optional<double>(std::string_view, GeographicPoint, double)>;
 
+/** @brief Terrain pack source supporting native geographic pager extents. */
+class TerrainPackProviderIf : public TerrainProviderIf {
+  public:
+    /** @brief Sample a complete north-first 33 by 33 geographic grid.
+     * @param extent Non-wrapping WGS84 extent in radians.
+     * @param level Requested detail level.
+     * @param stop Cooperative cancellation.
+     * @return Attributed ellipsoid heights or null for incomplete coverage.
+     */
+    virtual std::optional<Tile<TerrainGrid>> load_extent(
+        GeographicExtent extent, unsigned level, std::stop_token stop = {}) = 0;
+};
+
 /** @brief Read a trusted, previously validated ORC relief pack (schema 1–3).
  * @param directory Immutable pack containing manifest.json for the provider lifetime.
  * @param id Caller-assigned nonempty dataset identity.
@@ -20,6 +33,6 @@ using HeightConversion =
  * over XYZ extents. Incomplete coverage returns null. Serialize calls per instance.
  * @throws std::exception Missing or malformed pack metadata.
  */
-std::unique_ptr<TerrainProviderIf> open_terrain_pack(const std::filesystem::path& directory,
+std::unique_ptr<TerrainPackProviderIf> open_terrain_pack(const std::filesystem::path& directory,
                                                      std::string id, HeightConversion convert = {});
 } // namespace earthforge

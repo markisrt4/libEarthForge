@@ -60,7 +60,7 @@ struct Grid {
         return std::lerp(row(top), row(top + 1), y - top);
     }
 };
-class TerrainPack final : public TerrainProviderIf {
+class TerrainPack final : public TerrainPackProviderIf {
     fs::path root_;
     std::string id_, credit_;
     HeightConversion convert_;
@@ -115,9 +115,16 @@ class TerrainPack final : public TerrainProviderIf {
                          [](const Entry& a, const Entry& b) { return a.priority > b.priority; });
     }
     std::optional<Tile<TerrainGrid>> load(TileKey key, std::stop_token stop) override {
+        return load_extent(tile_extent(key), key.level, stop);
+    }
+    std::optional<Tile<TerrainGrid>> load_extent(
+        GeographicExtent mesh, unsigned level, std::stop_token stop) override {
         if (stop.stop_requested())
             return {};
-        const auto mesh = tile_extent(key);
+        if (!valid_point(mesh.southwest) || !valid_point(mesh.northeast) ||
+            mesh.southwest.longitude_rad >= mesh.northeast.longitude_rad ||
+            mesh.southwest.latitude_rad >= mesh.northeast.latitude_rad)
+            throw std::invalid_argument("Invalid terrain request extent");
         const auto [west, south] = mesh.southwest;
         const auto [east, north] = mesh.northeast;
         TerrainGrid result{33, 33, std::vector<double>(1089)};
@@ -126,7 +133,7 @@ class TerrainPack final : public TerrainProviderIf {
         for (const auto& entry : entries_) {
             if (stop.stop_requested())
                 return {};
-            if (entry.minimum > key.level || !entry.coverage.covers_terrain_sample(mesh))
+            if (entry.minimum > level || !entry.coverage.covers_terrain_sample(mesh))
                 continue;
             const auto& source = grid(entry);
             for (unsigned row = 0; row < 33; ++row) {
@@ -164,7 +171,7 @@ class TerrainPack final : public TerrainProviderIf {
     }
 };
 } // namespace
-std::unique_ptr<TerrainProviderIf> open_terrain_pack(const std::filesystem::path& root,
+std::unique_ptr<TerrainPackProviderIf> open_terrain_pack(const std::filesystem::path& root,
                                                      std::string id, HeightConversion convert) {
     return std::make_unique<TerrainPack>(root, std::move(id), std::move(convert));
 }
