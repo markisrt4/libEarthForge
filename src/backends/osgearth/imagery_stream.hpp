@@ -3,6 +3,7 @@
 #include "imagery_prepare.hpp"
 #include "earthforge/datasets/residency_coordinator.hpp"
 #include "earthforge/interfaces/camera_types.hpp"
+#include "earthforge/interfaces/renderer_types.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -29,8 +30,9 @@ class ImageryStream {
 
     /** @brief Reconcile map view and consume completed preparation.
      * @param pose Current map camera.
+     * @param viewport Framebuffer dimensions.
      */
-    void update(const MapCamera& pose) {
+    void update(const MapCamera& pose, Viewport viewport) {
         using Clock = std::chrono::steady_clock;
         const auto now = Clock::now();
         if (now < next_)
@@ -48,11 +50,24 @@ class ImageryStream {
         constexpr double degrees = 180 / std::numbers::pi;
         const double lon = pose.center.longitude_rad * degrees;
         const double lat = pose.center.latitude_rad * degrees;
-        constexpr double epsilon = 0.000001;
-        AssetSelection request{
-            {std::max(-180.0, lon - epsilon), std::max(-90.0, lat - epsilon),
-             std::min(180.0, lon + epsilon), std::min(90.0, lat + epsilon)},
-            360.0 / (512.0 * std::exp2(pose.zoom_level)), residency_.budget_bytes(), 1};
+        // Approximate the visible footprint in the local tangent plane.
+        // At high tilt or low zoom this is not an exact ellipsoid intersection.
+        const double dpp = 360.0 / (512.0 * std::exp2(pose.zoom_level));
+        const double half_width = std::max(1u, viewport.width_px) * dpp / 2;
+        const double half_height = std::max(1u, viewport.height_px) * dpp / 2;
+        const double tilt = std::max(0.25, std::cos(pose.pitch_rad));
+        const double c = std::abs(std::cos(pose.bearing_rad));
+        const double s = std::abs(std::sin(pose.bearing_rad));
+        const double dx = half_width * c + half_height * s / tilt;
+        const double dy = (half_width * s + half_height * c / tilt) *
+                          std::cos(pose.center.latitude_rad);
+        // A non-wrapping catalog cannot represent a split antimeridian view.
+        // Use a conservative full-longitude extent rather than dropping one side.
+        const bool wraps = lon - dx < -180 || lon + dx > 180;
+        const AssetSelection request{
+            {wraps ? -180.0 : lon - dx, std::max(-90.0, lat - dy),
+             wraps ? 180.0 : lon + dx, std::min(90.0, lat + dy)},
+            dpp, residency_.budget_bytes(), 1};
         // Keep the resident resolution through small zoom changes while the
         // camera center remains covered. Require a stable replacement choice.
         const auto desired = catalog_.select(DatasetKind::imagery, request);
@@ -64,8 +79,9 @@ class ImageryStream {
         if (!prepared_.empty() && retiring_.empty()) {
             const auto& current = catalog_.at(prepared_.begin()->first);
             const auto& bounds = *current.coverage;
-            const bool covered = lon >= bounds.west && lon <= bounds.east &&
-                                 lat >= bounds.south && lat <= bounds.north;
+            const auto& v = request.visible;
+            const bool covered = v.west >= bounds.west && v.east <= bounds.east &&
+                                 v.south >= bounds.south && v.north <= bounds.north;
             const double ratio = request.degrees_per_pixel / current.degrees_per_pixel;
             if (candidate != current.id &&
                 (now - candidate_since_ < std::chrono::seconds(1) ||
