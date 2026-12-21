@@ -9,6 +9,7 @@
 #include <nlohmann/json.hpp>
 #include <numbers>
 #include <stdexcept>
+#include <set>
 
 namespace earthforge {
 namespace {
@@ -40,6 +41,7 @@ struct Entry {
     fs::path path;
     GeographicExtent coverage;
     unsigned priority, minimum;
+    std::string credit;
 };
 struct Grid {
     fs::path path;
@@ -96,7 +98,7 @@ class TerrainPack final : public TerrainPackProviderIf {
         if (credit_.empty() || id_.empty())
             throw std::invalid_argument("Missing terrain provenance");
         if (m.at("schema") == 1) {
-            entries_.push_back({{}, extent(m), 0, 0});
+            entries_.push_back({{}, extent(m), 0, 0, credit_});
             return;
         }
         if ((m.at("schema") != 2 && m.at("schema") != 3) ||
@@ -109,11 +111,44 @@ class TerrainPack final : public TerrainPackProviderIf {
                 std::find(path.begin(), path.end(), "..") != path.end())
                 throw std::invalid_argument("Unsafe terrain child");
             entries_.push_back({path, extent(item), item.value("detail_level", 0u),
-                                item.value("minimum_zoom", 0u)});
+                                item.value("minimum_zoom", 0u), credit_});
         }
         std::stable_sort(entries_.begin(), entries_.end(),
                          [](const Entry& a, const Entry& b) { return a.priority > b.priority; });
     }
+    TerrainPack(const fs::path& root, HeightConversion convert)
+        : root_(fs::canonical(root)), id_("regional-terrain"), convert_(std::move(convert)) {
+        std::set<fs::path> packs;
+        for (const auto& directory : {root_, root_ / "map-packs", root_ / "maps/3d/packs"}) {
+            if (!fs::is_directory(directory))
+                continue;
+            const auto relative = fs::canonical(directory).lexically_relative(root_);
+            if (relative.empty() || *relative.begin() == "..")
+                continue;
+            for (const auto& item : fs::directory_iterator(directory)) {
+                const auto name = item.path().filename().string();
+                if (name.starts_with(".") || !name.ends_with("-terrain-active") ||
+                    !item.is_directory())
+                    continue;
+                const auto canonical = fs::canonical(item.path());
+                const auto local = canonical.lexically_relative(root_);
+                if (!local.empty() && *local.begin() != "..")
+                    packs.insert(canonical);
+            }
+        }
+        if (packs.size() > 128)
+            throw std::runtime_error("Too many regional terrain packs");
+        for (const auto& pack : packs) {
+            TerrainPack regional(pack, pack.filename().string(), {});
+            for (auto& entry : regional.entries_) {
+                entry.path = pack.lexically_relative(root_) / entry.path;
+                entries_.push_back(std::move(entry));
+            }
+        }
+        std::stable_sort(entries_.begin(), entries_.end(),
+                         [](const Entry& a, const Entry& b) { return a.priority > b.priority; });
+    }
+
     std::optional<Tile<TerrainGrid>> load(TileKey key, std::stop_token stop) override {
         return load_extent(tile_extent(key), key.level, stop);
     }
@@ -130,6 +165,7 @@ class TerrainPack final : public TerrainPackProviderIf {
         TerrainGrid result{33, 33, std::vector<double>(1089)};
         std::array<bool, 1089> filled{};
         unsigned remaining = 1089;
+        std::set<std::string> credits;
         for (const auto& entry : entries_) {
             if (stop.stop_requested())
                 return {};
@@ -162,10 +198,18 @@ class TerrainPack final : public TerrainPackProviderIf {
                     result.elevations_m[index] = *height;
                     filled[index] = true;
                     --remaining;
+                    credits.insert(entry.credit);
                 }
             }
-            if (!remaining && !stop.stop_requested())
-                return Tile<TerrainGrid>{id_, credit_, mesh, std::move(result)};
+            if (!remaining && !stop.stop_requested()) {
+                std::string attribution;
+                for (const auto& credit : credits) {
+                    if (!attribution.empty())
+                        attribution += " | ";
+                    attribution += credit;
+                }
+                return Tile<TerrainGrid>{id_, std::move(attribution), mesh, std::move(result)};
+            }
         }
         return {};
     }
@@ -174,6 +218,10 @@ class TerrainPack final : public TerrainPackProviderIf {
 std::unique_ptr<TerrainPackProviderIf> open_terrain_pack(const std::filesystem::path& root,
                                                      std::string id, HeightConversion convert) {
     return std::make_unique<TerrainPack>(root, std::move(id), std::move(convert));
+}
+std::unique_ptr<TerrainPackProviderIf> discover_terrain(
+    const std::filesystem::path& root, HeightConversion convert) {
+    return std::make_unique<TerrainPack>(root, std::move(convert));
 }
 FeatureLease load_building_tile(const std::filesystem::path& directory, std::string id,
                                 std::string_view tile_id, std::stop_token stop) {

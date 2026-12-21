@@ -35,4 +35,11 @@ class TerrainPackProviderIf : public TerrainProviderIf {
  */
 std::unique_ptr<TerrainPackProviderIf> open_terrain_pack(const std::filesystem::path& directory,
                                                      std::string id, HeightConversion convert = {});
+/** @brief Discover published regional terrain mosaics beneath an installed asset root.
+ * @param root Installed asset root.
+ * @param convert Explicit source datum conversion.
+ * @return Combined provider with a shared eight-grid cache.
+ */
+std::unique_ptr<TerrainPackProviderIf> discover_terrain(
+    const std::filesystem::path& root, HeightConversion convert = {});
 } // namespace earthforge
