@@ -7,6 +7,7 @@
 #include <mutex>
 #include <iostream>
 #include <atomic>
+#include <algorithm>
 #include <osgEarth/TileKey>
 #include <numbers>
 #include <utility>
@@ -16,7 +17,14 @@ namespace earthforge::detail {
  * Configure before opening; serialize reads to protect the provider cache.
  */
 class TerrainLayer final : public osgEarth::ElevationLayer {
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Winconsistent-missing-override"
+#endif
     META_LayerNoOptions(earthforge, TerrainLayer, osgEarth::ElevationLayer, earthforge_terrain);
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
 
   public:
     /** @brief Assign an immutable source before opening the layer.
@@ -29,6 +37,11 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
     }
 
   protected:
+    ~TerrainLayer() override {
+        std::cerr << "EarthForge terrain paging requests=" << requests_.load()
+                  << " valid=" << valid_.load() << " unavailable=" << unavailable_.load()
+                  << " cancelled=" << cancelled_.load() << " errors=" << errors_.load() << '\n';
+    }
     osgEarth::Status openImplementation() override {
         auto status = osgEarth::ElevationLayer::openImplementation();
         if (status.isError())
@@ -39,17 +52,30 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
 
     osgEarth::GeoHeightField createHeightFieldImplementation(
         const osgEarth::TileKey& key, osgEarth::ProgressCallback* progress) const override {
+        ++requests_;
         try {
         std::lock_guard lock(mutex_);
-        if (!source_ || (progress && progress->isCanceled()))
+        if (progress && progress->isCanceled()) {
+            ++cancelled_;
             return osgEarth::GeoHeightField::INVALID;
+        }
+        if (!source_) {
+            ++unavailable_;
+            return osgEarth::GeoHeightField::INVALID;
+        }
         const auto bounds = key.getExtent();
         constexpr double rad = std::numbers::pi / 180;
         auto tile = source_->load_extent(
             {{bounds.xMin() * rad, bounds.yMin() * rad},
              {bounds.xMax() * rad, bounds.yMax() * rad}}, key.getLOD());
-        if (!tile || (progress && progress->isCanceled()))
+        if (progress && progress->isCanceled()) {
+            ++cancelled_;
             return osgEarth::GeoHeightField::INVALID;
+        }
+        if (!tile) {
+            ++unavailable_;
+            return osgEarth::GeoHeightField::INVALID;
+        }
         const auto& grid = tile->content;
         osg::ref_ptr<osg::HeightField> field = new osg::HeightField;
         field->allocate(grid.columns, grid.rows);
@@ -57,8 +83,20 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
             for (unsigned col = 0; col < grid.columns; ++col)
                 field->setHeight(col, grid.rows - 1 - row,
                                  static_cast<float>(grid.elevations_m[row * grid.columns + col]));
-        return osgEarth::GeoHeightField(field.get(), bounds);
+        osgEarth::GeoHeightField result(field.get(), bounds);
+        if (result.valid()) {
+            if (++valid_ == 1) {
+                const auto [low, high] = std::minmax_element(
+                    grid.elevations_m.begin(), grid.elevations_m.end());
+                std::cerr << "EarthForge first valid terrain lod=" << key.getLOD()
+                          << " min_m=" << *low << " max_m=" << *high << '\n';
+            }
+        } else {
+            ++unavailable_;
+        }
+        return result;
         } catch (const std::exception& error) {
+            ++errors_;
             if (!reported_error_.exchange(true))
                 std::cerr << "EarthForge terrain paging error: " << error.what() << '\n';
             return osgEarth::GeoHeightField::INVALID;
@@ -67,6 +105,7 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
 
   private:
     mutable std::mutex mutex_;
+    mutable std::atomic<unsigned> requests_{0}, valid_{0}, unavailable_{0}, cancelled_{0}, errors_{0};
     mutable std::atomic<bool> reported_error_{false};
     std::unique_ptr<TerrainPackProviderIf> source_;
 };
