@@ -21,6 +21,7 @@
 #include <osgEarth/MapNode>
 #include <osgEarth/Terrain>
 #include <osgEarth/TerrainEngineNode>
+#include <osgEarth/VirtualProgram>
 #include <osgEarth/VisibleLayer>
 #include <stdexcept>
 #include <utility>
@@ -122,13 +123,6 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
     terrain.mergesPerFrame() = profile.merges_per_frame;
     options.terrain() = terrain;
     osg::ref_ptr<osgEarth::MapNode> map = new osgEarth::MapNode(options);
-    if (!map->open())
-        throw std::runtime_error("Asset map failed to open");
-    std::cerr << "EarthForge pager terrain_workers=" << profile.terrain_workers
-              << " node_workers=" << profile.node_workers
-              << " merges_per_frame=" << profile.merges_per_frame << '\n';
-    auto stream = std::make_shared<detail::ImageryStream>(
-        discover_imagery(root), *map->getMap(), profile.imagery_bytes);
     std::string terrain_credit;
     osg::ref_ptr<detail::TerrainLayer> elevation;
     if (enable_terrain) {
@@ -146,6 +140,27 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
         } else {
             std::cerr << "EarthForge no regional terrain packs discovered\n";
         }
+    }
+    // REX builds its root tiles synchronously during open.
+    if (!map->open() || !map->getTerrainEngine() || !map->getTerrain())
+        throw std::runtime_error("Asset map failed to open");
+    std::cerr << "EarthForge pager terrain_workers=" << profile.terrain_workers
+              << " node_workers=" << profile.node_workers
+              << " merges_per_frame=" << profile.merges_per_frame << '\n';
+    auto stream = std::make_shared<detail::ImageryStream>(
+        discover_imagery(root), *map->getMap(), profile.imagery_bytes);
+    if (elevation) {
+        // Shade the displaced surface before REX composites imagery (order 0.5).
+        auto* surface = map->getTerrainEngine()->getSurfaceStateSet();
+        osgEarth::VirtualProgram::getOrCreate(surface)->setFunction(
+            "earthforge_relief", R"glsl(
+                in vec3 vp_VertexView;
+                void earthforge_relief(inout vec4 color) {
+                    vec3 normal = normalize(cross(dFdx(vp_VertexView), dFdy(vp_VertexView)));
+                    float light = max(dot(normal, normalize(vec3(-1.0, 1.0, 1.0))), 0.0);
+                    color.rgb *= 0.45 + 1.5 * light;
+                }
+            )glsl", osgEarth::VirtualProgram::LOCATION_FRAGMENT_COLORING, 0.4f);
     }
     if (std::getenv("EARTHFORGE_WIREFRAME"))
         map->getOrCreateStateSet()->setAttributeAndModes(

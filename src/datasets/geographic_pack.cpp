@@ -165,6 +165,13 @@ class TerrainPack final : public TerrainPackProviderIf {
         }
         return {};
     }
+    std::vector<GeographicExtent> coverage() const {
+        std::vector<GeographicExtent> result;
+        result.reserve(entries_.size());
+        for (const auto& entry : entries_)
+            result.push_back(entry.coverage);
+        return result;
+    }
     std::string source_attribution() const override {
         std::set<std::string> credits;
         for (const auto& entry : entries_)
@@ -243,6 +250,11 @@ class TerrainPack final : public TerrainPackProviderIf {
     }
 };
 } // namespace
+std::vector<GeographicExtent> terrain_pack_coverage(const TerrainPackProviderIf& provider) {
+    if (const auto* pack = dynamic_cast<const TerrainPack*>(&provider))
+        return pack->coverage();
+    return {};
+}
 std::unique_ptr<TerrainPackProviderIf> open_terrain_pack(const std::filesystem::path& root,
                                                      std::string id, HeightConversion convert) {
     return std::make_unique<TerrainPack>(root, std::move(id), std::move(convert));

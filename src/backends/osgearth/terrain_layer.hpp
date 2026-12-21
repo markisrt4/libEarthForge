@@ -86,6 +86,18 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
         if (status.isError())
             return status;
         setProfile(osgEarth::Profile::create(osgEarth::Profile::GLOBAL_GEODETIC));
+        osgEarth::DataExtentList extents;
+        if (source_) {
+            constexpr double degrees = 180 / std::numbers::pi;
+            for (const auto& area : terrain_pack_coverage(*source_)) {
+                const auto [west, south] = area.southwest;
+                const auto [east, north] = area.northeast;
+                extents.emplace_back(osgEarth::GeoExtent(
+                    getProfile()->getSRS(), west * degrees, south * degrees,
+                    east * degrees, north * degrees));
+            }
+        }
+        setDataExtents(extents);
         return status;
     }
 

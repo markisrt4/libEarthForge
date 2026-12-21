@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <string_view>
+#include <vector>
 
 namespace earthforge {
 /** @brief Convert a source datum, WGS84 point in radians and source metres to
@@ -28,6 +29,11 @@ class TerrainPackProviderIf : public TerrainProviderIf {
     virtual std::optional<Tile<TerrainGrid>> load_extent(
         GeographicExtent extent, unsigned level, std::stop_token stop = {}) = 0;
 };
+
+/** @brief Return WGS84 pack footprints in radians, or an empty list for unknown coverage.
+ * @param provider Immutable terrain source.
+ */
+std::vector<GeographicExtent> terrain_pack_coverage(const TerrainPackProviderIf& provider);
 
 /** @brief Read a trusted, previously validated ORC relief pack (schema 1–3).
  * @param directory Immutable pack containing manifest.json for the provider lifetime.
