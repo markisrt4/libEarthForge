@@ -39,6 +39,9 @@ class ImageryLayers {
         osg::ref_ptr<osgEarth::GDALImageLayer> layer = new osgEarth::GDALImageLayer;
         layer->setName(name);
         layer->setURL(osgEarth::URI(url));
+        // Monolithic offline rasters can otherwise be decoded by each pager thread.
+        // Share one serialized GDAL driver per layer instead.
+        layer->setSingleThreaded(true);
         if (layer->open().isError())
             return false;
         layers_.emplace(id, layer);
