@@ -149,6 +149,18 @@ class TerrainPack final : public TerrainPackProviderIf {
                          [](const Entry& a, const Entry& b) { return a.priority > b.priority; });
     }
 
+    std::string source_attribution() const override {
+        std::set<std::string> credits;
+        for (const auto& entry : entries_)
+            credits.insert(entry.credit);
+        std::string result;
+        for (const auto& credit : credits) {
+            if (!result.empty())
+                result += " | ";
+            result += credit;
+        }
+        return result;
+    }
     std::optional<Tile<TerrainGrid>> load(TileKey key, std::stop_token stop) override {
         return load_extent(tile_extent(key), key.level, stop);
     }

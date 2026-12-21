@@ -2,6 +2,8 @@
 #include "imagery_layers.hpp"
 #include "imagery_prepare.hpp"
 #include "imagery_stream.hpp"
+#include "terrain_layer.hpp"
+#include <osgEarth/CachePolicy>
 #include "earthforge/datasets/imagery_catalog.hpp"
 #include "earthforge/datasets/residency_coordinator.hpp"
 #include <chrono>
@@ -75,7 +77,7 @@ std::unique_ptr<RendererIf> make_osgearth_scene(CreditSink credit, std::string s
     return detail::globe(std::move(credit), root.get(), world, embedded, true, toggle, layers);
 }
 std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string root,
-    double latitude, double longitude, double zoom, bool embedded, MemoryProfile profile) {
+    double latitude, double longitude, double zoom, bool embedded, MemoryProfile profile, bool enable_terrain, HeightConversion convert) {
     if (!profile.imagery_bytes || !profile.terrain_workers || !profile.node_workers ||
         !profile.merges_per_frame)
         throw std::invalid_argument("Invalid memory profile");
@@ -97,6 +99,23 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
               << " merges_per_frame=" << profile.merges_per_frame << '\n';
     auto stream = std::make_shared<detail::ImageryStream>(
         discover_imagery(root), *map->getMap(), profile.imagery_bytes);
+    std::string terrain_credit;
+    if (enable_terrain) {
+        auto provider = discover_terrain(root, std::move(convert));
+        terrain_credit = provider->source_attribution();
+        if (!terrain_credit.empty()) {
+            osg::ref_ptr<detail::TerrainLayer> elevation = new detail::TerrainLayer;
+            elevation->setName("EarthForge regional terrain");
+            elevation->setCachePolicy(osgEarth::CachePolicy::NO_CACHE);
+            elevation->set_source(std::move(provider));
+            if (elevation->open().isError())
+                throw std::runtime_error("EarthForge elevation layer failed to open");
+            map->getMap()->addLayer(elevation.get());
+            std::cerr << "EarthForge strict ellipsoid terrain enabled\n";
+        } else {
+            std::cerr << "EarthForge no regional terrain packs discovered\n";
+        }
+    }
     auto enumerate = [map]() {
         std::vector<NativeLayerState> result;
         for (unsigned i = 0; i < map->getMap()->getNumLayers(); ++i) {
@@ -107,10 +126,17 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
         }
         return result;
     };
-    auto attributed = [credit = std::move(credit), stream](std::string_view value) {
+    auto attributed = [credit = std::move(credit), stream, terrain_credit](std::string_view value) {
         if (credit) {
-            const auto& attribution = stream->attribution();
-            credit(value.empty() ? attribution : attribution + " | " + std::string(value));
+            std::string attribution = stream->attribution();
+            for (const auto part : {std::string_view(terrain_credit), value}) {
+                if (!part.empty()) {
+                    if (!attribution.empty())
+                        attribution += " | ";
+                    attribution += part;
+                }
+            }
+            credit(attribution);
         }
     };
     auto update = [stream](const MapCamera& pose, Viewport viewport) { stream->update(pose, viewport); };

@@ -1,6 +1,7 @@
 #pragma once
 #include "earthforge/interfaces/renderer_if.hpp"
 #include "earthforge/backends/memory_profile.hpp"
+#include "earthforge/datasets/terrain_pack.hpp"
 #include <functional>
 #include <memory>
 #include <span>
@@ -60,11 +61,13 @@ std::unique_ptr<RendererIf> make_osgearth_scene(CreditSink credit, std::string s
  * @param zoom Initial map zoom.
  * @param embedded Host owns graphics context.
  * @param profile Startup resource policy.
+ * @param enable_terrain Enable installed elevation packs.
+ * @param convert Explicit conversion for non-ellipsoid heights.
  * @return Renderer retaining prepared imagery for its lifetime.
  */
 std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string root,
     double latitude, double longitude, double zoom, bool embedded = false,
-    MemoryProfile profile = {});
+    MemoryProfile profile = {}, bool enable_terrain = false, HeightConversion convert = {});
 /** @brief Create a Cesium Native WGS84 globe with OpenSceneGraph drawing.
  * @param credit Required host attribution display.
  * @param embedded Use a current host GL context. Host presents each frame and outlives the

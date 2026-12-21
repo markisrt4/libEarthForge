@@ -41,6 +41,7 @@ struct Options {
     std::string backend, scenario;                  ///< Engine and optional offline paths.
     std::string boundaries = EARTHFORGE_BOUNDARIES; ///< Directory of attributed GeoJSON files.
     std::string earth_scene;
+    bool enable_terrain = false; ///< Enable strict installed elevation.
     std::string memory_profile_name = "balanced"; ///< Stream resource policy.
     std::string asset_root; ///< Installed imagery catalog root.
     bool explore = false;
@@ -80,6 +81,10 @@ Options parse(int argc, char** argv) {
         const std::string_view key(argv[i]);
         if (key == "--fit-display" || key == "--fixed-size") {
             options.fit_display = key == "--fit-display";
+            continue;
+        }
+        if (key == "--terrain") {
+            options.enable_terrain = true;
             continue;
         }
         if (key == "--explore") {
@@ -183,6 +188,8 @@ Options parse(int argc, char** argv) {
         (options.benchmark && options.frames > 18000))
         throw std::invalid_argument("Benchmark requires bounded frames or seconds; maximum 5000 "
                                     "entities, 300 seconds or 18000 frames");
+    if (options.enable_terrain && options.asset_root.empty())
+        throw std::invalid_argument("--terrain requires --asset-root");
     (void)earthforge::memory_profile(options.memory_profile_name);
     if (options.memory_profile_name != "balanced" && options.asset_root.empty())
         throw std::invalid_argument("--memory-profile requires --asset-root");
@@ -265,7 +272,7 @@ std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::str
     if (name == "osgearth" && !options.asset_root.empty())
         return make_osgearth_assets(credit, options.asset_root, options.latitude,
                                     options.longitude, options.zoom, true,
-                                    earthforge::memory_profile(options.memory_profile_name));
+                                    earthforge::memory_profile(options.memory_profile_name), options.enable_terrain);
     if (name == "osgearth")
         return earth_scene.empty() ? make_osgearth(credit, true)
                                    : make_osgearth_scene(credit, earth_scene, true);

@@ -15,6 +15,8 @@ using HeightConversion =
 /** @brief Terrain pack source supporting native geographic pager extents. */
 class TerrainPackProviderIf : public TerrainProviderIf {
   public:
+    /** @brief Combined source attribution, empty when no packs exist. */
+    virtual std::string source_attribution() const = 0;
     /** @brief Sample a complete north-first 33 by 33 geographic grid.
      * @param extent Non-wrapping WGS84 extent in radians.
      * @param level Requested detail level.

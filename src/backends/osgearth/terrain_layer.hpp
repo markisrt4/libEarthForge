@@ -5,6 +5,9 @@
 #include <osgEarth/Profile>
 #include <osgEarth/Progress>
 #include <mutex>
+#include <iostream>
+#include <atomic>
+#include <osgEarth/TileKey>
 #include <numbers>
 #include <utility>
 
@@ -36,6 +39,7 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
 
     osgEarth::GeoHeightField createHeightFieldImplementation(
         const osgEarth::TileKey& key, osgEarth::ProgressCallback* progress) const override {
+        try {
         std::lock_guard lock(mutex_);
         if (!source_ || (progress && progress->isCanceled()))
             return osgEarth::GeoHeightField::INVALID;
@@ -54,10 +58,16 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
                 field->setHeight(col, grid.rows - 1 - row,
                                  static_cast<float>(grid.elevations_m[row * grid.columns + col]));
         return osgEarth::GeoHeightField(field.get(), bounds);
+        } catch (const std::exception& error) {
+            if (!reported_error_.exchange(true))
+                std::cerr << "EarthForge terrain paging error: " << error.what() << '\n';
+            return osgEarth::GeoHeightField::INVALID;
+        }
     }
 
   private:
     mutable std::mutex mutex_;
+    mutable std::atomic<bool> reported_error_{false};
     std::unique_ptr<TerrainPackProviderIf> source_;
 };
 } // namespace earthforge::detail
