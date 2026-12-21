@@ -40,10 +40,11 @@ class ImageryLayers {
      * @param id Stable resource identity.
      * @param image Prepared VRT retained through native layer destruction.
      * @param name Display name including attribution.
+     * @param finer Number of attached detail layers to keep above this source.
      * @return True if a new layer was attached.
      */
     bool attach(const std::string& id, const std::shared_ptr<PreparedImagery>& image,
-                const std::string& name) {
+                const std::string& name, unsigned finer = 0) {
         if (id.empty() || !image || image->vrt.empty() || layers_.contains(id))
             return false;
         osg::ref_ptr<osgEarth::GDALImageLayer> layer = new osgEarth::GDALImageLayer;
@@ -58,7 +59,10 @@ class ImageryLayers {
             return false;
         layer->setVisible(visible_);
         layers_.emplace(id, layer);
-        map_->addLayer(layer.get());
+        if (finer)
+            map_->insertLayer(layer.get(), map_->getNumLayers() - finer);
+        else
+            map_->addLayer(layer.get());
         return true;
     }
 

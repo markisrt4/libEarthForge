@@ -23,6 +23,7 @@ struct AssetSelection {
     double degrees_per_pixel;       ///< Desired angular sampling interval.
     std::uint64_t budget_bytes;     ///< Estimated decoded resource budget.
     std::size_t max_assets;          ///< Maximum number of selected resources.
+    std::string fallback_id{}; ///< Optional pinned asset from this catalog.
 };
 
 /** @brief One local asset with provenance and relative path under a trusted root. */
@@ -64,6 +65,12 @@ class Catalog {
      * @return Owned metadata, or null if no suitable image exists.
      */
     std::optional<Dataset> take_world_image(std::uint64_t budget);
+
+    /** @brief Find the cheapest installed statewide Michigan overview.
+     * @param budget Available decoded bytes.
+     * @return Borrowed metadata or null if absent.
+     */
+    const Dataset* michigan_overview(std::uint64_t budget) const;
 
     /** @brief Select intersecting assets closest to requested sampling resolution.
      * @param kind Required asset category.

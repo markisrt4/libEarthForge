@@ -369,7 +369,8 @@ void probe_gpu(Viewport size) {
         throw std::runtime_error("GPU pixel probe GL error " + std::to_string(status));
     probe_pixels(size, pixels.data(), true, "gpu");
 }
-void paint_gpu(Viewport size, bool controls, const LayerPanel* panel, bool explore) {
+void paint_gpu(Viewport size, bool controls, const LayerPanel* panel, bool explore,
+               std::array<std::string, 3> readout = {}) {
     using Enum = unsigned int;
     using Bool = unsigned char;
     auto get = [](const char* name) {
@@ -404,7 +405,7 @@ void paint_gpu(Viewport size, bool controls, const LayerPanel* panel, bool explo
     mask(0, 0, 0, 1);
     color(0, 0, 0, 1);
     clear(color_buffer);
-    if (controls || (panel && panel->open)) {
+    if (controls || (panel && panel->open) || !readout.front().empty()) {
         enable(scissor_test);
         mask(1, 1, 1, 1);
 #ifdef EARTHFORGE_UI_FREETYPE
@@ -426,6 +427,17 @@ void paint_gpu(Viewport size, bool controls, const LayerPanel* panel, bool explo
             paint_controls(size, fill, explore);
         if (panel)
             panel->paint(size, fill);
+        if (!readout.front().empty()) {
+            const int width = int(size.width_px);
+            const bool compact = width < 1080;
+            const int height = compact ? 62 : 34;
+            const int y = int(size.height_px) - height;
+            fill(SDL_Rect{0, y, width, height}, 18, 28, 40);
+            paint_panel_text(readout[0], 8, y + 10, 380, fill);
+            paint_panel_text(readout[1], 380, y + 10, 740, fill);
+            paint_panel_text(readout[2], compact ? 8 : 740, y + (compact ? 38 : 10),
+                             width - 4, fill);
+        }
     }
     color(old_color[0], old_color[1], old_color[2], old_color[3]);
     mask(old_mask[0], old_mask[1], old_mask[2], old_mask[3]);
@@ -1130,8 +1142,27 @@ void run(Options options) {
         const auto render_end = Clock::now();
         auto ui_end = render_end;
         if (globe) {
-            if (options.touch_controls || layer_panel.open)
-                paint_gpu(size, options.touch_controls, &layer_panel, options.explore);
+            const auto view = camera->view();
+            const auto flight = camera->flight_view();
+            const auto point = flight ? flight->eye : view.center;
+            constexpr double degrees = 180.0 / std::numbers::pi;
+            char position[128];
+            std::snprintf(position, sizeof(position), "Lat %.5f  Lon %.5f",
+                          point.latitude_rad * degrees, point.longitude_rad * degrees);
+            char zoom[48];
+            std::snprintf(zoom, sizeof(zoom), "Zoom %.2f  Alt ", view.zoom_level);
+            const auto surface = renderer->surface_readout();
+            const auto altitude = surface
+                ? std::to_string(std::lround(surface->altitude_m)) + " m"
+                : std::string("--");
+            std::string imagery = "unavailable";
+            for (const auto& layer : renderer->native_layers()) {
+                constexpr std::string_view prefix = "Satellite / ";
+                if (layer.name.starts_with(prefix))
+                    imagery = layer.name.substr(prefix.size());
+            }
+            paint_gpu(size, options.touch_controls, &layer_panel, options.explore,
+                      {position, zoom + altitude, "Imagery " + imagery});
             ui_end = Clock::now();
             SDL_GL_SwapWindow(window.get());
         }

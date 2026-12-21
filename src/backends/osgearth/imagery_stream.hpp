@@ -9,13 +9,15 @@
 #include <cmath>
 #include <iostream>
 #include <numbers>
+#include <set>
 
 namespace earthforge::detail {
-/** @brief Single-layer map imagery streaming on the render thread.
+/** @brief Regional map imagery streaming on the render thread.
  * Retain prepared VRTs until detached layer objects expire. Backend caches
  * may outlive layer objects; estimated accounting is not a process RSS cap.
  */
 class ImageryStream {
+    static constexpr std::size_t working_set = 5; // Overview plus four detail regions.
   public:
     /** @brief Construct a bounded imagery stream.
      * @param catalog Owned immutable catalog.
@@ -24,7 +26,7 @@ class ImageryStream {
      */
     ImageryStream(Catalog catalog, osgEarth::Map& map, std::uint64_t budget)
         : catalog_(std::move(catalog)), residency_(budget), base_(map), layers_(map),
-          executor_(prepare_imagery, 1) {
+          executor_(prepare_imagery, working_set) {
         // Keep at most one small world image beneath replaceable satellite layers.
         if (auto world = catalog_.take_world_image(std::min<std::uint64_t>(budget / 4, 8u << 20))) {
             try {
@@ -37,6 +39,8 @@ class ImageryStream {
                 std::cerr << "EarthForge world image unavailable: " << e.what() << '\n';
             }
         }
+        if (auto* overview = catalog_.michigan_overview(residency_.budget_bytes()))
+            overview_ = overview->id;
         std::cerr << "EarthForge imagery stream initialized; budget_bytes=" << budget << '\n';
     }
 
@@ -79,70 +83,69 @@ class ImageryStream {
         const AssetSelection request{
             {wraps ? -180.0 : lon - dx, std::max(-90.0, lat - dy),
              wraps ? 180.0 : lon + dx, std::min(90.0, lat + dy)},
-            dpp, residency_.budget_bytes(), 1};
-        // Keep the resident resolution through small zoom changes while the
-        // camera center remains covered. Require a stable replacement choice.
-        const auto desired = catalog_.select(DatasetKind::imagery, request);
-        const std::string candidate = desired.empty() ? std::string{} : desired.front()->id;
-        if (candidate != candidate_) {
-            candidate_ = candidate;
-            candidate_since_ = now;
-        }
-        if (!prepared_.empty() && retiring_.empty()) {
-            const auto& current = catalog_.at(prepared_.begin()->first);
-            const auto& bounds = *current.coverage;
-            const auto& v = request.visible;
-            const bool covered = v.west >= bounds.west && v.east <= bounds.east &&
-                                 v.south >= bounds.south && v.north <= bounds.north;
-            const double ratio = request.degrees_per_pixel / current.degrees_per_pixel;
-            if (candidate != current.id &&
-                (now - candidate_since_ < std::chrono::seconds(1) ||
-                 (covered && ratio >= 0.5 && ratio <= 2.0)))
-                return;
-        }
+            dpp, residency_.budget_bytes(), working_set, overview_};
         auto plan = coordinator_.reconcile(residency_, catalog_, DatasetKind::imagery, request);
         for (const auto& id : plan.release) {
-            std::cerr << "EarthForge imagery release: " << id
-                      << " replacement=" << (candidate.empty() ? "none" : candidate) << '\n';
             executor_.cancel(id);
             if (prepared_.contains(id)) {
                 retiring_.emplace(id, layers_.detach(id));
-                attribution_.clear();
             }
         }
         for (auto& asset : plan.load) {
             const auto id = asset.id;
-            if (!retiring_.empty() || !prepared_.empty() ||
-                !executor_.submit(std::move(asset)))
+            if (!executor_.submit(std::move(asset)))
                 residency_.retired(id);
             else {
-                loading_ = true;
                 std::cerr << "EarthForge imagery requested: " << id << '\n';
             }
         }
-        if (auto done = executor_.poll()) {
-            loading_ = false;
+        while (auto done = executor_.poll()) {
             const auto& id = done->id;
             if (!done->resource || residency_.phase(id) != ResidencyPhase::loading) {
                 std::cerr << "EarthForge imagery preparation failed or cancelled: " << id << '\n';
                 done->resource.reset();
                 residency_.retired(id);
-                return;
+                continue;
             }
             auto prepared = std::static_pointer_cast<PreparedImagery>(done->resource);
             const auto& asset = catalog_.at(id);
-            if (!layers_.attach(id, prepared, asset.attribution)) {
+            // The stream owns the map's top layer range. Preserve coarse-to-fine
+            // compositing regardless of worker completion order.
+            unsigned finer = 0;
+            for (const auto& [key, image] : prepared_) {
+                if (!retiring_.contains(key) && key != overview_ &&
+                    (id == overview_ || catalog_.at(key).degrees_per_pixel < asset.degrees_per_pixel))
+                    ++finer;
+            }
+            if (!layers_.attach(id, prepared, asset.attribution, finer)) {
                 std::cerr << "EarthForge imagery attachment failed: " << id << '\n';
                 prepared.reset();
                 done->resource.reset();
                 residency_.retired(id);
-                return;
+                continue;
             }
             prepared_.emplace(id, std::move(prepared));
             residency_.loaded(id);
-            attribution_ = asset.attribution;
             std::cerr << "EarthForge resident imagery: " << id
                       << " estimated_bytes=" << residency_.used_bytes() << '\n';
+        }
+        loading_ = false;
+        covered_ = false;
+        for (const auto* asset : catalog_.select(DatasetKind::imagery, request))
+            loading_ |= residency_.phase(asset->id) != ResidencyPhase::resident;
+        std::set<std::string> credits;
+        attribution_.clear();
+        for (const auto& [key, image] : prepared_) {
+            if (retiring_.contains(key))
+                continue;
+            const auto& asset = catalog_.at(key);
+            const auto& b = *asset.coverage;
+            covered_ |= b.west <= lon && lon <= b.east && b.south <= lat && lat <= b.north;
+            if (credits.insert(asset.attribution).second) {
+                if (!attribution_.empty())
+                    attribution_ += " | ";
+                attribution_ += asset.attribution;
+            }
         }
     }
 
@@ -152,9 +155,9 @@ class ImageryStream {
     std::string status() const {
         if (!enabled())
             return "off";
-        if (layers_.attached())
-            return "visible";
-        return loading_ ? "loading" : "unavailable here";
+        if (loading_)
+            return covered_ ? "visible + loading" : "loading";
+        return covered_ ? "visible" : "unavailable here";
     }
 
     /** @brief Current imagery attribution. */
@@ -176,8 +179,8 @@ class ImageryStream {
     ImageryLayers layers_;
     ResourceExecutor executor_;
     std::string attribution_;
-    std::string candidate_;
-    std::chrono::steady_clock::time_point candidate_since_{};
+    std::string overview_;
+    bool covered_ = false;
     std::chrono::steady_clock::time_point next_{};
 };
 } // namespace earthforge::detail

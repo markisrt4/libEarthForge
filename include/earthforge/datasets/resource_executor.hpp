@@ -7,6 +7,8 @@
 #include <mutex>
 #include <stop_token>
 #include <thread>
+#include <algorithm>
+#include <vector>
 
 namespace earthforge {
 /** @brief CPU-side prepared resource; graphics ownership stays on the coordinator thread. */
@@ -14,7 +16,7 @@ using PreparedResource = std::shared_ptr<void>;
 /** @brief Prepare one resource cooperatively; null indicates failure. */
 using ResourcePrepare = std::function<PreparedResource(const Dataset&, std::stop_token)>;
 
-/** @brief Bounded single-worker preparation queue.
+/** @brief Bounded multi-worker preparation queue.
  * Poll completions on the coordinator thread. Cancellation does not return
  * residency capacity until the completion has been consumed and discarded.
  */
@@ -26,24 +28,27 @@ class ResourceExecutor {
         PreparedResource resource; ///< Null on failure or cancellation.
     };
 
-    /** @brief Start a worker with a bounded outstanding request count.
+    /** @brief Start up to two workers with a bounded outstanding request count.
      * @param prepare Thread-safe CPU-only preparation callback.
      * @param capacity Maximum queued, running and completed requests combined.
      */
     ResourceExecutor(ResourcePrepare prepare, std::size_t capacity)
-        : prepare_(std::move(prepare)), capacity_(capacity),
-          worker_([this](std::stop_token stop) { run(stop); }) {}
+        : prepare_(std::move(prepare)), capacity_(capacity) {
+        for (std::size_t i = 0; i < std::min<std::size_t>(2, capacity); ++i)
+            workers_.emplace_back([this](std::stop_token stop) { run(stop); });
+    }
 
     /** @brief Cancel all work and join before destroying callback or results. */
     ~ResourceExecutor() {
-        worker_.request_stop();
+        for (auto& worker : workers_)
+            worker.request_stop();
         {
             std::lock_guard lock(mutex_);
             for (auto& [id, source] : active_)
                 source.request_stop();
         }
         ready_.notify_all();
-        worker_.join();
+        workers_.clear();
     }
 
     /** @brief Submit a reserved resource.
@@ -125,6 +130,6 @@ class ResourceExecutor {
     std::map<std::string, std::stop_source> active_;
     std::deque<Job> queue_;
     std::deque<Completion> completed_;
-    std::jthread worker_;
+    std::vector<std::jthread> workers_;
 };
 } // namespace earthforge

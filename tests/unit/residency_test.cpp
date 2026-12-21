@@ -1,5 +1,7 @@
 #include "earthforge/datasets/residency.hpp"
 #include "earthforge/datasets/resource_executor.hpp"
+#include "earthforge/datasets/residency_coordinator.hpp"
+#include <atomic>
 #include <chrono>
 #include <stdexcept>
 
@@ -9,8 +11,106 @@ void check(bool value) {
     if (!value)
         throw std::runtime_error("Residency invariant failed");
 }
+void transitions() {
+    const auto source = std::filesystem::absolute(__FILE__);
+    Dataset overview{"overview", "credit", DatasetKind::imagery, source.filename()};
+    overview.coverage = AssetCoverage{-91, 41, -82, 49};
+    overview.degrees_per_pixel = 1;
+    overview.decoded_bytes = 20;
+    auto coarse = overview;
+    coarse.id = "coarse";
+    coarse.coverage = AssetCoverage{-86, 42, -83, 45};
+    coarse.degrees_per_pixel = 0.1;
+    coarse.decoded_bytes = 40;
+    auto fine = coarse;
+    fine.id = "fine";
+    fine.degrees_per_pixel = 0.01;
+    Catalog catalog(source.parent_path(), {overview, coarse, fine});
+    check(!catalog.michigan_overview(19));
+    check(catalog.michigan_overview(20) == &catalog.at("overview"));
+    auto adjacent = fine;
+    adjacent.id = "adjacent";
+    adjacent.coverage = AssetCoverage{-83, 42, -81, 45};
+    Catalog neighbors(source.parent_path(), {overview, coarse, fine, adjacent});
+    const auto selected = neighbors.select(DatasetKind::imagery,
+        {{-85, 43, -82, 44}, 0.01, 100, 5, "overview"});
+    check(selected.size() == 3 && selected[0]->id == "overview" &&
+          selected[1]->id == "fine" && selected[2]->id == "adjacent");
+    for (auto budget : {60u, 100u}) {
+        Residency residency(budget);
+        ResidencyCoordinator coordinator;
+        AssetSelection view{{-85, 43, -84, 44}, 0.1, budget, 2, "overview"};
+        auto step = [&] {
+            return coordinator.reconcile(residency, catalog, DatasetKind::imagery, view);
+        };
+        auto initial = step();
+        check(initial.load.size() == 2 && initial.load.front().id == "overview");
+        check(residency.loaded("overview") && residency.loaded("coarse"));
+        view.degrees_per_pixel = 0.01;
+        auto zoom = step();
+        if (budget == 60) {
+            check(zoom.load.empty() && zoom.release == std::vector<std::string>{"coarse"});
+            check(step().load.empty() && residency.used_bytes() == 60);
+            check(residency.phase("overview") == ResidencyPhase::resident);
+            residency.retired("coarse");
+            zoom = step();
+        } else {
+            check(zoom.release.empty() && step().release.empty());
+            check(residency.phase("coarse") == ResidencyPhase::resident);
+        }
+        check(zoom.load.size() == 1 && zoom.load.front().id == "fine");
+        check(residency.used_bytes() == budget);
+        check(residency.loaded("fine"));
+        if (budget == 100) {
+            check(step().release == std::vector<std::string>{"coarse"});
+            residency.retired("coarse");
+        }
+        view.visible = {1, 1, 2, 2};
+        check(step().release == std::vector<std::string>{"fine"});
+        residency.retired("fine");
+        check(residency.used_bytes() == 20);
+        view.visible = {-85, 43, -84, 44};
+        check(step().load.size() == 1);
+        view.visible = {1, 1, 2, 2};
+        check(step().release == std::vector<std::string>{"fine"});
+        check(!residency.loaded("fine") && residency.used_bytes() == 60);
+        residency.retired("fine");
+    }
+}
+
+void concurrent_preparation() {
+    std::atomic<int> started{0};
+    std::atomic<bool> finish{false};
+    ResourceExecutor pool([&](const Dataset&, std::stop_token stop) -> PreparedResource {
+        ++started;
+        while (!finish && !stop.stop_requested())
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return std::make_shared<int>(42);
+    }, 2);
+    Dataset first{"first", "credit", DatasetKind::imagery, "first"};
+    Dataset second{"second", "credit", DatasetKind::imagery, "second"};
+    check(pool.submit(first) && !pool.submit(first) && pool.submit(second));
+    check(!pool.submit(Dataset{"third", "credit", DatasetKind::imagery, "third"}));
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (started < 2 && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    check(started == 2);
+    pool.cancel(first.id);
+    finish = true;
+    int completed = 0;
+    while (completed < 2 && std::chrono::steady_clock::now() < deadline) {
+        if (auto result = pool.poll()) {
+            check(bool(result->resource) == (result->id == second.id));
+            ++completed;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    check(completed == 2);
+}
 } // namespace
 int main() {
+    transitions();
+    concurrent_preparation();
     Dataset a{"a", "credit", DatasetKind::imagery, "a"};
     Dataset b{"b", "credit", DatasetKind::imagery, "b"};
     a.decoded_bytes = 80;

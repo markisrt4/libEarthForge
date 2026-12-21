@@ -52,16 +52,42 @@ std::optional<Dataset> Catalog::take_world_image(std::uint64_t budget) {
     return {};
 }
 
+const Dataset* Catalog::michigan_overview(std::uint64_t budget) const {
+    const Dataset* best = nullptr;
+    for (const auto& [id, file] : files_) {
+        if (file.kind != DatasetKind::imagery || !file.coverage || !file.decoded_bytes ||
+            file.decoded_bytes > budget || file.degrees_per_pixel <= 0)
+            continue;
+        // Recognize statewide packs by Lower and Upper Peninsula coverage,
+        // independent of the installed ORC directory name. Exclude global maps.
+        const auto& b = *file.coverage;
+        if (b.west <= -89 && b.east >= -83 && b.south <= 42 && b.north >= 47 &&
+            b.east - b.west < 20 && b.north - b.south < 15 &&
+            (!best || file.decoded_bytes < best->decoded_bytes))
+            best = &file;
+    }
+    return best;
+}
+
 std::vector<const Dataset*> Catalog::select(DatasetKind kind,
                                             const AssetSelection& request) const {
     if (!valid(request.visible) || !std::isfinite(request.degrees_per_pixel) ||
         request.degrees_per_pixel <= 0)
         throw std::invalid_argument("Invalid geographic selection");
     std::vector<const Dataset*> candidates;
+    std::vector<const Dataset*> result;
+    auto remaining = request.budget_bytes;
+    if (!request.fallback_id.empty() && request.max_assets) {
+        const auto& base = at(request.fallback_id);
+        if (base.kind == kind && base.decoded_bytes && base.decoded_bytes <= remaining) {
+            result.push_back(&base);
+            remaining -= base.decoded_bytes;
+        }
+    }
     const auto& v = request.visible;
     for (const auto& [id, file] : files_) {
-        if (file.kind != kind || !file.coverage || file.degrees_per_pixel <= 0 ||
-            file.decoded_bytes == 0 || file.decoded_bytes > request.budget_bytes)
+        if (id == request.fallback_id || file.kind != kind || !file.coverage ||
+            file.degrees_per_pixel <= 0 || !file.decoded_bytes || file.decoded_bytes > remaining)
             continue;
         const auto& b = *file.coverage;
         if (b.west < v.east && b.east > v.west && b.south < v.north && b.north > v.south)
@@ -75,11 +101,14 @@ std::vector<const Dataset*> Catalog::select(DatasetKind kind,
             ((v.east - v.west) * (v.north - v.south));
         const double resolution =
             std::abs(std::log(d->degrees_per_pixel) - std::log(request.degrees_per_pixel));
-        // Single-resource views penalize incomplete coverage; multi-resource
-        // selection retains its existing resolution ordering.
-        return request.max_assets == 1
-            ? resolution - 2.0 * std::log(std::max(fraction, 1e-12))
-            : resolution;
+        if (request.max_assets == 1)
+            return resolution - 2.0 * std::log(std::max(fraction, 1e-12));
+        if (kind != DatasetKind::imagery)
+            return resolution;
+        const double x = (v.west + v.east) / 2;
+        const double y = (v.south + v.north) / 2;
+        const bool centered = b.west <= x && x <= b.east && b.south <= y && y <= b.north;
+        return resolution - 0.5 * std::log(std::max(fraction, 1e-12)) - (centered ? 1.0 : 0.0);
     };
     std::sort(candidates.begin(), candidates.end(), [&](const Dataset* a, const Dataset* b) {
         if (score(a) != score(b))
@@ -88,11 +117,20 @@ std::vector<const Dataset*> Catalog::select(DatasetKind kind,
             return a->priority > b->priority;
         return a->id < b->id;
     });
-    std::vector<const Dataset*> result;
-    auto remaining = request.budget_bytes;
     for (const auto* file : candidates) {
         if (result.size() == request.max_assets)
             break;
+        // Avoid spending detail slots on multiple resolutions of the same view.
+        if (kind == DatasetKind::imagery && std::any_of(result.begin(), result.end(),
+                [&](const Dataset* selected) {
+                    if (selected->id == request.fallback_id)
+                        return false;
+                    const auto& a = *selected->coverage;
+                    const auto& b = *file->coverage;
+                    return a.west <= std::max(v.west, b.west) && a.east >= std::min(v.east, b.east) &&
+                           a.south <= std::max(v.south, b.south) && a.north >= std::min(v.north, b.north);
+                }))
+            continue;
         if (file->decoded_bytes <= remaining) {
             result.push_back(file);
             remaining -= file->decoded_bytes;

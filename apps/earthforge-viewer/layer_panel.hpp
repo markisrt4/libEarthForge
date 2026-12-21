@@ -25,7 +25,7 @@ struct LayerPanel {
     /// @return Panel rectangle in pixels.
     static SDL_Rect bounds(Viewport size) {
         return {8, 8, std::max(0, std::min(420, int(size.width_px) - 158)),
-                std::max(0, int(size.height_px) - 16)};
+                std::max(0, int(size.height_px) - (size.width_px < 1080 ? 78 : 50))};
     }
     /// Row height in framebuffer pixels.
     static constexpr int row_height = 44;

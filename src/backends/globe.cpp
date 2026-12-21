@@ -201,8 +201,9 @@ class Globe final : public RendererIf, public CameraIf {
             elevation_.sample ? elevation_.sample(point, level) : Surface{0.0, {}, 1};
         previous_floor_ = ground.floor(previous_floor_);
         const double lift = Surface::lift(previous_floor_, altitude, margin);
-        if (elevation_.sample)
-            readout_ = SurfaceReadout{altitude + lift, ground.mesh, ground.source, ground.scale};
+        readout_ = elevation_.sample
+            ? SurfaceReadout{altitude + lift, ground.mesh, ground.source, ground.scale}
+            : SurfaceReadout{altitude + lift, {}, {}, 1.0};
         return lift;
     }
 
@@ -214,6 +215,8 @@ class Globe final : public RendererIf, public CameraIf {
         if (flight_) {
             const auto& f = *flight_;
             const double lift = elevation_.sample ? protect(f.eye, 15, f.altitude_m, 20) : 0;
+            if (!elevation_.sample)
+                readout_ = SurfaceReadout{f.altitude_m, {}, {}, 1.0};
             const auto eye = project_(f.eye, f.altitude_m + lift);
             auto vertical = project_(f.eye, 100) - project_(f.eye, 0);
             vertical.normalize();
@@ -472,8 +475,14 @@ class Globe final : public RendererIf, public CameraIf {
             total += std::chrono::duration<double>(now - stage).count();
             stage = now;
         };
-        if (update_ && !flight_)
-            update_(pose_, size);
+        if (update_) {
+            auto view = pose_;
+            if (flight_) {
+                view.center = flight_->eye;
+                view.bearing_rad = flight_->heading_rad;
+            }
+            update_(view, size);
+        }
         measure(timings_.camera_s);
         viewer_.advance();
         viewer_.eventTraversal();
