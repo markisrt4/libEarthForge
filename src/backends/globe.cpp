@@ -36,9 +36,10 @@ class Globe final : public RendererIf, public CameraIf {
      */
     Globe(CreditSink credit, osg::ref_ptr<osg::Node> surface, Project project, bool embedded,
           bool modern_gl, std::function<bool(unsigned)> toggle,
-          std::function<std::vector<NativeLayerState>()> layers)
+          std::function<std::vector<NativeLayerState>()> layers,
+          std::function<void(const MapCamera&, Viewport)> update)
         : credit_(std::move(credit)), project_(project), embedded_(embedded), modern_gl_(modern_gl),
-          toggle_(std::move(toggle)), layers_(std::move(layers)) {
+          toggle_(std::move(toggle)), layers_(std::move(layers)), update_(std::move(update)) {
         if (!credit_)
             throw std::invalid_argument("Missing globe credit sink");
         osg::ref_ptr<osg::Group> root = new osg::Group;
@@ -108,6 +109,7 @@ class Globe final : public RendererIf, public CameraIf {
         viewer_.setSceneData(nullptr);
         toggle_ = {};
         layers_ = {};
+        update_ = {};
     }
 
     std::optional<GlobeStatistics> globe_statistics() const noexcept override {
@@ -383,6 +385,8 @@ class Globe final : public RendererIf, public CameraIf {
             total += std::chrono::duration<double>(now - stage).count();
             stage = now;
         };
+        if (update_ && !flight_)
+            update_(pose_, size);
         orient(size);
         measure(timings_.camera_s);
         update_geography();
@@ -485,6 +489,7 @@ class Globe final : public RendererIf, public CameraIf {
     bool modern_gl_;
     std::function<bool(unsigned)> toggle_;
     std::function<std::vector<NativeLayerState>()> layers_;
+    std::function<void(const MapCamera&, Viewport)> update_;
     std::optional<FlightView> flight_;
     MapCamera pose_{{}, 1, 0, 0};
     Viewport size_{};
@@ -502,8 +507,9 @@ class Globe final : public RendererIf, public CameraIf {
 std::unique_ptr<RendererIf> globe(CreditSink credit, osg::ref_ptr<osg::Node> surface,
                                   Project project, bool embedded, bool modern_gl,
                                   std::function<bool(unsigned)> toggle,
-                                  std::function<std::vector<NativeLayerState>()> layers) {
+                                  std::function<std::vector<NativeLayerState>()> layers,
+          std::function<void(const MapCamera&, Viewport)> update) {
     return std::make_unique<Globe>(std::move(credit), surface, project, embedded, modern_gl,
-                                   std::move(toggle), std::move(layers));
+                                   std::move(toggle), std::move(layers), std::move(update));
 }
 } // namespace earthforge::detail

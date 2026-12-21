@@ -13,10 +13,12 @@ using Project = osg::Vec3d (*)(GeographicPoint, double height_m);
  * @param modern_gl Enable modern OpenGL state handling.
  * @param toggle Optional native layer visibility callback.
  * @param layers Optional native layer enumeration callback.
+ * @param update Optional render-thread camera update callback.
  * @return A renderer owned by the calling thread.
  */
 std::unique_ptr<RendererIf> globe(CreditSink credit, osg::ref_ptr<osg::Node> surface,
                                   Project project, bool embedded, bool modern_gl = false,
                                   std::function<bool(unsigned)> toggle = {},
-                                  std::function<std::vector<NativeLayerState>()> layers = {});
+                                  std::function<std::vector<NativeLayerState>()> layers = {},
+                                  std::function<void(const MapCamera&, Viewport)> update = {});
 } // namespace earthforge::detail
