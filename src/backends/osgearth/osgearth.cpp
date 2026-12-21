@@ -1,4 +1,5 @@
 #include "../globe.hpp"
+#include "imagery_layers.hpp"
 #include <iostream>
 #include <numbers>
 #include <osgDB/ReadFile>

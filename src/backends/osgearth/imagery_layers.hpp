@@ -1,0 +1,65 @@
+#pragma once
+#include <map>
+#include <string>
+#include <osg/ref_ptr>
+#include <osgEarth/GDAL>
+#include <osgEarth/Map>
+
+namespace earthforge::detail {
+/** @brief Own dynamically attached, georeferenced imagery layers on the render thread.
+ * Input URLs must reference prepared georeferenced rasters or VRTs.
+ * The map must outlive this adapter. Removal detaches map ownership but does
+ * not prove that asynchronous pager or graphics caches have released memory.
+ */
+class ImageryLayers {
+  public:
+    /** @brief Bind the adapter to an existing map.
+     * @param map Map retained for the adapter lifetime.
+     */
+    explicit ImageryLayers(osgEarth::Map& map) : map_(&map) {}
+    ImageryLayers(const ImageryLayers&) = delete;
+    ImageryLayers& operator=(const ImageryLayers&) = delete;
+
+    /** @brief Detach all managed layers before releasing the map. */
+    ~ImageryLayers() {
+        for (const auto& entry : layers_)
+            map_->removeLayer(entry.second.get());
+    }
+
+    /** @brief Attach a prepared imagery source.
+     * @param id Stable resource identity.
+     * @param url Georeferenced raster URL.
+     * @param name Display name including attribution.
+     * @return True if a new layer was attached.
+     */
+    bool attach(const std::string& id, const std::string& url, const std::string& name) {
+        if (id.empty() || url.empty() || layers_.contains(id))
+            return false;
+        osg::ref_ptr<osgEarth::GDALImageLayer> layer = new osgEarth::GDALImageLayer;
+        layer->setName(name);
+        layer->setURL(osgEarth::URI(url));
+        if (layer->open().isError())
+            return false;
+        layers_.emplace(id, layer);
+        map_->addLayer(layer.get());
+        return true;
+    }
+
+    /** @brief Detach a layer and drop adapter ownership.
+     * @param id Resource identity.
+     * @return True if a managed layer was detached, not a memory retirement acknowledgement.
+     */
+    bool detach(const std::string& id) {
+        const auto it = layers_.find(id);
+        if (it == layers_.end())
+            return false;
+        map_->removeLayer(it->second.get());
+        layers_.erase(it);
+        return true;
+    }
+
+  private:
+    osg::ref_ptr<osgEarth::Map> map_;
+    std::map<std::string, osg::ref_ptr<osgEarth::GDALImageLayer>> layers_;
+};
+} // namespace earthforge::detail
