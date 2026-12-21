@@ -190,8 +190,12 @@ class Globe final : public RendererIf, public CameraIf {
         }
         const auto level = static_cast<unsigned>(std::clamp(pose_.zoom_level, 0.0, 15.0));
         const auto height = elevation_ ? elevation_(pose_.center, level) : std::nullopt;
-        const double target = height.value_or(0.0);
-        terrain_height_ += std::clamp(target - terrain_height_, -50.0, 50.0);
+        // Do not drop the camera on a transient cache miss.
+        if (height)
+            terrain_height_ = *height > terrain_height_ ? *height :
+                std::max(*height, terrain_height_ - 50.0);
+        else if (!elevation_)
+            terrain_height_ = 0.0;
         const auto center = project_(pose_.center, terrain_height_);
         auto up = project_(pose_.center, 100) - project_(pose_.center, 0);
         up.normalize();
@@ -203,12 +207,32 @@ class Globe final : public RendererIf, public CameraIf {
         const double pitch = pose_.pitch_rad;
         const double metres_per_px = ground_metres_per_pixel(pose_);
         const double range_m = size.height_px * metres_per_px / (2 * std::tan(pi / 8));
-        const auto eye = center + (up * std::cos(pitch) - forward * std::sin(pitch)) * range_m;
+        auto eye = center + (up * std::cos(pitch) - forward * std::sin(pitch)) * range_m;
+        // Convert ECEF eye to geodetic coordinates on WGS84.
+        constexpr double a = 6378137.0, e2 = 0.0066943799901413165;
+        const double p = std::hypot(eye.x(), eye.y());
+        const double lon = std::atan2(eye.y(), eye.x());
+        double lat = std::atan2(eye.z(), p * (1 - e2));
+        for (int i = 0; i < 5; ++i) {
+            const double sin_lat = std::sin(lat);
+            const double n = a / std::sqrt(1 - e2 * sin_lat * sin_lat);
+            lat = std::atan2(eye.z() + e2 * n * sin_lat, p);
+        }
+        const GeographicPoint eye_point{lon, lat};
+        const auto base = project_(eye_point, 0);
+        auto vertical = project_(eye_point, 100) - base;
+        vertical.normalize();
+        const double eye_height = (eye - base) * vertical;
+        const double ground = elevation_ ? elevation_(eye_point, level).value_or(0.0) : 0.0;
+        const double clearance = std::max(10.0, range_m * 0.005);
+        const double lift = std::max(0.0, ground + clearance - eye_height);
+        eye += vertical * lift;
         auto* camera = viewer_.getCamera();
         camera->setViewMatrixAsLookAt(eye, center,
                                       forward * std::cos(pitch) + up * std::sin(pitch));
         camera->setProjectionMatrixAsPerspective(45, double(size.width_px) / size.height_px,
-                                                 range_m / 1000, range_m + 14000000);
+                                                 std::max(0.5, std::min(range_m / 1000, clearance / 2)),
+                                                 range_m + lift + 14000000);
     }
 
     /** @brief Build globe strokes or markers in render order.

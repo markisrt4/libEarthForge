@@ -301,40 +301,16 @@ std::array<SDL_Rect, 8> control_rects(Viewport size) {
     return result;
 }
 template <class Fill> void paint_controls(Viewport size, Fill fill) {
-    // Compact bitmap labels; no font or platform dependency.
-    constexpr const char* labels[8][5] = {
-        {"11101110111010100000000", "00101010101011100000010", "01001010101011100000111", "10001010101010100000010", "11101110111010100000000"},
-        {"11101110111010100000000", "00101010101011100000000", "01001010101011100000111", "10001010101010100000000", "11101110111010100000000"},
-        {"11101110100010001110101", "10001010100010001010101", "11001010100010001010111", "10001010100010001010111", "10001110111011101110101"},
-        {"1010111011001110101", "1110101010100100101", "1110101011000100111", "1110101010100100101", "1010111010100100101"},
-        {"1110111011000000101011101110101", "0100101010100000101001001000101", "0100101011000000101001001100111", "0100101010000000101001001000111", "0100111010000000010011101110101"},
-        {"111011000000101011101110101", "001010100000101001001000101", "111010100000101001001100111", "001010100000101001001000111", "111011000000010011101110101"},
-        {"1100111011101110111", "1010100010001000010", "1100110011101100010", "1010100000101000010", "1010111011101110010"},
-        {"10000100101011101100111", "10001010101010001010100", "10001110010011001100111", "10001010010010001010001", "11101010010011101010111"}
-    };
+    constexpr const char* labels[] = {"ZOOM +", "ZOOM -", "FOLLOW", "NORTH",
+                                      "TOP VIEW", "3D VIEW", "RESET", "LAYERS"};
     const auto rects = control_rects(size);
     for (int i = 0; i < 8; ++i) {
         const auto r = rects[i];
-        const int columns = static_cast<int>(std::char_traits<char>::length(labels[i][0]));
-        const int cell = std::min((r.w - 8) / columns, (r.h - 8) / 5);
-        if (cell < 1)
+        if (r.w < 20 || r.h < 20)
             continue;
         fill(r, 70, 91, 115);
         fill(SDL_Rect{r.x + 1, r.y + 1, r.w - 2, r.h - 2}, 12, 19, 29);
-        for (int y = 0; y < 5; ++y) {
-            for (int x = 0; x < columns;) {
-                if (labels[i][y][x] != '1') {
-                    ++x;
-                    continue;
-                }
-                const int start = x;
-                while (x < columns && labels[i][y][x] == '1')
-                    ++x;
-                fill(SDL_Rect{r.x + (r.w - columns * cell) / 2 + start * cell,
-                              r.y + (r.h - 5 * cell) / 2 + y * cell,
-                              (x - start) * cell, cell}, 223, 230, 240);
-            }
-        }
+        paint_panel_text(labels[i], r.x + 8, r.y + (r.h - 14) / 2, r.x + r.w - 4, fill);
     }
 }
 // Resolve GL through SDL so the viewer does not acquire a new link dependency.
