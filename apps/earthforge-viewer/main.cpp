@@ -2,6 +2,7 @@
 #include "layer_panel.hpp"
 #include "scenario.hpp"
 #include "theme_editor.hpp"
+#include <type_traits>
 #ifdef EARTHFORGE_VECTOR_PACK
 #include "feature_stream.hpp"
 #endif
@@ -301,25 +302,27 @@ std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::str
 
 /** @brief Event state shared by map and globe surfaces. */
 // Shared drawing and hit-test geometry, in top-left drawable pixels.
-std::array<SDL_Rect, 8> control_rects(Viewport size) {
+std::array<SDL_Rect, 8> control_rects(Viewport size, bool explore) {
     const int height = std::min(48, int(size.height_px) / 10);
     const int width = std::min(128, int(size.width_px) / 4);
     const int gap = std::max(1, height / 8);
     std::array<SDL_Rect, 8> result{};
     for (int i = 0; i < 8; ++i)
-        result[i] = {int(size.width_px) - width - gap, gap + i * (height + gap), width, height};
+        result[i] = {int(size.width_px) - width - gap,
+                     gap + (i - int(explore && i > 2)) * (height + gap), width,
+                     explore && i == 2 ? 0 : height};
     return result;
 }
-template <class Fill> void paint_controls(Viewport size, Fill fill) {
-    constexpr const char* labels[] = {"ZOOM +", "ZOOM -", "FOLLOW", "NORTH",
-                                      "TOP VIEW", "3D VIEW", "RESET", "LAYERS"};
-    const auto rects = control_rects(size);
+template <class Fill> void paint_controls(Viewport size, Fill fill, bool explore) {
+    constexpr const char* labels[] = {"+  Zoom in", "-  Zoom out", "Follow", "^  North",
+                                      "Top view",   "3D view",     "Reset",  "=  Layers"};
+    const auto rects = control_rects(size, explore);
     for (int i = 0; i < 8; ++i) {
         const auto r = rects[i];
         if (r.w < 20 || r.h < 20)
             continue;
-        fill(r, 70, 91, 115);
-        fill(SDL_Rect{r.x + 1, r.y + 1, r.w - 2, r.h - 2}, 12, 19, 29);
+        fill(r, 48, 80, 115);
+        fill(SDL_Rect{r.x + 1, r.y + 1, r.w - 2, r.h - 2}, 15, 22, 32);
         paint_panel_text(labels[i], r.x + 8, r.y + (r.h - 14) / 2, r.x + r.w - 4, fill);
     }
 }
@@ -366,7 +369,7 @@ void probe_gpu(Viewport size) {
         throw std::runtime_error("GPU pixel probe GL error " + std::to_string(status));
     probe_pixels(size, pixels.data(), true, "gpu");
 }
-void paint_gpu(Viewport size, bool controls, const LayerPanel* panel = nullptr) {
+void paint_gpu(Viewport size, bool controls, const LayerPanel* panel, bool explore) {
     using Enum = unsigned int;
     using Bool = unsigned char;
     auto get = [](const char* name) {
@@ -401,15 +404,26 @@ void paint_gpu(Viewport size, bool controls, const LayerPanel* panel = nullptr) 
     mask(0, 0, 0, 1);
     color(0, 0, 0, 1);
     clear(color_buffer);
-    if (controls) {
+    if (controls || (panel && panel->open)) {
         enable(scissor_test);
         mask(1, 1, 1, 1);
-        const auto fill = [&](SDL_Rect r, int red, int green, int blue) {
+#ifdef EARTHFORGE_UI_FREETYPE
+        LabelBlitter labels;
+#endif
+        const auto fill = [&](SDL_Rect r, const auto& red, int green = 0, int blue = 0) {
             scissor(r.x, int(size.height_px) - r.y - r.h, r.w, r.h);
-            color(red / 255.f, green / 255.f, blue / 255.f, 1);
-            clear(color_buffer);
+#ifdef EARTHFORGE_UI_FREETYPE
+            if constexpr (std::is_same_v<std::decay_t<decltype(red)>, Label>) {
+                labels.draw(r, int(size.height_px), red);
+            } else
+#endif
+            {
+                color(red / 255.f, green / 255.f, blue / 255.f, 1);
+                clear(color_buffer);
+            }
         };
-        paint_controls(size, fill);
+        if (controls)
+            paint_controls(size, fill, explore);
         if (panel)
             panel->paint(size, fill);
     }
@@ -438,6 +452,7 @@ struct Controls {
     bool explore = false;
     std::optional<decltype(camera.view())> initial_view;
     RendererIf* renderer = nullptr; ///< Borrowed presentation contract.
+    int window_width = 0, window_height = 0;
     LayerPanel* panel = nullptr;    ///< Borrowed frontend panel.
 
     void choose_layer() {
@@ -471,10 +486,8 @@ struct Controls {
      */
     void follow() {
         flight.reset();
-        if (explore) {
-            north();
+        if (explore)
             return;
-        }
         ground.track_entity("lead");
         mode = "Lead";
     }
@@ -492,14 +505,14 @@ struct Controls {
      * @return Whether a button handled the press.
      */
     bool button(double x, double y, Viewport size) {
-        if (!embedded)
-            return false;
         if (panel && renderer && panel->press(x, y, size, *renderer, camera.view().zoom_level))
             return true;
-        const auto rects = control_rects(size);
+        if (!embedded)
+            return false;
+        const auto rects = control_rects(size, explore);
         for (int i = 0; i < 8; ++i) {
             const auto r = rects[i];
-            if (x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h)
+            if (r.w < 20 || r.h < 20 || x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h)
                 continue;
             if (i == 0)
                 zoom(0.5);
@@ -595,12 +608,15 @@ struct Controls {
         }
         if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT &&
             event.button.which != SDL_TOUCH_MOUSEID)
-            button_drag = button(event.button.x, event.button.y, size);
+            button_drag =
+                button(drawable_coordinate(event.button.x, window_width, size.width_px),
+                       drawable_coordinate(event.button.y, window_height, size.height_px), size);
         if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT)
             button_drag = false;
         if (event.type == SDL_MOUSEMOTION && event.motion.which != SDL_TOUCH_MOUSEID &&
             !button_drag && (event.motion.state & SDL_BUTTON_LMASK))
-            drag(event.motion.xrel, event.motion.yrel);
+            drag(drawable_coordinate(event.motion.xrel, window_width, size.width_px),
+                 drawable_coordinate(event.motion.yrel, window_height, size.height_px));
         if (event.type == SDL_MOUSEWHEEL) {
             const double direction = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1 : 1;
             zoom(direction * event.wheel.preciseY * 0.25);
@@ -905,15 +921,18 @@ void run(Options options) {
     if (!gl_window)
         require_sdl(SDL_GetWindowSurface(window.get()) != nullptr);
     unsigned probe_frame = 0;
+    if (gl_window) {
+        int w, h;
+        SDL_GL_GetDrawableSize(window.get(), &w, &h);
+        if (w <= 0 || h <= 0 || w > 16384 || h > 16384)
+            throw std::runtime_error("Invalid drawable size");
+        size = {unsigned(w), unsigned(h)};
+    }
     LayerPanel layer_panel;
     std::optional<MapWindow> host;
     if (options.gpu_window) {
         if (SDL_GL_SetSwapInterval(0) != 0)
             std::cerr << "EarthForge: unable to disable swap interval: " << SDL_GetError() << '\n';
-        int w = 0, h = 0;
-        SDL_GL_GetDrawableSize(window.get(), &w, &h);
-        if (w != static_cast<int>(size.width_px) || h != static_cast<int>(size.height_px))
-            throw std::runtime_error("GPU drawable size differs from requested viewport");
         int alpha = 0;
         require_sdl(SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &alpha) == 0);
         std::cerr << "EarthForge window alpha bits=" << alpha << '\n';
@@ -942,7 +961,7 @@ void run(Options options) {
                                  std::cerr << "Probe frame=" << probe_frame << '\n';
                                  probe_gpu(size);
                              }
-                             paint_gpu(size, options.touch_controls, &layer_panel);
+                             paint_gpu(size, options.touch_controls, &layer_panel, options.explore);
                              SDL_GL_SwapWindow(window.get());
                          },
                          [](const char* name) { return SDL_GL_GetProcAddress(name); }};
@@ -977,12 +996,28 @@ void run(Options options) {
                 surface->format->format, surface->pixels, surface->pitch);
             SDL_UnlockSurface(surface);
             require_sdl(converted == 0);
-            if (options.touch_controls) {
-                const auto fill = [&](SDL_Rect r, int red, int green, int blue) {
-                    require_sdl(SDL_FillRect(surface, &r,
-                                             SDL_MapRGB(surface->format, red, green, blue)) == 0);
+            if (options.touch_controls || layer_panel.open) {
+                const auto fill = [&](SDL_Rect r, const auto& red, int green = 0, int blue = 0) {
+#ifdef EARTHFORGE_UI_FREETYPE
+                    if constexpr (std::is_same_v<std::decay_t<decltype(red)>, Label>) {
+                        if (r.y < 0 || r.y + r.h > surface->h)
+                            return;
+                        require_sdl(SDL_LockSurface(surface) == 0);
+                        auto* dst = static_cast<unsigned char*>(surface->pixels) +
+                                    r.y * surface->pitch + r.x * surface->format->BytesPerPixel;
+                        const int status = SDL_ConvertPixels(
+                            r.w, r.h, SDL_PIXELFORMAT_RGBA32, red.rgba.data(), red.width * 4,
+                            surface->format->format, dst, surface->pitch);
+                        SDL_UnlockSurface(surface);
+                        require_sdl(status == 0);
+                    } else
+#endif
+                        require_sdl(SDL_FillRect(surface, &r,
+                                                 SDL_MapRGB(surface->format, red, green, blue)) ==
+                                    0);
                 };
-                paint_controls(viewport, fill);
+                if (options.touch_controls)
+                    paint_controls(viewport, fill, options.explore);
                 layer_panel.paint(viewport, fill);
             }
             require_sdl(SDL_UpdateWindowSurface(window.get()) == 0);
@@ -1043,6 +1078,7 @@ void run(Options options) {
             frame_start - benchmark_start >= std::chrono::seconds(options.seconds))
             break;
         const auto deadline = frame_start + std::chrono::nanoseconds(16666667);
+        SDL_GetWindowSize(window.get(), &controls.window_width, &controls.window_height);
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym >= SDLK_1 &&
@@ -1084,14 +1120,18 @@ void run(Options options) {
         if (stream)
             stream->advance(*renderer, camera->view());
 #endif
+        if (layer_panel.open) {
+            layer_panel.refresh(*renderer, camera->view().zoom_level);
+            layer_panel.clamp_page(size);
+        }
         const auto render_start = Clock::now();
         if (!scene.render(*renderer, size))
             throw std::runtime_error("Backend rejected scene");
         const auto render_end = Clock::now();
         auto ui_end = render_end;
         if (globe) {
-            if (options.touch_controls)
-                paint_gpu(size, true, &layer_panel);
+            if (options.touch_controls || layer_panel.open)
+                paint_gpu(size, options.touch_controls, &layer_panel, options.explore);
             ui_end = Clock::now();
             SDL_GL_SwapWindow(window.get());
         }
@@ -1138,9 +1178,23 @@ void run(Options options) {
             count = 0;
             start = now;
         }
+        std::string heights;
+        if (auto sample = renderer->surface_readout()) {
+            auto metres = [](std::optional<double> value) -> std::string {
+                return value ? std::to_string(std::lround(*value)) + " m" : "n/a";
+            };
+            auto scale = std::to_string(sample->exaggeration);
+            scale.erase(scale.find_last_not_of('0') + 1);
+            if (scale.back() == '.')
+                scale.pop_back();
+            heights = " | HAE " + metres(sample->altitude_m) + " | Ground " +
+                      metres(sample->source_m) + " | Mesh " + metres(sample->mesh_m) + " (" +
+                      scale + "x) | Clearance " +
+                      (sample->mesh_m ? metres(sample->altitude_m - *sample->mesh_m) : "n/a");
+        }
         const auto title = "EarthForge | " + options.backend + " | " + std::to_string(fps) +
-                           " FPS | " + (timing_ready ? "" : "warming | ") + controls.mode + " | " +
-                           credit + " | " + capabilities +
+                           " FPS | " + (timing_ready ? "" : "warming | ") + controls.mode +
+                           heights + " | " + credit + " | " + capabilities +
                            (options.editor ? " | " + editor.status : "");
         if (previous_title != title) {
             SDL_SetWindowTitle(window.get(), title.c_str());

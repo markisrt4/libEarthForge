@@ -39,6 +39,19 @@ const Dataset* Catalog::preferred(DatasetKind kind) const {
             best = &file;
     return best;
 }
+std::optional<Dataset> Catalog::take_world_image(std::uint64_t budget) {
+    for (auto it = files_.begin(); it != files_.end(); ++it) {
+        const auto& asset = it->second;
+        if (asset.kind != DatasetKind::imagery || !asset.coverage || !asset.decoded_bytes ||
+            asset.decoded_bytes > budget)
+            continue;
+        const auto& b = *asset.coverage;
+        if (b.west == -180 && b.east == 180 && b.south == -90 && b.north == 90)
+            return std::move(files_.extract(it).mapped());
+    }
+    return {};
+}
+
 std::vector<const Dataset*> Catalog::select(DatasetKind kind,
                                             const AssetSelection& request) const {
     if (!valid(request.visible) || !std::isfinite(request.degrees_per_pixel) ||

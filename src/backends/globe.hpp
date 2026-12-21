@@ -1,8 +1,15 @@
 #pragma once
 #include "earthforge/backends/native.hpp"
+#include "surface.hpp"
 #include <osg/Group>
 
 namespace earthforge::detail {
+struct TerrainHooks {
+    std::function<Surface(GeographicPoint, unsigned)> sample;
+    std::function<TerrainPresentation()> state;
+    std::function<void(double)> change;
+    std::function<void()> cancel;
+};
 /** @brief Convert geodetic coordinates and ellipsoid height to Earth-centered metres. */
 using Project = osg::Vec3d (*)(GeographicPoint, double height_m);
 /** @brief Construct the shared globe renderer.
@@ -22,5 +29,5 @@ std::unique_ptr<RendererIf> globe(CreditSink credit, osg::ref_ptr<osg::Node> sur
                                   std::function<bool(unsigned)> toggle = {},
                                   std::function<std::vector<NativeLayerState>()> layers = {},
                                   std::function<void(const MapCamera&, Viewport)> update = {},
-                                  std::function<std::optional<double>(GeographicPoint, unsigned)> elevation = {});
+                                  TerrainHooks elevation = {});
 } // namespace earthforge::detail

@@ -1,6 +1,9 @@
 #pragma once
 #include <SDL.h>
 #include <string_view>
+#ifdef EARTHFORGE_UI_FREETYPE
+#include "font.hpp"
+#endif
 
 namespace earthforge {
 // Small original 3x5 uppercase UI alphabet. Each octal digit encodes one row.
@@ -45,6 +48,15 @@ inline std::string_view panel_glyph(char c) {
 /// @param fill Rectangle and RGB drawing callback.
 template <class Fill>
 void paint_panel_text(std::string_view text, int x, int y, int right, Fill fill) {
+#ifdef EARTHFORGE_UI_FREETYPE
+    static PanelFont font;
+    if (const auto* label = font.render(text)) {
+        const int width = std::min(label->width, right - x);
+        if (width > 0)
+            fill(SDL_Rect{x, y - 5, width, Label::height}, *label);
+        return;
+    }
+#endif
     constexpr int scale = 3;
     for (char c : text) {
         if (x + 3 * scale > right)

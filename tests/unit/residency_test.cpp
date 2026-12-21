@@ -15,6 +15,15 @@ int main() {
     Dataset b{"b", "credit", DatasetKind::imagery, "b"};
     a.decoded_bytes = 80;
     b.decoded_bytes = 40;
+    // Catalog validates existing file paths without decoding raster data.
+    a.path = b.path = std::filesystem::absolute(__FILE__).filename();
+    a.coverage = AssetCoverage{-180, -90, 180, 90};
+    b.coverage = AssetCoverage{-5, -5, 5, 5};
+    Catalog images(std::filesystem::absolute(__FILE__).parent_path(), {a, b});
+    check(!images.take_world_image(79));
+    auto world = images.take_world_image(80);
+    check(world && world->id == "a" && !images.take_world_image(100));
+    check(images.preferred(DatasetKind::imagery)->id == "b");
     Residency residency(100);
     check(residency.admit(a));
     check(!residency.admit(a));

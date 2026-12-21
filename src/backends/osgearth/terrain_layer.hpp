@@ -1,16 +1,16 @@
 #pragma once
 #include "earthforge/datasets/terrain_pack.hpp"
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <iostream>
+#include <mutex>
+#include <numbers>
 #include <osg/Shape>
 #include <osgEarth/ElevationLayer>
 #include <osgEarth/Profile>
 #include <osgEarth/Progress>
-#include <mutex>
-#include <iostream>
-#include <atomic>
-#include <algorithm>
-#include <cmath>
 #include <osgEarth/TileKey>
-#include <numbers>
 #include <utility>
 
 namespace earthforge::detail {
@@ -36,8 +36,31 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
             throw std::logic_error("Cannot replace an open terrain source");
         if (!std::isfinite(exaggeration) || exaggeration < 1 || exaggeration > 10)
             throw std::invalid_argument("Invalid terrain exaggeration");
+        setTileSize(33);
         exaggeration_ = exaggeration;
         source_ = std::move(provider);
+    }
+
+    // Stop provider work before releasing the scene. Queued tile jobs retain
+    // the layer and observe the same token when they acquire the lock.
+    void cancel() {
+        stop_.request_stop();
+        std::lock_guard drain(mutex_);
+    }
+    double scale() const { return exaggeration_.load(); }
+    void set_scale(double value) {
+        if (!std::isfinite(value) || value < 1 || value > 10)
+            throw std::invalid_argument("Invalid terrain exaggeration");
+        ready_ = false;
+        exaggeration_ = value;
+        dirty();
+    }
+    const char* status() const {
+        if (!getVisible())
+            return "off";
+        if (ready_)
+            return "enabled";
+        return busy_ ? "loading" : "unavailable";
     }
 
     /** @brief Query cached source elevation without waiting for pager ownership. */
@@ -46,10 +69,7 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
         if (!lock || !source_)
             return {};
         try {
-            auto height = source_->cached_height(point, level);
-            if (height)
-                *height *= exaggeration_;
-            return height;
+            return source_->cached_height(point, level);
         } catch (const std::exception&) {
             return {};
         }
@@ -69,51 +89,68 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
         return status;
     }
 
-    osgEarth::GeoHeightField createHeightFieldImplementation(
-        const osgEarth::TileKey& key, osgEarth::ProgressCallback* progress) const override {
+    osgEarth::GeoHeightField
+    createHeightFieldImplementation(const osgEarth::TileKey& key,
+                                    osgEarth::ProgressCallback* progress) const override {
         ++requests_;
         try {
-        std::lock_guard lock(mutex_);
-        if (progress && progress->isCanceled()) {
-            ++cancelled_;
-            return osgEarth::GeoHeightField::INVALID;
-        }
-        if (!source_) {
-            ++unavailable_;
-            return osgEarth::GeoHeightField::INVALID;
-        }
-        const auto bounds = key.getExtent();
-        constexpr double rad = std::numbers::pi / 180;
-        auto tile = source_->load_extent(
-            {{bounds.xMin() * rad, bounds.yMin() * rad},
-             {bounds.xMax() * rad, bounds.yMax() * rad}}, key.getLOD());
-        if (progress && progress->isCanceled()) {
-            ++cancelled_;
-            return osgEarth::GeoHeightField::INVALID;
-        }
-        if (!tile) {
-            ++unavailable_;
-            return osgEarth::GeoHeightField::INVALID;
-        }
-        const auto& grid = tile->content;
-        osg::ref_ptr<osg::HeightField> field = new osg::HeightField;
-        field->allocate(grid.columns, grid.rows);
-        for (unsigned row = 0; row < grid.rows; ++row)
-            for (unsigned col = 0; col < grid.columns; ++col)
-                field->setHeight(col, grid.rows - 1 - row,
-                                 static_cast<float>(grid.elevations_m[row * grid.columns + col] * exaggeration_));
-        osgEarth::GeoHeightField result(field.get(), bounds);
-        if (result.valid()) {
-            if (++valid_ == 1) {
-                const auto [low, high] = std::minmax_element(
-                    grid.elevations_m.begin(), grid.elevations_m.end());
-                std::cerr << "EarthForge first valid terrain lod=" << key.getLOD()
-                          << " min_m=" << *low << " max_m=" << *high << '\n';
+            std::lock_guard lock(mutex_);
+            if (stop_.stop_requested() || (progress && progress->isCanceled())) {
+                ++cancelled_;
+                return osgEarth::GeoHeightField::INVALID;
             }
-        } else {
-            ++unavailable_;
-        }
-        return result;
+            if (!source_) {
+                ++unavailable_;
+                return osgEarth::GeoHeightField::INVALID;
+            }
+            struct Loading {
+                std::atomic<bool>& flag;
+                ~Loading() { flag = false; }
+            } loading{busy_};
+            busy_ = true;
+            const auto bounds = key.getExtent();
+            constexpr double rad = std::numbers::pi / 180;
+            auto tile = source_->load_extent({{bounds.xMin() * rad, bounds.yMin() * rad},
+                                              {bounds.xMax() * rad, bounds.yMax() * rad}},
+                                             key.getLOD(), stop_.get_token());
+            if (stop_.stop_requested() || (progress && progress->isCanceled())) {
+                ++cancelled_;
+                return osgEarth::GeoHeightField::INVALID;
+            }
+            if (!tile) {
+                ++unavailable_;
+                return osgEarth::GeoHeightField::INVALID;
+            }
+            const auto& grid = tile->content;
+            osg::ref_ptr<osg::HeightField> field = new osg::HeightField;
+            const double multiplier = scale();
+            field->allocate(grid.columns, grid.rows);
+            field->setOrigin(osg::Vec3(bounds.xMin(), bounds.yMin(), 0));
+            field->setXInterval((bounds.xMax() - bounds.xMin()) / (grid.columns - 1));
+            field->setYInterval((bounds.yMax() - bounds.yMin()) / (grid.rows - 1));
+            for (unsigned row = 0; row < grid.rows; ++row)
+                for (unsigned col = 0; col < grid.columns; ++col)
+                    field->setHeight(col, grid.rows - 1 - row,
+                                     static_cast<float>(
+                                         grid.elevations_m[row * grid.columns + col] * multiplier));
+            if (multiplier != scale() || stop_.stop_requested() ||
+                (progress && progress->isCanceled())) {
+                ++cancelled_;
+                return osgEarth::GeoHeightField::INVALID;
+            }
+            osgEarth::GeoHeightField result(field.get(), bounds);
+            if (result.valid()) {
+                ready_ = true;
+                if (++valid_ == 1) {
+                    const auto [low, high] =
+                        std::minmax_element(grid.elevations_m.begin(), grid.elevations_m.end());
+                    std::cerr << "EarthForge first valid terrain lod=" << key.getLOD()
+                              << " min_m=" << *low << " max_m=" << *high << '\n';
+                }
+            } else {
+                ++unavailable_;
+            }
+            return result;
         } catch (const std::exception& error) {
             ++errors_;
             if (!reported_error_.exchange(true))
@@ -124,9 +161,12 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
 
   private:
     mutable std::mutex mutex_;
-    mutable std::atomic<unsigned> requests_{0}, valid_{0}, unavailable_{0}, cancelled_{0}, errors_{0};
+    mutable std::atomic<unsigned> requests_{0}, valid_{0}, unavailable_{0}, cancelled_{0},
+        errors_{0};
+    mutable std::atomic<bool> busy_{false}, ready_{false};
     mutable std::atomic<bool> reported_error_{false};
-    double exaggeration_ = 1.0;
+    std::stop_source stop_;
+    std::atomic<double> exaggeration_{1.0};
     std::unique_ptr<TerrainPackProviderIf> source_;
 };
 } // namespace earthforge::detail

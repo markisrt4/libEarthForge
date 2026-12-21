@@ -59,6 +59,12 @@ class Catalog {
      */
     const Dataset* preferred(DatasetKind kind) const;
 
+    /** @brief Reserve one installed full-world raster outside regional selection.
+     * @param budget Maximum decoded bytes for the persistent base layer.
+     * @return Owned metadata, or null if no suitable image exists.
+     */
+    std::optional<Dataset> take_world_image(std::uint64_t budget);
+
     /** @brief Select intersecting assets closest to requested sampling resolution.
      * @param kind Required asset category.
      * @param request Spatial and resource constraints.

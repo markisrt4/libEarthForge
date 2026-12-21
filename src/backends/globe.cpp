@@ -39,10 +39,10 @@ class Globe final : public RendererIf, public CameraIf {
     Globe(CreditSink credit, osg::ref_ptr<osg::Node> surface, Project project, bool embedded,
           bool modern_gl, std::function<bool(unsigned)> toggle,
           std::function<std::vector<NativeLayerState>()> layers,
-          std::function<void(const MapCamera&, Viewport)> update,
-          std::function<std::optional<double>(GeographicPoint, unsigned)> elevation)
+          std::function<void(const MapCamera&, Viewport)> update, TerrainHooks elevation)
         : credit_(std::move(credit)), project_(project), embedded_(embedded), modern_gl_(modern_gl),
-          toggle_(std::move(toggle)), layers_(std::move(layers)), update_(std::move(update)), elevation_(std::move(elevation)) {
+          toggle_(std::move(toggle)), layers_(std::move(layers)), update_(std::move(update)),
+          elevation_(std::move(elevation)) {
         if (!credit_)
             throw std::invalid_argument("Missing globe credit sink");
         osg::ref_ptr<osg::Group> root = new osg::Group;
@@ -103,10 +103,14 @@ class Globe final : public RendererIf, public CameraIf {
         }
         viewer_.setThreadingModel(osgViewer::Viewer::SingleThreaded);
         viewer_.setSceneData(root.get());
+        // OSG's default near/far ratio can move the near plane through nearby relief.
+        viewer_.getCamera()->setComputeNearFarMode(osg::CullSettings::DO_NOT_COMPUTE_NEAR_FAR);
         viewer_.getCamera()->setClearColor({0.025f, 0.04f, 0.07f, 1});
     }
     /** @brief Stop native traversal and detach scene ownership before viewer destruction. */
     ~Globe() override {
+        if (elevation_.cancel)
+            elevation_.cancel();
         viewer_.setDone(true);
         viewer_.stopThreading();
         // Join OSG paging threads before releasing scene and callback ownership.
@@ -118,6 +122,8 @@ class Globe final : public RendererIf, public CameraIf {
         if (auto* pager = viewer_.getImagePager()) {
             pager->cancel();
         }
+        // Drop MapNode (which shuts down the terrain engine) while
+        // stream resources and provider references are still alive.
         viewer_.setSceneData(nullptr);
         toggle_ = {};
         layers_ = {};
@@ -147,9 +153,34 @@ class Globe final : public RendererIf, public CameraIf {
         return {0, 15, 1.4844222297453324, std::numbers::pi / 3, true};
     }
     std::vector<NativeLayerState> native_layers() const override {
-        return layers_ ? layers_() : std::vector<NativeLayerState>{};
+        auto result = layers_ ? layers_() : std::vector<NativeLayerState>{};
+        if (cached_boundaries_)
+            result.push_back(
+                {boundary_id, "Boundaries", boundary_lines_->getNodeMask() != 0, true});
+        return result;
     }
-    bool toggle_native_layer(unsigned index) override { return toggle_ && toggle_(index); }
+    bool toggle_native_layer(unsigned index) override {
+        if (index == boundary_id && cached_boundaries_) {
+            boundary_lines_->setNodeMask(boundary_lines_->getNodeMask() ? 0u : ~0u);
+            return true;
+        }
+        return toggle_ && toggle_(index);
+    }
+    std::optional<SurfaceReadout> surface_readout() const override { return readout_; }
+    TerrainPresentation terrain_presentation() const override {
+        return elevation_.state ? elevation_.state() : TerrainPresentation{};
+    }
+    bool set_elevation_visible(bool visible) override {
+        auto current = terrain_presentation().elevation_visible;
+        return current && (*current == visible || toggle_native_layer(0));
+    }
+    bool set_terrain_exaggeration(double scale) override {
+        if (!elevation_.change || !std::isfinite(scale) || scale < 1 || scale > 10)
+            return false;
+        if (terrain_presentation().exaggeration != scale)
+            elevation_.change(scale);
+        return true;
+    }
     CameraIf* camera() noexcept override { return this; }
     std::optional<FlightView> flight_view() const override { return flight_; }
     MapCamera view() const override { return pose_; }
@@ -165,13 +196,25 @@ class Globe final : public RendererIf, public CameraIf {
         return true;
     }
 
+    double protect(GeographicPoint point, unsigned level, double altitude, double margin) {
+        const auto ground =
+            elevation_.sample ? elevation_.sample(point, level) : Surface{0.0, {}, 1};
+        previous_floor_ = ground.floor(previous_floor_);
+        const double lift = Surface::lift(previous_floor_, altitude, margin);
+        if (elevation_.sample)
+            readout_ = SurfaceReadout{altitude + lift, ground.mesh, ground.source, ground.scale};
+        return lift;
+    }
+
     /** @brief Set view and projection matrices.
      * @param size Framebuffer dimensions in pixels.
      */
     void orient(Viewport size) {
+        readout_.reset();
         if (flight_) {
             const auto& f = *flight_;
-            const auto eye = project_(f.eye, f.altitude_m);
+            const double lift = elevation_.sample ? protect(f.eye, 15, f.altitude_m, 20) : 0;
+            const auto eye = project_(f.eye, f.altitude_m + lift);
             auto vertical = project_(f.eye, 100) - project_(f.eye, 0);
             vertical.normalize();
             const double lon = f.eye.longitude_rad;
@@ -185,16 +228,19 @@ class Globe final : public RendererIf, public CameraIf {
             auto* camera = viewer_.getCamera();
             camera->setViewMatrixAsLookAt(eye, eye + direction, up);
             camera->setProjectionMatrixAsPerspective(60, double(size.width_px) / size.height_px,
-                                                     0.5, 20000000);
+                                                     1.0, horizon(f.altitude_m + lift));
             return;
         }
         const auto level = static_cast<unsigned>(std::clamp(pose_.zoom_level, 0.0, 15.0));
-        const auto height = elevation_ ? elevation_(pose_.center, level) : std::nullopt;
+        const auto target = elevation_.sample ? elevation_.sample(pose_.center, level) : Surface{};
+        auto height = target.mesh;
+        if (!height && target.source)
+            height = *target.source * target.scale;
         // Do not drop the camera on a transient cache miss.
         if (height)
             terrain_height_ = *height > terrain_height_ ? *height :
                 std::max(*height, terrain_height_ - 50.0);
-        else if (!elevation_)
+        else if (!elevation_.sample)
             terrain_height_ = 0.0;
         const auto center = project_(pose_.center, terrain_height_);
         auto up = project_(pose_.center, 100) - project_(pose_.center, 0);
@@ -223,16 +269,15 @@ class Globe final : public RendererIf, public CameraIf {
         auto vertical = project_(eye_point, 100) - base;
         vertical.normalize();
         const double eye_height = (eye - base) * vertical;
-        const double ground = elevation_ ? elevation_(eye_point, level).value_or(0.0) : 0.0;
-        const double clearance = std::max(10.0, range_m * 0.005);
-        const double lift = std::max(0.0, ground + clearance - eye_height);
+        const double clearance = std::max(30.0, range_m * 0.02);
+        const double lift = protect(eye_point, level, eye_height, clearance);
         eye += vertical * lift;
         auto* camera = viewer_.getCamera();
         camera->setViewMatrixAsLookAt(eye, center,
                                       forward * std::cos(pitch) + up * std::sin(pitch));
         camera->setProjectionMatrixAsPerspective(45, double(size.width_px) / size.height_px,
-                                                 std::max(0.5, std::min(range_m / 1000, clearance / 2)),
-                                                 range_m + lift + 14000000);
+                                                 std::max(1.0, clearance * 0.2),
+                                                 horizon(eye_height + lift));
     }
 
     /** @brief Build globe strokes or markers in render order.
@@ -429,6 +474,12 @@ class Globe final : public RendererIf, public CameraIf {
         };
         if (update_ && !flight_)
             update_(pose_, size);
+        measure(timings_.camera_s);
+        viewer_.advance();
+        viewer_.eventTraversal();
+        viewer_.updateTraversal();
+        measure(timings_.traversal_s);
+        // Sample after pager merges, before cull and draw.
         orient(size);
         measure(timings_.camera_s);
         update_geography();
@@ -514,7 +565,7 @@ class Globe final : public RendererIf, public CameraIf {
         }
         credit_(credits(boundaries));
         measure(timings_.overlay_s);
-        viewer_.frame();
+        viewer_.renderingTraversals();
         measure(timings_.traversal_s);
         ++timings_.frames;
         return true;
@@ -532,7 +583,10 @@ class Globe final : public RendererIf, public CameraIf {
     std::function<bool(unsigned)> toggle_;
     std::function<std::vector<NativeLayerState>()> layers_;
     std::function<void(const MapCamera&, Viewport)> update_;
-    std::function<std::optional<double>(GeographicPoint, unsigned)> elevation_;
+    TerrainHooks elevation_;
+    static constexpr unsigned boundary_id = ~0u;
+    std::optional<SurfaceReadout> readout_;
+    double previous_floor_ = 0;
     double terrain_height_ = 0;
     std::optional<FlightView> flight_;
     MapCamera pose_{{}, 1, 0, 0};
@@ -552,8 +606,8 @@ std::unique_ptr<RendererIf> globe(CreditSink credit, osg::ref_ptr<osg::Node> sur
                                   Project project, bool embedded, bool modern_gl,
                                   std::function<bool(unsigned)> toggle,
                                   std::function<std::vector<NativeLayerState>()> layers,
-          std::function<void(const MapCamera&, Viewport)> update,
-          std::function<std::optional<double>(GeographicPoint, unsigned)> elevation) {
+                                  std::function<void(const MapCamera&, Viewport)> update,
+                                  TerrainHooks elevation) {
     return std::make_unique<Globe>(std::move(credit), surface, project, embedded, modern_gl,
                                    std::move(toggle), std::move(layers), std::move(update), std::move(elevation));
 }

@@ -1,10 +1,11 @@
 #pragma once
+#include "imagery_prepare.hpp"
 #include <map>
-#include <string>
-#include <osg/ref_ptr>
 #include <osg/observer_ptr>
+#include <osg/ref_ptr>
 #include <osgEarth/GDAL>
 #include <osgEarth/Map>
+#include <string>
 
 namespace earthforge::detail {
 /** @brief Own dynamically attached, georeferenced imagery layers on the render thread.
@@ -27,23 +28,35 @@ class ImageryLayers {
             map_->removeLayer(entry.second.get());
     }
 
+    void set_visible(bool visible) {
+        visible_ = visible;
+        for (auto& entry : layers_)
+            entry.second->setVisible(visible);
+    }
+    bool visible() const { return visible_; }
+    bool attached() const { return !layers_.empty(); }
+
     /** @brief Attach a prepared imagery source.
      * @param id Stable resource identity.
-     * @param url Georeferenced raster URL.
+     * @param image Prepared VRT retained through native layer destruction.
      * @param name Display name including attribution.
      * @return True if a new layer was attached.
      */
-    bool attach(const std::string& id, const std::string& url, const std::string& name) {
-        if (id.empty() || url.empty() || layers_.contains(id))
+    bool attach(const std::string& id, const std::shared_ptr<PreparedImagery>& image,
+                const std::string& name) {
+        if (id.empty() || !image || image->vrt.empty() || layers_.contains(id))
             return false;
         osg::ref_ptr<osgEarth::GDALImageLayer> layer = new osgEarth::GDALImageLayer;
         layer->setName(name);
-        layer->setURL(osgEarth::URI(url));
+        // A native tile job may still own the detached layer at viewer exit.
+        layer->setUserData(new Lease(image));
+        layer->setURL(osgEarth::URI(image->vrt.string()));
         // Monolithic offline rasters can otherwise be decoded by each pager thread.
         // Share one serialized GDAL driver per layer instead.
         layer->setSingleThreaded(true);
         if (layer->open().isError())
             return false;
+        layer->setVisible(visible_);
         layers_.emplace(id, layer);
         map_->addLayer(layer.get());
         return true;
@@ -64,6 +77,11 @@ class ImageryLayers {
     }
 
   private:
+    struct Lease final : osg::Referenced {
+        explicit Lease(std::shared_ptr<PreparedImagery> value) : image(std::move(value)) {}
+        std::shared_ptr<PreparedImagery> image;
+    };
+    bool visible_ = true;
     osg::ref_ptr<osgEarth::Map> map_;
     std::map<std::string, osg::ref_ptr<osgEarth::GDALImageLayer>> layers_;
 };

@@ -23,8 +23,20 @@ class ImageryStream {
      * @param budget Estimated decoded bytes.
      */
     ImageryStream(Catalog catalog, osgEarth::Map& map, std::uint64_t budget)
-        : catalog_(std::move(catalog)), residency_(budget), layers_(map),
+        : catalog_(std::move(catalog)), residency_(budget), base_(map), layers_(map),
           executor_(prepare_imagery, 1) {
+        // Keep at most one small world image beneath replaceable satellite layers.
+        if (auto world = catalog_.take_world_image(std::min<std::uint64_t>(budget / 4, 8u << 20))) {
+            try {
+                auto image = std::static_pointer_cast<PreparedImagery>(prepare_imagery(*world, {}));
+                if (image && base_.attach(world->id, image, world->attribution)) {
+                    base_credit_ = world->attribution;
+                    residency_ = Residency(budget - world->decoded_bytes);
+                }
+            } catch (const std::exception& e) {
+                std::cerr << "EarthForge world image unavailable: " << e.what() << '\n';
+            }
+        }
         std::cerr << "EarthForge imagery stream initialized; budget_bytes=" << budget << '\n';
     }
 
@@ -103,10 +115,13 @@ class ImageryStream {
             if (!retiring_.empty() || !prepared_.empty() ||
                 !executor_.submit(std::move(asset)))
                 residency_.retired(id);
-            else
+            else {
+                loading_ = true;
                 std::cerr << "EarthForge imagery requested: " << id << '\n';
+            }
         }
         if (auto done = executor_.poll()) {
+            loading_ = false;
             const auto& id = done->id;
             if (!done->resource || residency_.phase(id) != ResidencyPhase::loading) {
                 std::cerr << "EarthForge imagery preparation failed or cancelled: " << id << '\n';
@@ -116,7 +131,7 @@ class ImageryStream {
             }
             auto prepared = std::static_pointer_cast<PreparedImagery>(done->resource);
             const auto& asset = catalog_.at(id);
-            if (!layers_.attach(id, prepared->vrt.string(), asset.attribution)) {
+            if (!layers_.attach(id, prepared, asset.attribution)) {
                 std::cerr << "EarthForge imagery attachment failed: " << id << '\n';
                 prepared.reset();
                 done->resource.reset();
@@ -131,15 +146,33 @@ class ImageryStream {
         }
     }
 
+    bool available() const { return catalog_.preferred(DatasetKind::imagery) != nullptr; }
+    bool enabled() const { return layers_.visible(); }
+    void toggle() { layers_.set_visible(!enabled()); }
+    std::string status() const {
+        if (!enabled())
+            return "off";
+        if (layers_.attached())
+            return "visible";
+        return loading_ ? "loading" : "unavailable here";
+    }
+
     /** @brief Current imagery attribution. */
-    const std::string& attribution() const noexcept { return attribution_; }
+    std::string attribution() const {
+        if (base_credit_.empty())
+            return attribution_;
+        return attribution_.empty() ? base_credit_ : base_credit_ + " | " + attribution_;
+    }
 
   private:
+    bool loading_ = false;
     Catalog catalog_;
     Residency residency_;
     ResidencyCoordinator coordinator_;
     std::map<std::string, std::shared_ptr<PreparedImagery>> prepared_;
     std::map<std::string, osg::observer_ptr<osgEarth::GDALImageLayer>> retiring_;
+    std::string base_credit_;
+    ImageryLayers base_;
     ImageryLayers layers_;
     ResourceExecutor executor_;
     std::string attribution_;

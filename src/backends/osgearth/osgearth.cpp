@@ -1,28 +1,44 @@
 #include "../globe.hpp"
+#include "earthforge/datasets/imagery_catalog.hpp"
+#include "earthforge/datasets/residency_coordinator.hpp"
 #include "imagery_layers.hpp"
 #include "imagery_prepare.hpp"
 #include "imagery_stream.hpp"
 #include "terrain_layer.hpp"
-#include <osgEarth/CachePolicy>
-#include "earthforge/datasets/imagery_catalog.hpp"
-#include "earthforge/datasets/residency_coordinator.hpp"
-#include <chrono>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <numbers>
+#include <osg/PolygonMode>
 #include <osgDB/ReadFile>
+#include <osgEarth/CachePolicy>
 #include <osgEarth/Common>
 #include <osgEarth/GLUtils>
 #include <osgEarth/GeoData>
 #include <osgEarth/Map>
 #include <osgEarth/MapNode>
+#include <osgEarth/Terrain>
+#include <osgEarth/TerrainEngineNode>
 #include <osgEarth/VisibleLayer>
 #include <stdexcept>
 #include <utility>
 
 namespace earthforge {
 namespace {
+std::optional<double> intersect(osgEarth::MapNode& map, GeographicPoint point) {
+    constexpr double degrees = 180 / std::numbers::pi;
+    double hae = 0;
+    const auto* terrain = map.getTerrain();
+    if (terrain &&
+        terrain->getHeight(osgEarth::SpatialReference::get("wgs84"), point.longitude_rad * degrees,
+                           point.latitude_rad * degrees, nullptr, &hae) &&
+        std::isfinite(hae))
+        return hae;
+    return {};
+}
+
 osg::Vec3d world(GeographicPoint point, double height_m) {
     constexpr double degrees = 180 / std::numbers::pi;
     const osgEarth::GeoPoint geo(osgEarth::SpatialReference::get("wgs84"),
@@ -36,7 +52,11 @@ osg::Vec3d world(GeographicPoint point, double height_m) {
 } // namespace
 std::unique_ptr<RendererIf> make_osgearth(CreditSink credit, bool embedded) {
     osgEarth::initialize();
-    osg::ref_ptr<osgEarth::MapNode> map = new osgEarth::MapNode;
+    osgEarth::MapNode::Options options;
+    osgEarth::TerrainOptions terrain;
+    terrain.color() = osgEarth::Color(0.04f, 0.15f, 0.27f, 1.0f);
+    options.terrain() = terrain;
+    osg::ref_ptr<osgEarth::MapNode> map = new osgEarth::MapNode(options);
     if (!map->open())
         throw std::runtime_error("osgEarth map failed to open");
     return detail::globe(std::move(credit), map.get(), world, embedded, true);
@@ -74,7 +94,12 @@ std::unique_ptr<RendererIf> make_osgearth_scene(CreditSink credit, std::string s
         }
         return result;
     };
-    return detail::globe(std::move(credit), root.get(), world, embedded, true, toggle, layers);
+    detail::TerrainHooks hooks;
+    hooks.sample = [map](GeographicPoint point, unsigned) {
+        return detail::Surface{intersect(*map, point), {}, 1};
+    };
+    return detail::globe(std::move(credit), root.get(), world, embedded, true, toggle, layers, {},
+                         std::move(hooks));
 }
 std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string root,
     double latitude, double longitude, double zoom, bool embedded, MemoryProfile profile, bool enable_terrain, HeightConversion convert, double exaggeration) {
@@ -90,6 +115,9 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
     osgEarth::MapNode::Options options;
     options.nodePagerConcurrency() = profile.node_workers;
     osgEarth::TerrainOptions terrain;
+    terrain.color() = osgEarth::Color(0.04f, 0.15f, 0.27f, 1.0f);
+    if (enable_terrain)
+        terrain.tileSize() = 33;
     terrain.concurrency() = profile.terrain_workers;
     terrain.mergesPerFrame() = profile.merges_per_frame;
     options.terrain() = terrain;
@@ -119,25 +147,59 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
             std::cerr << "EarthForge no regional terrain packs discovered\n";
         }
     }
-    auto toggle = [map, elevation](unsigned index) {
-        if (index >= map->getMap()->getNumLayers())
-            return false;
-        auto* layer = map->getMap()->getLayerAt(index);
-        if (!elevation || layer != elevation.get())
-            return false;
-        elevation->setVisible(!elevation->getVisible());
-        return true;
+    if (std::getenv("EARTHFORGE_WIREFRAME"))
+        map->getOrCreateStateSet()->setAttributeAndModes(
+            new osg::PolygonMode(osg::PolygonMode::FRONT_AND_BACK, osg::PolygonMode::LINE),
+            osg::StateAttribute::ON | osg::StateAttribute::OVERRIDE);
+
+    auto invalidate = [map, elevation] {
+        if (auto* engine = map->getTerrainEngine())
+            engine->invalidateRegion({elevation.get()}, osgEarth::GeoExtent::INVALID);
     };
-    auto enumerate = [map, elevation]() {
-        std::vector<NativeLayerState> result;
-        for (unsigned i = 0; i < map->getMap()->getNumLayers(); ++i) {
-            auto* layer = map->getMap()->getLayerAt(i);
-            auto* visible = dynamic_cast<osgEarth::VisibleLayer*>(layer);
-            if (layer)
-                result.push_back({i, layer->getName(), visible && visible->getVisible(), layer == elevation.get()});
+    // Stable product IDs survive removal and replacement of individual GDAL layers.
+    auto toggle = [stream, elevation, invalidate](unsigned index) {
+        if (index == 1 && stream->available()) {
+            stream->toggle();
+            return true;
         }
+        if (index != 0 || !elevation)
+            return false;
+        const bool visible = !elevation->getVisible();
+        elevation->setVisible(visible);
+        elevation->dirty();
+        invalidate();
+        return elevation->getVisible() == visible;
+    };
+    auto enumerate = [stream, elevation]() {
+        std::vector<NativeLayerState> result;
+        if (elevation) {
+            const bool enabled = elevation->getVisible();
+            result.push_back({0, std::string("Terrain / ") + elevation->status(), enabled, true});
+        }
+        if (stream->available())
+            result.push_back({1, "Satellite / " + stream->status(), stream->enabled(), true});
         return result;
     };
+    detail::TerrainHooks hooks;
+    if (elevation) {
+        hooks.state = [elevation] {
+            return TerrainPresentation{elevation->getVisible(), elevation->scale(), 1.0, 10.0};
+        };
+        hooks.change = [elevation, invalidate](double value) {
+            elevation->set_scale(value);
+            invalidate();
+        };
+        hooks.cancel = [elevation] { elevation->cancel(); };
+        hooks.sample = [map, elevation](GeographicPoint point, unsigned level) {
+            detail::Surface result;
+            result.mesh = intersect(*map, point);
+            if (elevation->getVisible()) {
+                result.scale = elevation->scale();
+                result.source = elevation->height_at(point, level);
+            }
+            return result;
+        };
+    }
     auto attributed = [credit = std::move(credit), stream, terrain_credit](std::string_view value) {
         if (credit) {
             std::string attribution = stream->attribution();
@@ -153,10 +215,6 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
     };
     auto update = [stream](const MapCamera& pose, Viewport viewport) { stream->update(pose, viewport); };
     return detail::globe(std::move(attributed), map.get(), world, embedded, true, toggle, enumerate,
-                         update, [elevation](GeographicPoint point, unsigned level) -> std::optional<double> {
-                             if (!elevation || !elevation->getVisible())
-                                 return 0.0;
-                             return elevation->height_at(point, level);
-                         });
+                         update, std::move(hooks));
 }
 } // namespace earthforge

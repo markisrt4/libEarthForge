@@ -1,9 +1,22 @@
 #pragma once
 #include "earthforge/interfaces/renderer_if.hpp"
+#include <algorithm>
 
 namespace earthforge {
 /** @brief UI-independent layer selection. Native indices are scene-local. */
-enum class LayerDomain { semantic, native };
+enum class LayerDomain { semantic, native, exaggeration };
+
+/// Convert a window coordinate or delta to framebuffer units.
+inline double drawable_coordinate(double value, int logical, unsigned pixels) {
+    return logical > 0 ? value * pixels / logical : value;
+}
+
+/// Return a row only inside the painted, half-open panel rectangle.
+inline std::optional<unsigned> panel_row(double x, double y, int width, int rows, int height) {
+    if (!(x >= 0 && x < width && y >= 0 && y < rows * height))
+        return {};
+    return static_cast<unsigned>(y / height);
+}
 /// Identity of a semantic or native layer.
 struct LayerSelection {
     /// Layer identity domain.
@@ -56,6 +69,8 @@ inline std::vector<LayerPresentation> presentation_layers(const RendererIf& rend
  */
 inline bool set_layer_visibility(RendererIf& renderer, LayerSelection selection,
                                  std::optional<bool> visible) {
+    if (selection.domain == LayerDomain::exaggeration)
+        return false;
     if (selection.domain == LayerDomain::native) {
         if (!visible)
             return false;
@@ -96,7 +111,20 @@ struct LayerAction {
  */
 inline std::vector<LayerAction> layer_actions(const RendererIf& renderer, double zoom) {
     std::vector<LayerAction> result;
-    for (const auto& layer : presentation_layers(renderer, zoom)) {
+    const auto state = renderer.terrain_presentation();
+    if (state.exaggeration && state.minimum_exaggeration && state.maximum_exaggeration) {
+        for (unsigned scale : {1u, 2u, 5u, 10u}) {
+            if (scale >= *state.minimum_exaggeration && scale <= *state.maximum_exaggeration)
+                result.push_back({{LayerDomain::exaggeration, scale},
+                                  scale == *state.exaggeration,
+                                  "Relief  " + std::to_string(scale) + "x"});
+        }
+    }
+    auto layers = presentation_layers(renderer, zoom);
+    std::stable_partition(layers.begin(), layers.end(), [](const auto& layer) {
+        return layer.selection.domain == LayerDomain::native;
+    });
+    for (const auto& layer : layers) {
         if (!layer.toggleable)
             continue;
         const std::string name =
@@ -117,6 +145,8 @@ inline std::vector<LayerAction> layer_actions(const RendererIf& renderer, double
  * @return Whether the request was accepted.
  */
 inline bool apply_layer_action(RendererIf& renderer, const LayerAction& action) {
+    if (action.selection.domain == LayerDomain::exaggeration)
+        return renderer.set_terrain_exaggeration(action.selection.index);
     return set_layer_visibility(renderer, action.selection, action.visible);
 }
 } // namespace earthforge
