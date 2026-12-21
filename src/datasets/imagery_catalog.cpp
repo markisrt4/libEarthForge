@@ -1,6 +1,7 @@
 #include "earthforge/datasets/imagery_catalog.hpp"
 #include <cmath>
 #include <fstream>
+#include <iostream>
 #include <algorithm>
 #include <utility>
 #include <nlohmann/json.hpp>
@@ -41,8 +42,11 @@ Catalog discover_imagery(const fs::path& directory) {
     collect(root, root / "maps/3d/packs", paths);
     std::vector<Dataset> assets;
     for (const auto& path : paths) {
-        if (!inside(root, fs::canonical(path)) || fs::file_size(path) > 2 * 1024 * 1024)
-            throw std::invalid_argument("Invalid imagery manifest path or size");
+        if (!inside(root, fs::canonical(path)) || fs::file_size(path) > 2 * 1024 * 1024) {
+            std::cerr << "EarthForge imagery discovery skipped manifest (path or size): "
+                      << path.lexically_relative(root).generic_string() << '\n';
+            continue;
+        }
         const auto m = Json::parse(std::ifstream(path));
         if (!m.contains("image"))
             continue;
