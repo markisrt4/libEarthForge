@@ -14,11 +14,13 @@ using Project = osg::Vec3d (*)(GeographicPoint, double height_m);
  * @param toggle Optional native layer visibility callback.
  * @param layers Optional native layer enumeration callback.
  * @param update Optional render-thread camera update callback.
+ * @param elevation Optional nonblocking terrain height query.
  * @return A renderer owned by the calling thread.
  */
 std::unique_ptr<RendererIf> globe(CreditSink credit, osg::ref_ptr<osg::Node> surface,
                                   Project project, bool embedded, bool modern_gl = false,
                                   std::function<bool(unsigned)> toggle = {},
                                   std::function<std::vector<NativeLayerState>()> layers = {},
-                                  std::function<void(const MapCamera&, Viewport)> update = {});
+                                  std::function<void(const MapCamera&, Viewport)> update = {},
+                                  std::function<std::optional<double>(GeographicPoint, unsigned)> elevation = {});
 } // namespace earthforge::detail

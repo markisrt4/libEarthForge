@@ -17,6 +17,8 @@ class TerrainPackProviderIf : public TerrainProviderIf {
   public:
     /** @brief Combined source attribution, empty when no packs exist. */
     virtual std::string source_attribution() const = 0;
+    /** @brief Query already decoded terrain without disk access. */
+    virtual std::optional<double> cached_height(GeographicPoint point, unsigned level) const = 0;
     /** @brief Sample a complete north-first 33 by 33 geographic grid.
      * @param extent Non-wrapping WGS84 extent in radians.
      * @param level Requested detail level.

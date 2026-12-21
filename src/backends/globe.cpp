@@ -39,9 +39,10 @@ class Globe final : public RendererIf, public CameraIf {
     Globe(CreditSink credit, osg::ref_ptr<osg::Node> surface, Project project, bool embedded,
           bool modern_gl, std::function<bool(unsigned)> toggle,
           std::function<std::vector<NativeLayerState>()> layers,
-          std::function<void(const MapCamera&, Viewport)> update)
+          std::function<void(const MapCamera&, Viewport)> update,
+          std::function<std::optional<double>(GeographicPoint, unsigned)> elevation)
         : credit_(std::move(credit)), project_(project), embedded_(embedded), modern_gl_(modern_gl),
-          toggle_(std::move(toggle)), layers_(std::move(layers)), update_(std::move(update)) {
+          toggle_(std::move(toggle)), layers_(std::move(layers)), update_(std::move(update)), elevation_(std::move(elevation)) {
         if (!credit_)
             throw std::invalid_argument("Missing globe credit sink");
         osg::ref_ptr<osg::Group> root = new osg::Group;
@@ -121,6 +122,7 @@ class Globe final : public RendererIf, public CameraIf {
         toggle_ = {};
         layers_ = {};
         update_ = {};
+        elevation_ = {};
         credit_ = {};
     }
 
@@ -186,8 +188,12 @@ class Globe final : public RendererIf, public CameraIf {
                                                      0.5, 20000000);
             return;
         }
-        const auto center = project_(pose_.center, 0);
-        auto up = project_(pose_.center, 100) - center;
+        const auto level = static_cast<unsigned>(std::clamp(pose_.zoom_level, 0.0, 15.0));
+        const auto height = elevation_ ? elevation_(pose_.center, level) : std::nullopt;
+        const double target = height.value_or(0.0);
+        terrain_height_ += std::clamp(target - terrain_height_, -50.0, 50.0);
+        const auto center = project_(pose_.center, terrain_height_);
+        auto up = project_(pose_.center, 100) - project_(pose_.center, 0);
         up.normalize();
         auto east = osg::Vec3d(0, 0, 1) ^ up;
         east.normalize();
@@ -502,6 +508,8 @@ class Globe final : public RendererIf, public CameraIf {
     std::function<bool(unsigned)> toggle_;
     std::function<std::vector<NativeLayerState>()> layers_;
     std::function<void(const MapCamera&, Viewport)> update_;
+    std::function<std::optional<double>(GeographicPoint, unsigned)> elevation_;
+    double terrain_height_ = 0;
     std::optional<FlightView> flight_;
     MapCamera pose_{{}, 1, 0, 0};
     Viewport size_{};
@@ -520,8 +528,9 @@ std::unique_ptr<RendererIf> globe(CreditSink credit, osg::ref_ptr<osg::Node> sur
                                   Project project, bool embedded, bool modern_gl,
                                   std::function<bool(unsigned)> toggle,
                                   std::function<std::vector<NativeLayerState>()> layers,
-          std::function<void(const MapCamera&, Viewport)> update) {
+          std::function<void(const MapCamera&, Viewport)> update,
+          std::function<std::optional<double>(GeographicPoint, unsigned)> elevation) {
     return std::make_unique<Globe>(std::move(credit), surface, project, embedded, modern_gl,
-                                   std::move(toggle), std::move(layers), std::move(update));
+                                   std::move(toggle), std::move(layers), std::move(update), std::move(elevation));
 }
 } // namespace earthforge::detail

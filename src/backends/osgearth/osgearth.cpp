@@ -100,11 +100,12 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
     auto stream = std::make_shared<detail::ImageryStream>(
         discover_imagery(root), *map->getMap(), profile.imagery_bytes);
     std::string terrain_credit;
+    osg::ref_ptr<detail::TerrainLayer> elevation;
     if (enable_terrain) {
         auto provider = discover_terrain(root, std::move(convert));
         terrain_credit = provider->source_attribution();
         if (!terrain_credit.empty()) {
-            osg::ref_ptr<detail::TerrainLayer> elevation = new detail::TerrainLayer;
+            elevation = new detail::TerrainLayer;
             elevation->setName("EarthForge regional terrain");
             elevation->setCachePolicy(osgEarth::CachePolicy::NO_CACHE);
             elevation->set_source(std::move(provider));
@@ -141,6 +142,8 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
     };
     auto update = [stream](const MapCamera& pose, Viewport viewport) { stream->update(pose, viewport); };
     return detail::globe(std::move(attributed), map.get(), world, embedded, true, {}, enumerate,
-                         update);
+                         update, [elevation](GeographicPoint point, unsigned level) -> std::optional<double> {
+                             return elevation ? elevation->height_at(point, level) : std::nullopt;
+                         });
 }
 } // namespace earthforge

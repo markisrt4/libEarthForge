@@ -36,6 +36,18 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
         source_ = std::move(provider);
     }
 
+    /** @brief Query cached source elevation without waiting for pager ownership. */
+    std::optional<double> height_at(GeographicPoint point, unsigned level) const {
+        std::unique_lock lock(mutex_, std::try_to_lock);
+        if (!lock || !source_)
+            return {};
+        try {
+            return source_->cached_height(point, level);
+        } catch (const std::exception&) {
+            return {};
+        }
+    }
+
   protected:
     ~TerrainLayer() override {
         std::cerr << "EarthForge terrain paging requests=" << requests_.load()

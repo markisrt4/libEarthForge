@@ -149,6 +149,22 @@ class TerrainPack final : public TerrainPackProviderIf {
                          [](const Entry& a, const Entry& b) { return a.priority > b.priority; });
     }
 
+    std::optional<double> cached_height(GeographicPoint point, unsigned level) const override {
+        for (const auto& entry : entries_) {
+            if (entry.minimum > level || !entry.coverage.contains(point))
+                continue;
+            const auto found = std::find_if(cache_.begin(), cache_.end(),
+                [&](const Grid& g) { return g.path == entry.path; });
+            if (found == cache_.end())
+                continue;
+            const double value = found->sample(entry.coverage, point);
+            const auto height = found->datum == "WGS84 ellipsoid" ? std::optional<double>(value) :
+                (convert_ ? convert_(found->datum, point, value) : std::nullopt);
+            if (height && std::isfinite(*height))
+                return height;
+        }
+        return {};
+    }
     std::string source_attribution() const override {
         std::set<std::string> credits;
         for (const auto& entry : entries_)
