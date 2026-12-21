@@ -38,7 +38,7 @@ Catalog discover_imagery(const fs::path& directory) {
         paths.insert(root / "manifest.json");
     collect(root, root, paths);
     collect(root, root / "map-packs", paths);
-    collect(root / "maps/3d/packs", paths);
+    collect(root, root / "maps/3d/packs", paths);
     std::vector<Dataset> assets;
     for (const auto& path : paths) {
         if (!inside(root, fs::canonical(path)) || fs::file_size(path) > 2 * 1024 * 1024)
