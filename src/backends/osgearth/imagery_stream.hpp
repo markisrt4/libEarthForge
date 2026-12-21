@@ -23,7 +23,9 @@ class ImageryStream {
      */
     ImageryStream(Catalog catalog, osgEarth::Map& map, std::uint64_t budget)
         : catalog_(std::move(catalog)), residency_(budget), layers_(map),
-          executor_(prepare_imagery, 1) {}
+          executor_(prepare_imagery, 1) {
+        std::cerr << "EarthForge imagery stream initialized; budget_bytes=" << budget << '\n';
+    }
 
     /** @brief Reconcile map view and consume completed preparation.
      * @param pose Current map camera.
@@ -61,6 +63,7 @@ class ImageryStream {
         }
         for (auto& asset : plan.load) {
             const auto id = asset.id;
+            std::cerr << "EarthForge imagery requested: " << id << '\n';
             if (!retiring_.empty() || !prepared_.empty() ||
                 !executor_.submit(std::move(asset)))
                 residency_.retired(id);
@@ -68,6 +71,7 @@ class ImageryStream {
         if (auto done = executor_.poll()) {
             const auto& id = done->id;
             if (!done->resource || residency_.phase(id) != ResidencyPhase::loading) {
+                std::cerr << "EarthForge imagery preparation failed or cancelled: " << id << '\n';
                 done->resource.reset();
                 residency_.retired(id);
                 return;
@@ -75,6 +79,7 @@ class ImageryStream {
             auto prepared = std::static_pointer_cast<PreparedImagery>(done->resource);
             const auto& asset = catalog_.at(id);
             if (!layers_.attach(id, prepared->vrt.string(), asset.attribution)) {
+                std::cerr << "EarthForge imagery attachment failed: " << id << '\n';
                 prepared.reset();
                 done->resource.reset();
                 residency_.retired(id);

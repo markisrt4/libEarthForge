@@ -15,16 +15,18 @@ bool inside(const fs::path& root, const fs::path& path) {
     const auto relative = path.lexically_relative(root);
     return !relative.empty() && *relative.begin() != "..";
 }
-void collect(const fs::path& directory, std::set<fs::path>& paths) {
-    if (!fs::is_directory(directory))
+void collect(const fs::path& root, const fs::path& directory, std::set<fs::path>& paths) {
+    if (!fs::is_directory(directory) || !inside(root, fs::canonical(directory)))
         return;
     for (const auto& entry : fs::directory_iterator(directory)) {
         const auto name = entry.path().filename().string();
         if (name.starts_with(".") || name.ends_with(".download") ||
-            name.ends_with(".artifacts") || entry.is_symlink() || !entry.is_directory())
+            name.ends_with(".artifacts") || !entry.is_directory())
+            continue;
+        if (!inside(root, fs::canonical(entry.path())))
             continue;
         const auto manifest = entry.path() / "manifest.json";
-        if (fs::is_regular_file(manifest))
+        if (fs::is_regular_file(manifest) && inside(root, fs::canonical(manifest)))
             paths.insert(manifest);
     }
 }
@@ -34,8 +36,8 @@ Catalog discover_imagery(const fs::path& directory) {
     std::set<fs::path> paths;
     if (fs::is_regular_file(root / "manifest.json"))
         paths.insert(root / "manifest.json");
-    collect(root, paths);
-    collect(root / "map-packs", paths);
+    collect(root, root, paths);
+    collect(root, root / "map-packs", paths);
     collect(root / "maps/3d/packs", paths);
     std::vector<Dataset> assets;
     for (const auto& path : paths) {
