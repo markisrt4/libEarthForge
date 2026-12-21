@@ -19,6 +19,8 @@
 #include <osg/Texture2D>
 #include <osg/Uniform>
 #include <osgViewer/Viewer>
+#include <osgDB/DatabasePager>
+#include <osgDB/ImagePager>
 #include <stdexcept>
 #include <utility>
 
@@ -106,10 +108,20 @@ class Globe final : public RendererIf, public CameraIf {
     ~Globe() override {
         viewer_.setDone(true);
         viewer_.stopThreading();
+        // Join OSG paging threads before releasing scene and callback ownership.
+        if (auto* pager = viewer_.getDatabasePager()) {
+            pager->setAcceptNewDatabaseRequests(false);
+            pager->cancel();
+            pager->clear();
+        }
+        if (auto* pager = viewer_.getImagePager()) {
+            pager->cancel();
+        }
         viewer_.setSceneData(nullptr);
         toggle_ = {};
         layers_ = {};
         update_ = {};
+        credit_ = {};
     }
 
     std::optional<GlobeStatistics> globe_statistics() const noexcept override {
