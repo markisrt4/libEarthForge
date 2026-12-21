@@ -80,9 +80,16 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
     (void)longitude;
     (void)zoom;
     osgEarth::initialize();
-    osg::ref_ptr<osgEarth::MapNode> map = new osgEarth::MapNode;
+    osgEarth::MapNode::Options options;
+    options.nodePagerConcurrency() = 2u;
+    osgEarth::TerrainOptions terrain;
+    terrain.concurrency() = 2u;
+    terrain.mergesPerFrame() = 2u;
+    options.terrain() = terrain;
+    osg::ref_ptr<osgEarth::MapNode> map = new osgEarth::MapNode(options);
     if (!map->open())
         throw std::runtime_error("Asset map failed to open");
+    std::cerr << "EarthForge pager terrain_workers=2 node_workers=2 merges_per_frame=2\n";
     auto stream = std::make_shared<detail::ImageryStream>(
         discover_imagery(root), *map->getMap(), 256ULL * 1024 * 1024);
     auto enumerate = [map]() {
