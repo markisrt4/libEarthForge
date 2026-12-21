@@ -75,23 +75,28 @@ std::unique_ptr<RendererIf> make_osgearth_scene(CreditSink credit, std::string s
     return detail::globe(std::move(credit), root.get(), world, embedded, true, toggle, layers);
 }
 std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string root,
-    double latitude, double longitude, double zoom, bool embedded) {
+    double latitude, double longitude, double zoom, bool embedded, MemoryProfile profile) {
+    if (!profile.imagery_bytes || !profile.terrain_workers || !profile.node_workers ||
+        !profile.merges_per_frame)
+        throw std::invalid_argument("Invalid memory profile");
     (void)latitude;
     (void)longitude;
     (void)zoom;
     osgEarth::initialize();
     osgEarth::MapNode::Options options;
-    options.nodePagerConcurrency() = 2u;
+    options.nodePagerConcurrency() = profile.node_workers;
     osgEarth::TerrainOptions terrain;
-    terrain.concurrency() = 2u;
-    terrain.mergesPerFrame() = 2u;
+    terrain.concurrency() = profile.terrain_workers;
+    terrain.mergesPerFrame() = profile.merges_per_frame;
     options.terrain() = terrain;
     osg::ref_ptr<osgEarth::MapNode> map = new osgEarth::MapNode(options);
     if (!map->open())
         throw std::runtime_error("Asset map failed to open");
-    std::cerr << "EarthForge pager terrain_workers=2 node_workers=2 merges_per_frame=2\n";
+    std::cerr << "EarthForge pager terrain_workers=" << profile.terrain_workers
+              << " node_workers=" << profile.node_workers
+              << " merges_per_frame=" << profile.merges_per_frame << '\n';
     auto stream = std::make_shared<detail::ImageryStream>(
-        discover_imagery(root), *map->getMap(), 256ULL * 1024 * 1024);
+        discover_imagery(root), *map->getMap(), profile.imagery_bytes);
     auto enumerate = [map]() {
         std::vector<NativeLayerState> result;
         for (unsigned i = 0; i < map->getMap()->getNumLayers(); ++i) {

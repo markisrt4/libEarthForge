@@ -1,5 +1,6 @@
 #pragma once
 #include "earthforge/interfaces/renderer_if.hpp"
+#include "earthforge/backends/memory_profile.hpp"
 #include <functional>
 #include <memory>
 #include <span>
@@ -58,10 +59,12 @@ std::unique_ptr<RendererIf> make_osgearth_scene(CreditSink credit, std::string s
  * @param longitude Initial longitude in degrees.
  * @param zoom Initial map zoom.
  * @param embedded Host owns graphics context.
+ * @param profile Startup resource policy.
  * @return Renderer retaining prepared imagery for its lifetime.
  */
 std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string root,
-    double latitude, double longitude, double zoom, bool embedded = false);
+    double latitude, double longitude, double zoom, bool embedded = false,
+    MemoryProfile profile = {});
 /** @brief Create a Cesium Native WGS84 globe with OpenSceneGraph drawing.
  * @param credit Required host attribution display.
  * @param embedded Use a current host GL context. Host presents each frame and outlives the

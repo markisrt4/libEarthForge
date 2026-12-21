@@ -41,6 +41,7 @@ struct Options {
     std::string backend, scenario;                  ///< Engine and optional offline paths.
     std::string boundaries = EARTHFORGE_BOUNDARIES; ///< Directory of attributed GeoJSON files.
     std::string earth_scene;
+    std::string memory_profile_name = "balanced"; ///< Stream resource policy.
     std::string asset_root; ///< Installed imagery catalog root.
     bool explore = false;
     double latitude = 42.8, longitude = -83.0, zoom = 2;
@@ -146,6 +147,8 @@ Options parse(int argc, char** argv) {
                 options.zoom = number;
         } else if (key == "--earth-scene")
             options.earth_scene = argv[i];
+        else if (key == "--memory-profile")
+            options.memory_profile_name = argv[i];
         else if (key == "--asset-root")
             options.asset_root = argv[i];
         else if (key == "--map-pack")
@@ -180,6 +183,9 @@ Options parse(int argc, char** argv) {
         (options.benchmark && options.frames > 18000))
         throw std::invalid_argument("Benchmark requires bounded frames or seconds; maximum 5000 "
                                     "entities, 300 seconds or 18000 frames");
+    (void)earthforge::memory_profile(options.memory_profile_name);
+    if (options.memory_profile_name != "balanced" && options.asset_root.empty())
+        throw std::invalid_argument("--memory-profile requires --asset-root");
     if (!options.asset_root.empty() && (options.backend != "osgearth" ||
                                        !options.earth_scene.empty()))
         throw std::invalid_argument("--asset-root requires osgearth without --earth-scene");
@@ -258,7 +264,8 @@ std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::str
 #ifdef EARTHFORGE_OSGEARTH
     if (name == "osgearth" && !options.asset_root.empty())
         return make_osgearth_assets(credit, options.asset_root, options.latitude,
-                                    options.longitude, options.zoom, true);
+                                    options.longitude, options.zoom, true,
+                                    earthforge::memory_profile(options.memory_profile_name));
     if (name == "osgearth")
         return earth_scene.empty() ? make_osgearth(credit, true)
                                    : make_osgearth_scene(credit, earth_scene, true);
