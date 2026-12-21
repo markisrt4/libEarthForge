@@ -49,12 +49,33 @@ class ImageryStream {
         const double lon = pose.center.longitude_rad * degrees;
         const double lat = pose.center.latitude_rad * degrees;
         constexpr double epsilon = 0.000001;
-        const AssetSelection request{
+        AssetSelection request{
             {std::max(-180.0, lon - epsilon), std::max(-90.0, lat - epsilon),
              std::min(180.0, lon + epsilon), std::min(90.0, lat + epsilon)},
             360.0 / (512.0 * std::exp2(pose.zoom_level)), residency_.budget_bytes(), 1};
+        // Keep the resident resolution through small zoom changes while the
+        // camera center remains covered. Require a stable replacement choice.
+        const auto desired = catalog_.select(DatasetKind::imagery, request);
+        const std::string candidate = desired.empty() ? std::string{} : desired.front()->id;
+        if (candidate != candidate_) {
+            candidate_ = candidate;
+            candidate_since_ = now;
+        }
+        if (!prepared_.empty() && retiring_.empty()) {
+            const auto& current = catalog_.at(prepared_.begin()->first);
+            const auto& bounds = *current.coverage;
+            const bool covered = lon >= bounds.west && lon <= bounds.east &&
+                                 lat >= bounds.south && lat <= bounds.north;
+            const double ratio = request.degrees_per_pixel / current.degrees_per_pixel;
+            if (candidate != current.id &&
+                (now - candidate_since_ < std::chrono::seconds(1) ||
+                 (covered && ratio >= 0.5 && ratio <= 2.0)))
+                return;
+        }
         auto plan = coordinator_.reconcile(residency_, catalog_, DatasetKind::imagery, request);
         for (const auto& id : plan.release) {
+            std::cerr << "EarthForge imagery release: " << id
+                      << " replacement=" << (candidate.empty() ? "none" : candidate) << '\n';
             executor_.cancel(id);
             if (prepared_.contains(id)) {
                 retiring_.emplace(id, layers_.detach(id));
@@ -63,10 +84,11 @@ class ImageryStream {
         }
         for (auto& asset : plan.load) {
             const auto id = asset.id;
-            std::cerr << "EarthForge imagery requested: " << id << '\n';
             if (!retiring_.empty() || !prepared_.empty() ||
                 !executor_.submit(std::move(asset)))
                 residency_.retired(id);
+            else
+                std::cerr << "EarthForge imagery requested: " << id << '\n';
         }
         if (auto done = executor_.poll()) {
             const auto& id = done->id;
@@ -105,6 +127,8 @@ class ImageryStream {
     ImageryLayers layers_;
     ResourceExecutor executor_;
     std::string attribution_;
+    std::string candidate_;
+    std::chrono::steady_clock::time_point candidate_since_{};
     std::chrono::steady_clock::time_point next_{};
 };
 } // namespace earthforge::detail
