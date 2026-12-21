@@ -1,5 +1,9 @@
 #include "../globe.hpp"
 #include "imagery_layers.hpp"
+#include "imagery_prepare.hpp"
+#include "earthforge/datasets/imagery_catalog.hpp"
+#include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <numbers>
 #include <osgDB/ReadFile>
@@ -66,5 +70,47 @@ std::unique_ptr<RendererIf> make_osgearth_scene(CreditSink credit, std::string s
         return result;
     };
     return detail::globe(std::move(credit), root.get(), world, embedded, true, toggle, layers);
+}
+std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string root,
+    double latitude, double longitude, double zoom, bool embedded) {
+    auto catalog = discover_imagery(root);
+    constexpr double epsilon = 0.000001;
+    const AssetSelection request{
+        {std::max(-180.0, longitude - epsilon), std::max(-90.0, latitude - epsilon),
+         std::min(180.0, longitude + epsilon), std::min(90.0, latitude + epsilon)},
+        360.0 / (256.0 * std::exp2(zoom)), 256ULL * 1024 * 1024, 1};
+    const auto selected = catalog.select(DatasetKind::imagery, request);
+    if (selected.empty())
+        throw std::runtime_error("No imagery fits initial asset selection");
+    auto prepared = std::static_pointer_cast<detail::PreparedImagery>(
+        detail::prepare_imagery(*selected.front(), {}));
+    if (!prepared)
+        throw std::runtime_error("Imagery preparation failed");
+    osgEarth::initialize();
+    osg::ref_ptr<osgEarth::MapNode> map = new osgEarth::MapNode;
+    auto layers = std::make_shared<detail::ImageryLayers>(*map->getMap());
+    const auto& asset = *selected.front();
+    if (!layers->attach(asset.id, prepared->vrt.string(), asset.attribution))
+        throw std::runtime_error("Imagery attachment failed");
+    if (!map->open())
+        throw std::runtime_error("Asset map failed to open");
+    std::cerr << "EarthForge selected imagery: " << asset.id
+              << " estimated_bytes=" << asset.decoded_bytes << '\\n';
+    // Retain the VRT and layer owner until the globe releases its callbacks.
+    auto enumerate = [prepared, layers, map]() {
+        std::vector<NativeLayerState> result;
+        for (unsigned i = 0; i < map->getMap()->getNumLayers(); ++i) {
+            auto* layer = map->getMap()->getLayerAt(i);
+            auto* visible = dynamic_cast<osgEarth::VisibleLayer*>(layer);
+            if (layer)
+                result.push_back({i, layer->getName(), visible && visible->getVisible(), false});
+        }
+        return result;
+    };
+    auto attributed = [credit = std::move(credit), attribution = asset.attribution](std::string_view value) {
+        if (credit)
+            credit(value.empty() ? attribution : attribution + " | " + std::string(value));
+    };
+    return detail::globe(std::move(attributed), map.get(), world, embedded, true, {}, enumerate);
 }
 } // namespace earthforge

@@ -234,7 +234,7 @@ if(EARTHFORGE_ENABLE_OSGEARTH)
   add_library(earthforge_osgearth STATIC src/backends/osgearth/osgearth.cpp
     src/backends/osgearth/imagery_prepare.cpp)
   add_dependencies(earthforge_osgearth earthforge_verify_osgearth)
-  target_link_libraries(earthforge_osgearth PUBLIC earthforge_globe PRIVATE osgEarth::osgEarth GDAL::GDAL)
+  target_link_libraries(earthforge_osgearth PUBLIC earthforge_globe PRIVATE osgEarth::osgEarth GDAL::GDAL earthforge_geojson)
 endif()
 if(EARTHFORGE_ENABLE_CESIUM)
   if(TARGET CesiumGeospatial)

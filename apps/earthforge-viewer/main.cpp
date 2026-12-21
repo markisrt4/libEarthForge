@@ -41,6 +41,7 @@ struct Options {
     std::string backend, scenario;                  ///< Engine and optional offline paths.
     std::string boundaries = EARTHFORGE_BOUNDARIES; ///< Directory of attributed GeoJSON files.
     std::string earth_scene;
+    std::string asset_root; ///< Installed imagery catalog root.
     bool explore = false;
     double latitude = 42.8, longitude = -83.0, zoom = 2;
     bool initial_camera = false;
@@ -145,6 +146,8 @@ Options parse(int argc, char** argv) {
                 options.zoom = number;
         } else if (key == "--earth-scene")
             options.earth_scene = argv[i];
+        else if (key == "--asset-root")
+            options.asset_root = argv[i];
         else if (key == "--map-pack")
             options.pack = argv[i];
         else if (key == "--boundaries")
@@ -177,6 +180,9 @@ Options parse(int argc, char** argv) {
         (options.benchmark && options.frames > 18000))
         throw std::invalid_argument("Benchmark requires bounded frames or seconds; maximum 5000 "
                                     "entities, 300 seconds or 18000 frames");
+    if (!options.asset_root.empty() && (options.backend != "osgearth" ||
+                                       !options.earth_scene.empty()))
+        throw std::invalid_argument("--asset-root requires osgearth without --earth-scene");
     if (!options.earth_scene.empty() && options.backend != "osgearth")
         throw std::invalid_argument("--earth-scene requires osgearth");
     if (std::abs(options.latitude) > 85 || std::abs(options.longitude) > 180 || options.zoom < 0 ||
@@ -242,13 +248,17 @@ void require_sdl(bool success) {
 std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::string& style,
                                          CreditSink credit, ImageSink image,
                                          std::optional<MapWindow> window,
-                                         const std::string& earth_scene) {
+                                         const Options& options) {
+    const auto& earth_scene = options.earth_scene;
 #ifdef EARTHFORGE_MAPLIBRE
     if (name == "maplibre")
         return window ? make_maplibre_window(credit, std::move(*window), style)
                       : make_maplibre(credit, image, style);
 #endif
 #ifdef EARTHFORGE_OSGEARTH
+    if (name == "osgearth" && !options.asset_root.empty())
+        return make_osgearth_assets(credit, options.asset_root, options.latitude,
+                                    options.longitude, options.zoom, true);
     if (name == "osgearth")
         return earth_scene.empty() ? make_osgearth(credit, true)
                                    : make_osgearth_scene(credit, earth_scene, true);
@@ -960,7 +970,7 @@ void run(Options options) {
             }
             require_sdl(SDL_UpdateWindowSurface(window.get()) == 0);
         },
-        std::move(host), options.earth_scene);
+        std::move(host), options);
     auto* camera = renderer->camera();
     constexpr double radians = std::numbers::pi / 180;
     const bool positioned = options.explore || options.initial_camera;

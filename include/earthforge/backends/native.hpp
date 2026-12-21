@@ -51,6 +51,17 @@ std::unique_ptr<RendererIf> make_osgearth(CreditSink credit, bool embedded = fal
  */
 std::unique_ptr<RendererIf> make_osgearth_scene(CreditSink credit, std::string scene_path,
                                                 bool embedded = false);
+/** @brief Open one budget-selected installed imagery source.
+ * @param credit Host attribution callback.
+ * @param root Installed asset root.
+ * @param latitude Initial latitude in degrees.
+ * @param longitude Initial longitude in degrees.
+ * @param zoom Initial map zoom.
+ * @param embedded Host owns graphics context.
+ * @return Renderer retaining prepared imagery for its lifetime.
+ */
+std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string root,
+    double latitude, double longitude, double zoom, bool embedded = false);
 /** @brief Create a Cesium Native WGS84 globe with OpenSceneGraph drawing.
  * @param credit Required host attribution display.
  * @param embedded Use a current host GL context. Host presents each frame and outlives the
