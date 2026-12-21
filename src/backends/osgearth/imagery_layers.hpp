@@ -2,6 +2,7 @@
 #include <map>
 #include <string>
 #include <osg/ref_ptr>
+#include <osg/observer_ptr>
 #include <osgEarth/GDAL>
 #include <osgEarth/Map>
 
@@ -47,15 +48,16 @@ class ImageryLayers {
 
     /** @brief Detach a layer and drop adapter ownership.
      * @param id Resource identity.
-     * @return True if a managed layer was detached, not a memory retirement acknowledgement.
+     * @return Weak observer of detached layer, not a memory retirement acknowledgement.
      */
-    bool detach(const std::string& id) {
+    osg::observer_ptr<osgEarth::GDALImageLayer> detach(const std::string& id) {
         const auto it = layers_.find(id);
         if (it == layers_.end())
-            return false;
+            return {};
+        osg::observer_ptr<osgEarth::GDALImageLayer> observer(it->second.get());
         map_->removeLayer(it->second.get());
         layers_.erase(it);
-        return true;
+        return observer;
     }
 
   private:

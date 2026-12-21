@@ -1,0 +1,103 @@
+#pragma once
+#include "imagery_layers.hpp"
+#include "imagery_prepare.hpp"
+#include "earthforge/datasets/residency_coordinator.hpp"
+#include "earthforge/interfaces/camera_types.hpp"
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <iostream>
+
+namespace earthforge::detail {
+/** @brief Single-layer map imagery streaming on the render thread.
+ * Retain prepared VRTs until detached layer objects expire. Backend caches
+ * may outlive layer objects; estimated accounting is not a process RSS cap.
+ */
+class ImageryStream {
+  public:
+    /** @brief Construct a bounded imagery stream.
+     * @param catalog Owned immutable catalog.
+     * @param map Native map.
+     * @param budget Estimated decoded bytes.
+     */
+    ImageryStream(Catalog catalog, osgEarth::Map& map, std::uint64_t budget)
+        : catalog_(std::move(catalog)), residency_(budget), layers_(map),
+          executor_(prepare_imagery, 1) {}
+
+    /** @brief Reconcile map view and consume completed preparation.
+     * @param pose Current map camera.
+     */
+    void update(const MapCamera& pose) {
+        using Clock = std::chrono::steady_clock;
+        const auto now = Clock::now();
+        if (now < next_)
+            return;
+        next_ = now + std::chrono::milliseconds(250);
+        for (auto it = retiring_.begin(); it != retiring_.end();) {
+            if (it->second.valid()) {
+                ++it;
+                continue;
+            }
+            prepared_.erase(it->first);
+            residency_.retired(it->first);
+            it = retiring_.erase(it);
+        }
+        constexpr double degrees = 180 / std::numbers::pi;
+        const double lon = pose.center.longitude_rad * degrees;
+        const double lat = pose.center.latitude_rad * degrees;
+        constexpr double epsilon = 0.000001;
+        const AssetSelection request{
+            {std::max(-180.0, lon - epsilon), std::max(-90.0, lat - epsilon),
+             std::min(180.0, lon + epsilon), std::min(90.0, lat + epsilon)},
+            360.0 / (512.0 * std::exp2(pose.zoom_level)), residency_.budget_bytes(), 1};
+        auto plan = coordinator_.reconcile(residency_, catalog_, DatasetKind::imagery, request);
+        for (const auto& id : plan.release) {
+            executor_.cancel(id);
+            if (prepared_.contains(id)) {
+                retiring_.emplace(id, layers_.detach(id));
+                attribution_.clear();
+            }
+        }
+        for (auto& asset : plan.load) {
+            const auto id = asset.id;
+            if (!executor_.submit(std::move(asset)))
+                residency_.retired(id);
+        }
+        if (auto done = executor_.poll()) {
+            const auto& id = done->id;
+            if (!done->resource || residency_.phase(id) != ResidencyPhase::loading) {
+                done->resource.reset();
+                residency_.retired(id);
+                return;
+            }
+            auto prepared = std::static_pointer_cast<PreparedImagery>(done->resource);
+            const auto& asset = catalog_.at(id);
+            if (!layers_.attach(id, prepared->vrt.string(), asset.attribution)) {
+                prepared.reset();
+                done->resource.reset();
+                residency_.retired(id);
+                return;
+            }
+            prepared_.emplace(id, std::move(prepared));
+            residency_.loaded(id);
+            attribution_ = asset.attribution;
+            std::cerr << "EarthForge resident imagery: " << id
+                      << " estimated_bytes=" << residency_.used_bytes() << '\n';
+        }
+    }
+
+    /** @brief Current imagery attribution. */
+    const std::string& attribution() const noexcept { return attribution_; }
+
+  private:
+    Catalog catalog_;
+    Residency residency_;
+    ResidencyCoordinator coordinator_;
+    std::map<std::string, std::shared_ptr<PreparedImagery>> prepared_;
+    std::map<std::string, osg::observer_ptr<osgEarth::GDALImageLayer>> retiring_;
+    ImageryLayers layers_;
+    ResourceExecutor executor_;
+    std::string attribution_;
+    std::chrono::steady_clock::time_point next_{};
+};
+} // namespace earthforge::detail
