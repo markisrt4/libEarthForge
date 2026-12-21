@@ -1,5 +1,7 @@
 #pragma once
 #include <filesystem>
+#include <cstdint>
+#include <optional>
 #include <map>
 #include <string>
 #include <vector>
@@ -7,6 +9,22 @@
 namespace earthforge {
 /** @brief Offline content category. */
 enum class DatasetKind { boundaries, imagery, terrain, buildings, style };
+/** @brief Non-wrapping geographic coverage in degrees. */
+struct AssetCoverage {
+    double west;  ///< Western longitude.
+    double south; ///< Southern latitude.
+    double east;  ///< Eastern longitude.
+    double north; ///< Northern latitude.
+};
+
+/** @brief Selection constraints for a geographic working set. */
+struct AssetSelection {
+    AssetCoverage visible;          ///< Visible geographic extent.
+    double degrees_per_pixel;       ///< Desired angular sampling interval.
+    std::uint64_t budget_bytes;     ///< Estimated decoded resource budget.
+    std::size_t max_assets;          ///< Maximum number of selected resources.
+};
+
 /** @brief One local asset with provenance and relative path under a trusted root. */
 struct Dataset {
     std::string id;             ///< Stable catalog identity.
@@ -14,6 +32,9 @@ struct Dataset {
     DatasetKind kind;           ///< Type of local content.
     std::filesystem::path path; ///< Relative input path, resolved to an absolute path on lookup.
     int priority = 0;           ///< Higher values take precedence.
+    std::optional<AssetCoverage> coverage{}; ///< Optional spatial metadata.
+    double degrees_per_pixel = 0; ///< Source angular sampling interval, zero if unknown.
+    std::uint64_t decoded_bytes = 0; ///< Estimated resource cost, zero if unknown.
 };
 
 /** @brief Offline file catalog. The host owns the stable, trusted filesystem tree. */
@@ -37,6 +58,14 @@ class Catalog {
      * @return Borrowed metadata or null if unavailable.
      */
     const Dataset* preferred(DatasetKind kind) const;
+
+    /** @brief Select intersecting assets closest to requested sampling resolution.
+     * @param kind Required asset category.
+     * @param request Spatial and resource constraints.
+     * @return Borrowed metadata in preference order, within estimated budget.
+     * @throws std::invalid_argument Invalid selection constraints.
+     */
+    std::vector<const Dataset*> select(DatasetKind kind, const AssetSelection& request) const;
 
   private:
     std::map<std::string, Dataset> files_;
