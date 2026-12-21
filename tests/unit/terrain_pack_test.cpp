@@ -2,6 +2,7 @@
 #include "earthforge/datasets/terrain_pack.hpp"
 #include <cmath>
 #include <fstream>
+#include <numbers>
 
 int main() {
     namespace fs = std::filesystem;
@@ -38,4 +39,33 @@ int main() {
     cancelled.request_stop();
     if (provider->load({1, 0, 0}, cancelled.get_token()))
         return earthforge::test_failure(4);
+
+    const auto regional = root / "regional";
+    for (const auto* name : {"west-terrain-active", "east-terrain-active"}) {
+        const auto pack = regional / "map-packs" / name;
+        fs::create_directories(pack);
+        const bool west = std::string_view(name).starts_with("west");
+        std::ofstream(pack / "manifest.json")
+            << R"({"schema":1,"attribution":")" << (west ? "West" : "East")
+            << R"(","bounds_deg":)" << (west ? "[-2,0,0,2]" : "[0,0,2,2]") << "}";
+        std::ofstream(pack / "terrain.json")
+            << R"({"vertical_datum":"WGS84 ellipsoid","width":2,"height":2,"heights_m":)"
+            << (west ? "[100,120,60,80]" : "[120,140,80,100]") << "}";
+    }
+    constexpr double rad = std::numbers::pi / 180;
+    auto mosaic = earthforge::discover_terrain(regional);
+    const earthforge::GeographicExtent across{{-rad, 0}, {rad, 2 * rad}};
+    auto merged = mosaic->load_extent(across, 8);
+    if (!merged || merged->attribution != "East | West" ||
+        merged->content.columns != 33 || merged->content.rows != 33)
+        return earthforge::test_failure(5);
+    const auto& h = merged->content.elevations_m;
+    if (std::abs(h.front() - 110) > 1e-8 || std::abs(h[32] - 130) > 1e-8 ||
+        std::abs(h[544] - 100) > 1e-8 || std::abs(h.back() - 90) > 1e-8)
+        return earthforge::test_failure(6);
+    if (mosaic->load_extent({{-3 * rad, 0}, {rad, 2 * rad}}, 8) ||
+        mosaic->load_extent(across, 8, cancelled.get_token()))
+        return earthforge::test_failure(7);
+    if (mosaic->source_attribution() != "East | West")
+        return earthforge::test_failure(8);
 }
