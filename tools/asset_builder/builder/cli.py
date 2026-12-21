@@ -27,6 +27,10 @@ def main():
         cmd = subs.add_parser(name)
         cmd.add_argument("source", type=Path)
         cmd.add_argument("destination", type=Path)
+        if name == "scene":
+            cmd.add_argument("--center", nargs=2, type=float, metavar=("LAT", "LON"))
+            cmd.add_argument("--budget-mib", type=int, default=256)
+            cmd.add_argument("--max-layers", type=int, default=1)
         if name == "install":
             cmd.add_argument("--coverage", required=True)
         cmd.add_argument("--dry-run", action="store_true")
@@ -78,7 +82,9 @@ def main():
 def execute(args):
     action = args.action
     if action == "scene":
-        return scene(args.source, args.destination, args.dry_run)
+        return scene(args.source, args.destination, args.dry_run,
+                     center=args.center, budget_mib=args.budget_mib,
+                     max_layers=args.max_layers)
     if action == "export":
         return archive.export(args.source, args.destination, args.dry_run)
     if action == "install":

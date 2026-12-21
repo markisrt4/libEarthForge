@@ -30,10 +30,8 @@ def discover_images(root: Path):
             continue
         pack = catalog.read(path)
         if pack.get("kind") == "imagery-pyramid":
-            LocalImageryPyramidPack.load(path.parent)
             kind = "imagery-pyramid"
         elif "image" in pack:
-            LocalImageryPack.load(path.parent)
             kind = "imagery"
         else:
             continue
@@ -53,7 +51,40 @@ def discover_images(root: Path):
     return sorted(images, key=order)
 
 
-def scene(root: Path, destination: Path, dry_run: bool):
+def select_images(images, center=None, budget_mib=256, max_layers=1):
+    """Bound startup selection by estimated decoded RGBA bytes, not file size."""
+    if budget_mib <= 0 or max_layers < 1 or max_layers > 4:
+        raise ValueError("Invalid imagery budget or layer limit")
+    candidates = []
+    for path, kind in images:
+        pack = catalog.read(path)
+        w, s, e, n = pack["bounds_deg"]
+        if center is not None:
+            lat, lon = center
+            if not (s <= lat <= n and w <= lon <= e):
+                continue
+        # Pyramids are tiled; reserve a conservative working-set allowance.
+        cost = 64 * 2**20 if kind == "imagery-pyramid" else (
+            int(pack["width"]) * int(pack["height"]) * 4
+        )
+        if cost <= 0:
+            raise ValueError("Invalid imagery dimensions")
+        candidates.append((path, kind, cost))
+    selected = []
+    remaining = budget_mib * 2**20
+    for path, kind, cost in candidates:
+        if cost <= remaining:
+            selected.append((path, kind))
+            remaining -= cost
+        if len(selected) == max_layers:
+            break
+    if not selected:
+        raise ValueError("No imagery fits requested coverage and decoded budget")
+    return selected, budget_mib * 2**20 - remaining
+
+
+def scene(root: Path, destination: Path, dry_run: bool, *,
+          center=None, budget_mib=256, max_layers=1):
     root = root.resolve()
     destination = destination.absolute()
     if (
@@ -65,8 +96,18 @@ def scene(root: Path, destination: Path, dry_run: bool):
     images = discover_images(root)
     if not images:
         raise ValueError("No imagery found")
+    discovered = len(images)
+    images, estimated = select_images(images, center, budget_mib, max_layers)
+    for path, kind in images:
+        loader = LocalImageryPyramidPack if kind == "imagery-pyramid" else LocalImageryPack
+        loader.load(path.parent)
     credits = list(dict.fromkeys(catalog.read(p)["attribution"] for p, _ in images))
-    result = {"scene": str(destination / "local.earth"), "attribution": credits}
+    result = {
+        "scene": str(destination / "local.earth"), "attribution": credits,
+        "discovered": discovered, "selected": len(images),
+        "estimated_decoded_bytes": estimated,
+        "selected_manifests": [str(p) for p, _ in images],
+    }
     if dry_run:
         return result
     destination.parent.mkdir(parents=True, exist_ok=True)
