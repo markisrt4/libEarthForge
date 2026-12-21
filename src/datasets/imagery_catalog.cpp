@@ -12,6 +12,19 @@ namespace earthforge {
 namespace fs = std::filesystem;
 namespace {
 using Json = nlohmann::json;
+// Retain only renderer metadata; provenance remains in the original manifest.
+Json read_metadata(const fs::path& path) {
+    std::ifstream input(path);
+    const auto filter = [](int depth, Json::parse_event_t event, Json& value) {
+        if (depth == 1 && event == Json::parse_event_t::key) {
+            const auto& key = value.get_ref<const std::string&>();
+            return key == "schema" || key == "image" || key == "bounds_deg" ||
+                   key == "width" || key == "height" || key == "attribution";
+        }
+        return true;
+    };
+    return Json::parse(input, filter);
+}
 bool inside(const fs::path& root, const fs::path& path) {
     const auto relative = path.lexically_relative(root);
     return !relative.empty() && *relative.begin() != "..";
@@ -42,12 +55,12 @@ Catalog discover_imagery(const fs::path& directory) {
     collect(root, root / "maps/3d/packs", paths);
     std::vector<Dataset> assets;
     for (const auto& path : paths) {
-        if (!inside(root, fs::canonical(path)) || fs::file_size(path) > 2 * 1024 * 1024) {
+        if (!inside(root, fs::canonical(path)) || fs::file_size(path) > 32ULL * 1024 * 1024) {
             std::cerr << "EarthForge imagery discovery skipped manifest (path or size): "
                       << path.lexically_relative(root).generic_string() << '\n';
             continue;
         }
-        const auto m = Json::parse(std::ifstream(path));
+        const auto m = read_metadata(path);
         if (!m.contains("image"))
             continue;
         if (m.at("schema") != 1)
