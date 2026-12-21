@@ -134,7 +134,7 @@ if(EARTHFORGE_ENABLE_VECTOR_PACK)
 endif()
 if(EARTHFORGE_ENABLE_GEOJSON)
   add_library(earthforge_geojson STATIC src/datasets/geojson_boundary_provider.cpp src/datasets/map_pack.cpp
-    src/datasets/geographic_pack.cpp)
+    src/datasets/geographic_pack.cpp src/datasets/imagery_catalog.cpp)
   target_link_libraries(earthforge_geojson PUBLIC earthforge PRIVATE nlohmann_json::nlohmann_json)
   if(BUILD_TESTING)
     add_executable(geojson_boundary_test tests/unit/geojson_boundary_test.cpp)
