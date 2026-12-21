@@ -3,6 +3,7 @@
 #include <gdal_utils.h>
 #include <cstdlib>
 #include <mutex>
+#include <iostream>
 #include <stdexcept>
 #include <vector>
 
@@ -19,7 +20,14 @@ PreparedResource prepare_imagery(const Dataset& asset, std::stop_token stop) {
     if (!asset.coverage)
         throw std::invalid_argument("Imagery coverage required");
     static std::once_flag registered;
-    std::call_once(registered, [] { GDALAllRegister(); });
+    std::call_once(registered, [] {
+        GDALAllRegister();
+        // Process-wide GDAL block cache, separate from decoded raster residency.
+        constexpr GIntBig limit = 64LL * 1024 * 1024;
+        if (GDALGetCacheMax64() > limit)
+            GDALSetCacheMax64(limit);
+        std::cerr << "EarthForge GDAL block cache limit_bytes=" << GDALGetCacheMax64() << '\n';
+    });
     auto result = std::make_shared<PreparedImagery>();
     auto pattern = (std::filesystem::temp_directory_path() / "earthforge-vrt-XXXXXX").string();
     std::vector<char> buffer(pattern.begin(), pattern.end());
