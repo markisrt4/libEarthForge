@@ -55,7 +55,18 @@ std::vector<const Dataset*> Catalog::select(DatasetKind kind,
             candidates.push_back(&file);
     }
     const auto score = [&](const Dataset* d) {
-        return std::abs(std::log(d->degrees_per_pixel) - std::log(request.degrees_per_pixel));
+        const auto& b = *d->coverage;
+        const double fraction =
+            (std::min(b.east, v.east) - std::max(b.west, v.west)) *
+            (std::min(b.north, v.north) - std::max(b.south, v.south)) /
+            ((v.east - v.west) * (v.north - v.south));
+        const double resolution =
+            std::abs(std::log(d->degrees_per_pixel) - std::log(request.degrees_per_pixel));
+        // Single-resource views penalize incomplete coverage; multi-resource
+        // selection retains its existing resolution ordering.
+        return request.max_assets == 1
+            ? resolution - 2.0 * std::log(std::max(fraction, 1e-12))
+            : resolution;
     };
     std::sort(candidates.begin(), candidates.end(), [&](const Dataset* a, const Dataset* b) {
         if (score(a) != score(b))
