@@ -106,7 +106,7 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
         terrain_credit = provider->source_attribution();
         if (!terrain_credit.empty()) {
             elevation = new detail::TerrainLayer;
-            elevation->setName("EarthForge regional terrain");
+            elevation->setName("Terrain elevation");
             elevation->setCachePolicy(osgEarth::CachePolicy::NO_CACHE);
             elevation->set_source(std::move(provider));
             if (elevation->open().isError())
@@ -117,13 +117,22 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
             std::cerr << "EarthForge no regional terrain packs discovered\n";
         }
     }
-    auto enumerate = [map]() {
+    auto toggle = [map, elevation](unsigned index) {
+        if (index >= map->getMap()->getNumLayers())
+            return false;
+        auto* layer = map->getMap()->getLayerAt(index);
+        if (!elevation || layer != elevation.get())
+            return false;
+        elevation->setVisible(!elevation->getVisible());
+        return true;
+    };
+    auto enumerate = [map, elevation]() {
         std::vector<NativeLayerState> result;
         for (unsigned i = 0; i < map->getMap()->getNumLayers(); ++i) {
             auto* layer = map->getMap()->getLayerAt(i);
             auto* visible = dynamic_cast<osgEarth::VisibleLayer*>(layer);
             if (layer)
-                result.push_back({i, layer->getName(), visible && visible->getVisible(), false});
+                result.push_back({i, layer->getName(), visible && visible->getVisible(), layer == elevation.get()});
         }
         return result;
     };
@@ -141,9 +150,11 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
         }
     };
     auto update = [stream](const MapCamera& pose, Viewport viewport) { stream->update(pose, viewport); };
-    return detail::globe(std::move(attributed), map.get(), world, embedded, true, {}, enumerate,
+    return detail::globe(std::move(attributed), map.get(), world, embedded, true, toggle, enumerate,
                          update, [elevation](GeographicPoint point, unsigned level) -> std::optional<double> {
-                             return elevation ? elevation->height_at(point, level) : std::nullopt;
+                             if (!elevation || !elevation->getVisible())
+                                 return 0.0;
+                             return elevation->height_at(point, level);
                          });
 }
 } // namespace earthforge
