@@ -1,4 +1,6 @@
 #include "earthforge/datasets/residency.hpp"
+#include "earthforge/datasets/resource_executor.hpp"
+#include <chrono>
 #include <stdexcept>
 
 using namespace earthforge;
@@ -32,4 +34,22 @@ int main() {
     check(residency.admit(a));
     residency.retired("a");
     check(residency.used_bytes() == 0);
+    ResourceExecutor executor(
+        [](const Dataset&, std::stop_token) -> PreparedResource {
+            return std::make_shared<int>(42);
+        }, 1);
+    check(executor.submit(a));
+    check(!executor.submit(b));
+    executor.cancel("a");
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    bool completed = false;
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (auto result = executor.poll()) {
+            check(result->id == "a" && !result->resource);
+            completed = true;
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    check(completed);
 }

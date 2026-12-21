@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <numbers>
 
 namespace earthforge::detail {
 /** @brief Single-layer map imagery streaming on the render thread.
@@ -60,7 +61,8 @@ class ImageryStream {
         }
         for (auto& asset : plan.load) {
             const auto id = asset.id;
-            if (!executor_.submit(std::move(asset)))
+            if (!retiring_.empty() || !prepared_.empty() ||
+                !executor_.submit(std::move(asset)))
                 residency_.retired(id);
         }
         if (auto done = executor_.poll()) {
