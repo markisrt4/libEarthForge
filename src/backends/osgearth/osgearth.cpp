@@ -77,7 +77,9 @@ std::unique_ptr<RendererIf> make_osgearth_scene(CreditSink credit, std::string s
     return detail::globe(std::move(credit), root.get(), world, embedded, true, toggle, layers);
 }
 std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string root,
-    double latitude, double longitude, double zoom, bool embedded, MemoryProfile profile, bool enable_terrain, HeightConversion convert) {
+    double latitude, double longitude, double zoom, bool embedded, MemoryProfile profile, bool enable_terrain, HeightConversion convert, double exaggeration) {
+    if (!std::isfinite(exaggeration) || exaggeration < 1 || exaggeration > 10)
+        throw std::invalid_argument("Terrain exaggeration must be between 1 and 10");
     if (!profile.imagery_bytes || !profile.terrain_workers || !profile.node_workers ||
         !profile.merges_per_frame)
         throw std::invalid_argument("Invalid memory profile");
@@ -108,11 +110,11 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
             elevation = new detail::TerrainLayer;
             elevation->setName("Terrain elevation");
             elevation->setCachePolicy(osgEarth::CachePolicy::NO_CACHE);
-            elevation->set_source(std::move(provider));
+            elevation->set_source(std::move(provider), exaggeration);
             if (elevation->open().isError())
                 throw std::runtime_error("EarthForge elevation layer failed to open");
             map->getMap()->addLayer(elevation.get());
-            std::cerr << "EarthForge strict ellipsoid terrain enabled\n";
+            std::cerr << "EarthForge strict ellipsoid terrain enabled exaggeration=" << exaggeration << '\n';
         } else {
             std::cerr << "EarthForge no regional terrain packs discovered\n";
         }

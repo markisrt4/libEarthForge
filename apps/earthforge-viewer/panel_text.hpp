@@ -24,6 +24,8 @@ inline std::string_view panel_glyph(char c) {
         return "00000";
     if (c == ':')
         return "02020";
+    if (c == '+')
+        return "02720";
     if (c == '-')
         return "00700";
     if (c == '.')

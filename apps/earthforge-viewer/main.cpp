@@ -41,6 +41,7 @@ struct Options {
     std::string backend, scenario;                  ///< Engine and optional offline paths.
     std::string boundaries = EARTHFORGE_BOUNDARIES; ///< Directory of attributed GeoJSON files.
     std::string earth_scene;
+    double terrain_exaggeration = 1.0; ///< Visual elevation multiplier.
     bool enable_terrain = false; ///< Enable strict installed elevation.
     std::string memory_profile_name = "balanced"; ///< Stream resource policy.
     std::string asset_root; ///< Installed imagery catalog root.
@@ -135,6 +136,15 @@ Options parse(int argc, char** argv) {
             throw std::invalid_argument("Missing option value");
         if (key == "--backend")
             options.backend = argv[i];
+        else if (key == "--terrain-exaggeration") {
+            std::size_t used = 0;
+            const std::string value = argv[i];
+            options.terrain_exaggeration = std::stod(value, &used);
+            if (used != value.size() || !std::isfinite(options.terrain_exaggeration) ||
+                options.terrain_exaggeration < 1 || options.terrain_exaggeration > 10)
+                throw std::invalid_argument("Terrain exaggeration must be between 1 and 10");
+            options.enable_terrain = true;
+        }
         else if (key == "--scenario")
             options.scenario = argv[i];
         else if (key == "--latitude" || key == "--longitude" || key == "--zoom") {
@@ -272,7 +282,7 @@ std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::str
     if (name == "osgearth" && !options.asset_root.empty())
         return make_osgearth_assets(credit, options.asset_root, options.latitude,
                                     options.longitude, options.zoom, true,
-                                    earthforge::memory_profile(options.memory_profile_name), options.enable_terrain);
+                                    earthforge::memory_profile(options.memory_profile_name), options.enable_terrain, {}, options.terrain_exaggeration);
     if (name == "osgearth")
         return earth_scene.empty() ? make_osgearth(credit, true)
                                    : make_osgearth_scene(credit, earth_scene, true);

@@ -8,6 +8,7 @@
 #include <iostream>
 #include <atomic>
 #include <algorithm>
+#include <cmath>
 #include <osgEarth/TileKey>
 #include <numbers>
 #include <utility>
@@ -30,9 +31,12 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
     /** @brief Assign an immutable source before opening the layer.
      * @param provider Owned geographic terrain provider.
      */
-    void set_source(std::unique_ptr<TerrainPackProviderIf> provider) {
+    void set_source(std::unique_ptr<TerrainPackProviderIf> provider, double exaggeration = 1.0) {
         if (isOpen())
             throw std::logic_error("Cannot replace an open terrain source");
+        if (!std::isfinite(exaggeration) || exaggeration < 1 || exaggeration > 10)
+            throw std::invalid_argument("Invalid terrain exaggeration");
+        exaggeration_ = exaggeration;
         source_ = std::move(provider);
     }
 
@@ -42,7 +46,10 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
         if (!lock || !source_)
             return {};
         try {
-            return source_->cached_height(point, level);
+            auto height = source_->cached_height(point, level);
+            if (height)
+                *height *= exaggeration_;
+            return height;
         } catch (const std::exception&) {
             return {};
         }
@@ -94,7 +101,7 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
         for (unsigned row = 0; row < grid.rows; ++row)
             for (unsigned col = 0; col < grid.columns; ++col)
                 field->setHeight(col, grid.rows - 1 - row,
-                                 static_cast<float>(grid.elevations_m[row * grid.columns + col]));
+                                 static_cast<float>(grid.elevations_m[row * grid.columns + col] * exaggeration_));
         osgEarth::GeoHeightField result(field.get(), bounds);
         if (result.valid()) {
             if (++valid_ == 1) {
@@ -119,6 +126,7 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
     mutable std::mutex mutex_;
     mutable std::atomic<unsigned> requests_{0}, valid_{0}, unavailable_{0}, cancelled_{0}, errors_{0};
     mutable std::atomic<bool> reported_error_{false};
+    double exaggeration_ = 1.0;
     std::unique_ptr<TerrainPackProviderIf> source_;
 };
 } // namespace earthforge::detail
