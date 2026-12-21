@@ -108,7 +108,7 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
             credit(value.empty() ? attribution : attribution + " | " + std::string(value));
         }
     };
-    auto update = [stream](const MapCamera& pose, Viewport) { stream->update(pose); };
+    auto update = [stream](const MapCamera& pose, Viewport viewport) { stream->update(pose, viewport); };
     return detail::globe(std::move(attributed), map.get(), world, embedded, true, {}, enumerate,
                          update);
 }
