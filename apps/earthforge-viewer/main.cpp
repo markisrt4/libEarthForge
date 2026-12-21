@@ -292,32 +292,49 @@ std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::str
 /** @brief Event state shared by map and globe surfaces. */
 // Shared drawing and hit-test geometry, in top-left drawable pixels.
 std::array<SDL_Rect, 8> control_rects(Viewport size) {
-    const int side = std::min({56, int(size.width_px) / 5, int(size.height_px) / 9});
-    const int gap = std::max(1, side / 8);
+    const int height = std::min(48, int(size.height_px) / 10);
+    const int width = std::min(128, int(size.width_px) / 4);
+    const int gap = std::max(1, height / 8);
     std::array<SDL_Rect, 8> result{};
     for (int i = 0; i < 8; ++i)
-        result[i] = {int(size.width_px) - side - gap, gap + i * (side + gap), side, side};
+        result[i] = {int(size.width_px) - width - gap, gap + i * (height + gap), width, height};
     return result;
 }
 template <class Fill> void paint_controls(Viewport size, Fill fill) {
-    const char* glyphs[] = {"010111010",       "000111000",       "111100110100100",
-                            "101111111111101", "111101101101111", "001011111110100",
-                            "111100101101111", "111000111000111"};
+    // Compact bitmap labels; no font or platform dependency.
+    constexpr const char* labels[8][5] = {
+        {"11101110111010100000000", "00101010101011100000010", "01001010101011100000111", "10001010101010100000010", "11101110111010100000000"},
+        {"11101110111010100000000", "00101010101011100000000", "01001010101011100000111", "10001010101010100000000", "11101110111010100000000"},
+        {"11101110100010001110101", "10001010100010001010101", "11001010100010001010111", "10001010100010001010111", "10001110111011101110101"},
+        {"1010111011001110101", "1110101010100100101", "1110101011000100111", "1110101010100100101", "1010111010100100101"},
+        {"1110111011000000101011101110101", "0100101010100000101001001000101", "0100101011000000101001001100111", "0100101010000000101001001000111", "0100111010000000010011101110101"},
+        {"111011000000101011101110101", "001010100000101001001000101", "111010100000101001001100111", "001010100000101001001000111", "111011000000010011101110101"},
+        {"1100111011101110111", "1010100010001000010", "1100110011101100010", "1010100000101000010", "1010111011101110010"},
+        {"10000100101011101100111", "10001010101010001010100", "10001110010011001100111", "10001010010010001010001", "11101010010011101010111"}
+    };
     const auto rects = control_rects(size);
     for (int i = 0; i < 8; ++i) {
         const auto r = rects[i];
-        if (r.w < 10)
+        const int columns = static_cast<int>(std::char_traits<char>::length(labels[i][0]));
+        const int cell = std::min((r.w - 8) / columns, (r.h - 8) / 5);
+        if (cell < 1)
             continue;
-        fill(r, 10, 109, 255);
-        fill(SDL_Rect{r.x + 2, r.y + 2, r.w - 4, r.h - 4}, 5, 5, 5);
-        const int rows = i < 2 ? 3 : 5;
-        const int cell = std::max(1, r.w / 8);
-        for (int y = 0; y < rows; ++y)
-            for (int x = 0; x < 3; ++x)
-                if (glyphs[i][y * 3 + x] == '1')
-                    fill(SDL_Rect{r.x + (r.w - 3 * cell) / 2 + x * cell,
-                                  r.y + (r.h - rows * cell) / 2 + y * cell, cell, cell},
-                         223, 230, 240);
+        fill(r, 70, 91, 115);
+        fill(SDL_Rect{r.x + 1, r.y + 1, r.w - 2, r.h - 2}, 12, 19, 29);
+        for (int y = 0; y < 5; ++y) {
+            for (int x = 0; x < columns;) {
+                if (labels[i][y][x] != '1') {
+                    ++x;
+                    continue;
+                }
+                const int start = x;
+                while (x < columns && labels[i][y][x] == '1')
+                    ++x;
+                fill(SDL_Rect{r.x + (r.w - columns * cell) / 2 + start * cell,
+                              r.y + (r.h - 5 * cell) / 2 + y * cell,
+                              (x - start) * cell, cell}, 223, 230, 240);
+            }
+        }
     }
 }
 // Resolve GL through SDL so the viewer does not acquire a new link dependency.
