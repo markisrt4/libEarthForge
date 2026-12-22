@@ -3,15 +3,22 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 #include <mutex>
+#include <cstdio>
+#include <vector>
 #include <thread>
 
 namespace earthforge::python {
 namespace py = pybind11;
 enum class Backend { maplibre, osgearth };
 
+struct Frame {
+    Viewport viewport{};
+    std::vector<unsigned char> pixels;
+};
+
 struct Output {
     std::mutex mutex;
-    std::vector<unsigned char> pixels;
+    std::shared_ptr<Frame> frame;
     std::string credit;
 };
 
@@ -30,9 +37,12 @@ class Renderer {
         case Backend::maplibre:
 #if defined(EARTHFORGE_PY_MAPLIBRE)
         {
-            auto image = [out = output_](Viewport, std::span<const unsigned char> pixels) {
+            auto image = [out = output_](Viewport viewport, std::span<const unsigned char> pixels) {
+                auto frame = std::make_shared<Frame>();
+                frame->viewport = viewport;
+                frame->pixels.assign(pixels.begin(), pixels.end());
                 std::lock_guard lock(out->mutex);
-                out->pixels.assign(pixels.begin(), pixels.end());
+                out->frame = std::move(frame);
             };
             if (root.empty()) renderer_ = make_maplibre(credit, image);
 #if defined(EARTHFORGE_PY_ASSETS)
@@ -57,7 +67,10 @@ class Renderer {
     ~Renderer() {
         // Never destroy a graphics backend on a foreign thread.
         // Explicit close on the owner is required before transferring ownership.
-        if (renderer_ && owner_ != std::this_thread::get_id()) std::terminate();
+        if (renderer_ && owner_ != std::this_thread::get_id()) {
+            std::fputs("EarthForge: renderer abandoned on foreign thread; native resources retained\n", stderr);
+            (void)renderer_.release();
+        }
     }
     void close() {
         check_thread();
@@ -67,12 +80,18 @@ class Renderer {
     MapCamera view() { return active().camera()->view(); }
     bool render(Viewport viewport) { return active().render(viewport); }
     std::uint64_t submitted() { return active().statistics().submitted; }
-    py::bytes image() {
+    std::shared_ptr<Frame> frame() {
         active();
         std::lock_guard lock(output_->mutex);
-        return py::bytes(reinterpret_cast<const char*>(output_->pixels.data()),
-                         output_->pixels.size());
+        return output_->frame;
     }
+    py::bytes image() {
+        auto value = frame();
+        if (!value) return py::bytes();
+        return py::bytes(reinterpret_cast<const char*>(value->pixels.data()),
+                         value->pixels.size());
+    }
+    RendererCapabilities capabilities() { return active().capabilities(); }
     std::string credit() {
         active();
         std::lock_guard lock(output_->mutex);
@@ -101,6 +120,25 @@ inline void bind_renderer(pybind11::module_& module) {
     py::enum_<Backend>(module, "Backend")
         .value("MAPLIBRE", Backend::maplibre)
         .value("OSGEARTH", Backend::osgearth);
+    using earthforge::python::Frame;
+    py::class_<Frame, std::shared_ptr<Frame>>(module, "Frame", py::buffer_protocol())
+        .def_property_readonly("viewport", [](const Frame& frame) { return frame.viewport; })
+        .def_buffer([](Frame& frame) {
+            return py::buffer_info(frame.pixels.data(), 1,
+                py::format_descriptor<unsigned char>::format(), 1,
+                {static_cast<py::ssize_t>(frame.pixels.size())}, {1}, true);
+        });
+    using earthforge::RendererCapabilities;
+    py::class_<RendererCapabilities>(module, "RendererCapabilities")
+        .def_readonly("styled_boundaries", &RendererCapabilities::styled_boundaries)
+        .def_readonly("offscreen", &RendererCapabilities::offscreen)
+        .def_readonly("headless", &RendererCapabilities::headless)
+        .def_readonly("desktop_gl", &RendererCapabilities::desktop_gl)
+        .def_readonly("open_gl_es", &RendererCapabilities::open_gl_es)
+        .def_readonly("overlay_primitives", &RendererCapabilities::overlay_primitives)
+        .def_readonly("entity_icons", &RendererCapabilities::entity_icons)
+        .def_readonly("entity_labels", &RendererCapabilities::entity_labels)
+        .def_readonly("geography", &RendererCapabilities::geography);
     py::class_<Renderer>(module, "Renderer")
         .def(py::init<Backend, const std::string&, const earthforge::MapCamera&>(),
              py::arg("backend"), py::arg("asset_root"), py::arg("view"))
@@ -110,5 +148,9 @@ inline void bind_renderer(pybind11::module_& module) {
         .def("render", &Renderer::render, py::call_guard<py::gil_scoped_release>())
         .def("submitted", &Renderer::submitted)
         .def("image", &Renderer::image)
+        .def("frame", &Renderer::frame)
+        .def("capabilities", &Renderer::capabilities)
+        .def("__enter__", [](Renderer& renderer) -> Renderer& { return renderer; }, py::return_value_policy::reference_internal)
+        .def("__exit__", [](Renderer& renderer, py::object, py::object, py::object) { renderer.close(); })
         .def("credit", &Renderer::credit);
 }
