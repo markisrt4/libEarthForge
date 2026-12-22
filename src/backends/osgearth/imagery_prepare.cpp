@@ -41,6 +41,13 @@ PreparedResource prepare_imagery(const Dataset& asset, std::stop_token stop) {
     std::vector<std::string> args{"-of", "VRT", "-a_srs", "EPSG:4326", "-a_ullr",
                                   std::to_string(b.west), std::to_string(b.north),
                                   std::to_string(b.east), std::to_string(b.south)};
+    if (asset.overview_pixels) {
+        result->vrt = result->directory / "overview.tif";
+        args[1] = "GTiff";
+        const auto size = std::to_string(asset.overview_pixels);
+        args.insert(args.end(), {"-outsize", size, size, "-r", "average",
+                                 "-co", "TILED=YES", "-co", "COMPRESS=DEFLATE"});
+    }
     std::vector<char*> argv;
     for (auto& arg : args)
         argv.push_back(arg.data());

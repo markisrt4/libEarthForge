@@ -28,6 +28,15 @@ void transitions() {
     Catalog catalog(source.parent_path(), {overview, coarse, fine});
     check(!catalog.michigan_overview(19));
     check(catalog.michigan_overview(20) == &catalog.at("overview"));
+    auto large = overview;
+    large.decoded_bytes = 256ULL << 20;
+    Catalog bounded(source.parent_path(), {large, fine});
+    check(!bounded.bound_michigan_overview(8ULL << 20));
+    const auto* reduced = bounded.bound_michigan_overview(64ULL << 20);
+    check(reduced && reduced->overview_pixels == 2048 &&
+          reduced->decoded_bytes == (16ULL << 20));
+    check(bounded.select(DatasetKind::imagery,
+        {{-85, 43, -84, 44}, 0.01, 256ULL << 20, 2, "overview"}).size() == 2);
     auto adjacent = fine;
     adjacent.id = "adjacent";
     adjacent.coverage = AssetCoverage{-83, 42, -81, 45};

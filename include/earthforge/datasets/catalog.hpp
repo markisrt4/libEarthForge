@@ -36,6 +36,7 @@ struct Dataset {
     std::optional<AssetCoverage> coverage{}; ///< Optional spatial metadata.
     double degrees_per_pixel = 0; ///< Source angular sampling interval, zero if unknown.
     std::uint64_t decoded_bytes = 0; ///< Estimated resource cost, zero if unknown.
+    unsigned overview_pixels = 0; ///< Materialized square overview size, zero for original raster.
 };
 
 /** @brief Offline file catalog. The host owns the stable, trusted filesystem tree. */
@@ -71,6 +72,12 @@ class Catalog {
      * @return Borrowed metadata or null if absent.
      */
     const Dataset* michigan_overview(std::uint64_t budget) const;
+
+    /** @brief Configure a bounded derivative of the statewide overview before selection.
+     * @param budget Maximum estimated decoded bytes.
+     * @return Selected overview or null if unavailable.
+     */
+    const Dataset* bound_michigan_overview(std::uint64_t budget);
 
     /** @brief Select intersecting assets closest to requested sampling resolution.
      * @param kind Required asset category.

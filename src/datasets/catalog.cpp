@@ -69,6 +69,24 @@ const Dataset* Catalog::michigan_overview(std::uint64_t budget) const {
     return best;
 }
 
+const Dataset* Catalog::bound_michigan_overview(std::uint64_t budget) {
+    if (const auto* existing = michigan_overview(budget))
+        return existing;
+    constexpr unsigned pixels = 2048;
+    constexpr std::uint64_t bytes = 4ULL * pixels * pixels;
+    if (budget < bytes)
+        return nullptr;
+    const auto* source = michigan_overview(UINT64_MAX);
+    if (!source)
+        return nullptr;
+    auto& asset = files_.at(source->id);
+    const auto& b = *asset.coverage;
+    asset.overview_pixels = pixels;
+    asset.decoded_bytes = bytes;
+    asset.degrees_per_pixel = std::max(b.east - b.west, b.north - b.south) / pixels;
+    return &asset;
+}
+
 std::vector<const Dataset*> Catalog::select(DatasetKind kind,
                                             const AssetSelection& request) const {
     if (!valid(request.visible) || !std::isfinite(request.degrees_per_pixel) ||
