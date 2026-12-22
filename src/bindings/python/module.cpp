@@ -1,6 +1,7 @@
 #include "earthforge/interfaces/camera_types.hpp"
 #include "earthforge/interfaces/renderer_types.hpp"
 #include <pybind11/pybind11.h>
+#include "renderer_bridge.hpp"
 
 namespace py = pybind11;
 using namespace earthforge;
@@ -21,6 +22,7 @@ PYBIND11_MODULE(_native, module) {
         .def(py::init<std::uint32_t, std::uint32_t>(), py::arg("width_px"), py::arg("height_px"))
         .def_readwrite("width_px", &Viewport::width_px)
         .def_readwrite("height_px", &Viewport::height_px);
+    bind_renderer(module);
     module.def("valid_point", &valid_point);
     module.def("ground_metres_per_pixel", &ground_metres_per_pixel);
 }

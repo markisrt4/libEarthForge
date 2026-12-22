@@ -1,5 +1,7 @@
 """Direct bindings to native EarthForge."""
 from ._native import (
+    Backend as Backend,
+    Renderer as Renderer,
     GeographicPoint as GeographicPoint,
     MapCamera as MapCamera,
     Viewport as Viewport,
