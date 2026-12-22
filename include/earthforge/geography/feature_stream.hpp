@@ -24,6 +24,7 @@ class FeatureStream {
     unsigned requests_ = 0;                    ///< Visible requests submitted.
     unsigned cancelled_ = 0;                   ///< Pending requests superseded.
     double first_s_ = -1;                      ///< Seconds to first accepted snapshot.
+    std::shared_ptr<const Geography> snapshot_; ///< Latest accepted geographic snapshot.
     std::stop_source stop_;                    ///< Cancellation source for the current view.
   public:
     /** @brief Open the regional and optional national providers.
@@ -51,6 +52,8 @@ class FeatureStream {
     ~FeatureStream() { stop_.request_stop(); }
     /** @brief Whether at least one snapshot has been accepted. */
     bool ready() const noexcept { return first_s_ >= 0; }
+    /** @brief Return a lease on the latest snapshot, on the stream owner thread. */
+    std::shared_ptr<const Geography> snapshot() const noexcept { return snapshot_; }
     /** @brief Report streaming and cache counters after a benchmark. */
     void report() const {
         std::cerr << "first_geography_s=" << first_s_ << " requests=" << requests_
@@ -67,9 +70,10 @@ class FeatureStream {
     /** @brief Cancel obsolete requests and publish ready results without waiting.
      * @param renderer Destination on the renderer thread.
      * @param camera Current WGS84 center and zoom.
+     * @param present Whether to submit shared geometry to the renderer.
      * @throws std::runtime_error Renderer rejected the snapshot.
      */
-    void advance(RendererIf& renderer, MapCamera camera) {
+    void advance(RendererIf& renderer, MapCamera camera, bool present = true) {
         const auto z = static_cast<unsigned>(std::clamp(std::floor(camera.zoom_level), 2., 14.));
         const auto center = neighbourhood(camera.center, z, 0).front();
         const bool moved =
@@ -103,8 +107,9 @@ class FeatureStream {
                 return;
             }
             if (scene) {
-                if (!renderer.set_geography(std::move(scene)))
+                if (present && !renderer.set_geography(scene))
                     throw std::runtime_error("Backend rejected shared features");
+                snapshot_ = std::move(scene);
                 if (first_s_ < 0)
                     first_s_ = std::chrono::duration<double>(Clock::now() - started_).count();
             }
