@@ -62,6 +62,37 @@ bool CameraControls::zoom(double delta) {
     return camera_.set_view(pose);
 }
 
+bool CameraControls::fit_bounds(GeographicPoint southwest, GeographicPoint northeast,
+                                double width, double height, double padding) {
+    if (!valid_point(southwest) || !valid_point(northeast) ||
+        southwest.latitude_rad > northeast.latitude_rad ||
+        !std::isfinite(width) || !std::isfinite(height) ||
+        !std::isfinite(padding) || padding < 0 ||
+        width <= 2 * padding || height <= 2 * padding)
+        return false;
+    constexpr double pi = std::numbers::pi;
+    constexpr double turn = 2 * pi;
+    const double latitude_limit = std::min(camera_.limits().maximum_latitude_rad,
+                                           std::atan(std::sinh(pi)));
+    if (southwest.latitude_rad < -latitude_limit || northeast.latitude_rad > latitude_limit)
+        return false;
+    const auto mercator = [](double lat) { return std::asinh(std::tan(lat)); };
+    const double south = mercator(southwest.latitude_rad);
+    const double north = mercator(northeast.latitude_rad);
+    double span = northeast.longitude_rad - southwest.longitude_rad;
+    if (span < 0) span += turn;
+    const double horizontal = span > 0 ? (width - 2 * padding) * turn / (512 * span)
+                                       : std::numeric_limits<double>::infinity();
+    const double vertical = north > south ? (height - 2 * padding) * turn / (512 * (north - south))
+                                         : std::numeric_limits<double>::infinity();
+    const auto limits = camera_.limits();
+    const double zoom = std::min(std::log2(std::min(horizontal, vertical)),
+                                 limits.maximum_zoom_level);
+    if (!std::isfinite(zoom) || zoom < limits.minimum_zoom_level) return false;
+    return reset_view({{std::remainder(southwest.longitude_rad + span / 2, turn),
+                        std::atan(std::sinh((south + north) / 2))}, zoom, 0, 0});
+}
+
 bool CameraControls::north() {
     auto pose = camera_.view();
     pose.bearing_rad = 0;

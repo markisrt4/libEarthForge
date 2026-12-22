@@ -36,6 +36,16 @@ class CameraControls {
      * @return Whether accepted.
      */
     bool zoom(double delta);
+    /** @brief Fit a geographic rectangle in a north-up Web Mercator view.
+     * @param southwest Lower latitude and western longitude.
+     * @param northeast Upper latitude and eastern longitude; west > east crosses the date line.
+     * @param width Framebuffer width in pixels.
+     * @param height Framebuffer height in pixels.
+     * @param padding Inset on each edge in pixels.
+     * @return Whether a fitting view was accepted.
+     */
+    bool fit_bounds(GeographicPoint southwest, GeographicPoint northeast,
+                    double width, double height, double padding);
     /** @brief Align to true north while retaining target, zoom and tilt.
      * @return Whether accepted.
      */
