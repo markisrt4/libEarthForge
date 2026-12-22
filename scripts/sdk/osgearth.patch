@@ -1,0 +1,35 @@
+diff --git a/src/osgEarthDrivers/engine_rex/CreateTileImplementation.cpp b/src/osgEarthDrivers/engine_rex/CreateTileImplementation.cpp
+--- a/src/osgEarthDrivers/engine_rex/CreateTileImplementation.cpp
++++ b/src/osgEarthDrivers/engine_rex/CreateTileImplementation.cpp
+@@ -140,10 +140,17 @@
+-                // Clone the vertex array since it's shared and we're going to alter it
+-                geom->setVertexArray(osg::clone(geom->getVertexArray(), osg::CopyOp::DEEP_COPY_ALL));
+-
+-                // Apply the elevation model to the verts, noting that the texture coordinate
+-                // runs [0..1] across the tile and the normal is the up vector at each vertex.
+-                osg::Vec3Array* verts = dynamic_cast<osg::Vec3Array*>(geom->getVertexArray());
+-                osg::Vec3Array* ups = dynamic_cast<osg::Vec3Array*>(geom->getNormalArray());
+-                osg::Vec3Array* tileCoords = dynamic_cast<osg::Vec3Array*>(geom->getTexCoordArray(0));
++                // Copy the typed pooled vertices without generic clone/downcast.
++                const auto* sourceVerts = sharedGeom->getVertexArray();
++                const auto* ups = sharedGeom->getNormalArray();
++                const auto* tileCoords = sharedGeom->getTexCoordArray();
++                if (!sourceVerts || !ups || !tileCoords || sourceVerts->empty() ||
++                    sourceVerts->size() != ups->size() ||
++                    sourceVerts->size() != tileCoords->size() ||
++                    !model->elevation.heightField)
++                {
++                    OE_WARN << LC << "Invalid terrain geometry arrays or elevation" << std::endl;
++                    return nullptr;
++                }
++                osg::ref_ptr<osg::Vec3Array> verts =
++                    new osg::Vec3Array(*sourceVerts, osg::CopyOp::DEEP_COPY_ALL);
++                geom->setVertexArray(verts.get());
+ 
+                 const osg::HeightField* hf = model->elevation.heightField;
+@@ -162,3 +170,3 @@
+                     osg::Vec3& vert = (*verts)[i];
+-                    osg::Vec3& up = (*ups)[i];
+-                    osg::Vec3& tileCoord = (*tileCoords)[i];
++                    const osg::Vec3& up = (*ups)[i];
++                    const osg::Vec3& tileCoord = (*tileCoords)[i];

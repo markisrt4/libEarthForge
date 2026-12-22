@@ -114,7 +114,8 @@ def identity(name):
                     "dpkg-query", "-W", "-f=${Version}", "giflib" if TERMUX else "libgif-dev")
             else:
                 meta["openscenegraph"] = osg_dependency()
-                files.append("scripts/sdk/FindWebP.cmake")
+                files.extend(["scripts/sdk/FindWebP.cmake", "scripts/sdk/osgearth.patch",
+                              "scripts/sdk/globe.py"])
                 modules += " sqlite3 proj geos libwebp protobuf"
         else:
             files = (["scripts/sdk/termux-maplibre.sh", "scripts/sdk/termux-thread.patch"] if TERMUX
