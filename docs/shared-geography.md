@@ -81,9 +81,8 @@ establishes the following additional boundaries.
   decoded features, converts radians to degrees, splits line paths and replaces
   the native source. Do not use this as the normal MapLibre base-map path.
 - Geography builds a latitude-sorted envelope index with prefix maximum north
-  bounds. nearby returns envelope candidates, not exact nearest-road distances;
-  containing tests polygon rings. Retain independent query semantics and do not
-  advertise routing or exact proximity capabilities.
+  bounds. The zoom overload returns envelope candidates. The Nearby overload
+  measures geometry directly. Neither performs routing.
 - Boundary geometry builds shared edges by exact normalized endpoint matching.
   It is not a general topology repair engine. Retain explicit emphasis and
   disputed-boundary policy; compare ORC callers before consolidating.
@@ -354,3 +353,37 @@ They do not measure GPU execution alone. Confirm direct swaps, readback
 counts, the 16.67 ms frame target, corridor fallback and attribution. Verify
 unchanged pack checksums. The viewer requests radius two plus a prefetch
 ring through zoom 14. Very wide or tilted views can exceed this window.
+
+## Nearby geometry queries (C++20)
+
+```cpp
+// Request source tiles covering the search area through the existing FeatureRepository.
+auto snapshot = repository.request(keys, stop).get();
+if (snapshot) {
+    auto hits = snapshot->nearby({center, 500.0, 10, "cafe", "central"});
+    for (const auto& hit : hits)
+        consume(hit.feature(), hit.distance_m, hit.tile->dataset_id, hit.tile->attribution);
+}
+```
+
+Pass `VectorOptions::for_queries()` to `open_vector_pack` with corridors disabled
+when constructing the shared provider. This includes native MVT `poi` points.
+Only loaded geometry participates, independent of display zoom. Choose source
+tiles containing the desired detail. Queries perform no I/O and cache nothing.
+
+Supply WGS84 longitude and latitude in radians and an inclusive radius in metres.
+The default limit is 50. Zero returns no hits. Omit either filter with
+`std::nullopt`. Category matches a custom category (including `poi`), semantic
+feature name such as `freeway`, or source `class` exactly. Name matches a
+substring with ASCII case folding.
+
+Distance uses the mean Earth sphere (6,371,008.8 m), nearest points on minor
+great-circle segments and the existing even-odd coverage rule for buildings
+and political areas. Covered points have distance zero. Heights are ignored.
+Segments must have unambiguous endpoints (no antipodal pairs). Search scans
+the snapshot and retains at most the requested number of hits. Results sort
+by distance, then dataset, layer, source ID and fragment ID. MVT fragments
+with the same layer and numeric ID within a dataset collapse to the closest
+fragment. Other features use dataset and feature ID. Sources without stable
+cross-tile IDs can therefore produce separate hits. Each hit retains its tile
+and original attributes after the snapshot is released.

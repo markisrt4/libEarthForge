@@ -51,9 +51,12 @@ std::string shapes() {
         std::string{24, 2} + field(34, std::string{9, 3, 16, 10, 40, 0, 9, 27, 7, 10, 8, 8});
     const auto borders =
         field(26, std::string{120, 2, 40, 16} + field(10, "boundary") + field(18, line));
-    const auto points = std::string{24, 1} + field(34, std::string{17, 0, 0, 16, 16});
+    const auto points = std::string{8, 42, 24, 1} + field(18, std::string{0, 0, 1, 1}) +
+                        field(34, std::string{17, 0, 0, 16, 16});
     return buildings + borders +
-           field(26, std::string{120, 2, 40, 16} + field(10, "poi") + field(18, points));
+           field(26, std::string{120, 2, 40, 16} + field(10, "poi") + field(18, points) +
+                         field(26, "class") + field(26, "name") + field(34, field(10, "cafe")) +
+                         field(34, field(10, "Cafe One")));
 }
 #ifdef EARTHFORGE_GDAL_REFERENCE
 bool parity(const FeatureTile& native, const FeatureTile& reference) {
@@ -205,7 +208,8 @@ int main() {
         seam->content[2].paths[0].back().longitude_rad != std::numbers::pi ||
         timing->last.status != VectorStatus::decoded)
         return test_failure(18);
-    auto points = open_vector_pack(path, "test", "1", "Credit", false, true, {{}, true, false});
+    auto points =
+        open_vector_pack(path, "test", "1", "Credit", false, true, VectorOptions::for_queries());
     auto multi = points->load({4, 5, 0}, {});
     if (!multi || multi->content.size() != 6)
         return test_failure(14);
@@ -220,6 +224,12 @@ int main() {
                  std::atan(std::sinh(std::numbers::pi * 0.9375))) > 1e-13)
         return test_failure(15);
     Geography scene({retain(*multi)});
+    const auto pois = scene.nearby({rows[5].paths.front().front(), 2e7, 5, "cafe", "ONE"});
+    if (pois.size() != 1 || pois.front().distance_m != 0 ||
+        pois.front().feature().id != rows[5].id ||
+        pois.front().feature().attributes.at("mvt_id") != "42" ||
+        pois.front().tile->attribution != "Credit")
+        return test_failure(30);
     auto position = [](double x, double y) {
         return GeographicPoint{std::numbers::pi * (2 * (5 + x / 32) / 16 - 1),
                                std::atan(std::sinh(std::numbers::pi * (1 - 2 * y / 512)))};
@@ -227,6 +237,9 @@ int main() {
     if (!scene.containing(position(6, 6), 15).empty() ||
         scene.containing(position(12, 12), 15).size() != 1)
         return test_failure(16);
+    if (!scene.nearby({position(6, 6), 1, 2, "buildings"}).empty() ||
+        scene.nearby({position(12, 12), 0, 2, "buildings"}).size() != 1)
+        return test_failure(31);
 #ifdef EARTHFORGE_GDAL_REFERENCE
     auto oracle = open_vector_pack(path, "test", "1", "Credit", false, true, {{}, false, true});
     for (TileKey key : {TileKey{2, 1, 0}, TileKey{4, 0, 0}, TileKey{4, 5, 0}}) {

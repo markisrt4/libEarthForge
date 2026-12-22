@@ -57,7 +57,7 @@ add_library(earthforge_geography STATIC
   src/geometry/polyline_geometry.cpp src/geometry/antimeridian.cpp
   src/datasets/tile.cpp src/layers/boundary_geometry_builder.cpp
   src/interfaces/boundary_provider_if.cpp src/layers/boundary_layer.cpp
-  src/geography/features.cpp src/geography/repository.cpp)
+  src/geography/features.cpp src/geography/nearby.cpp src/geography/repository.cpp)
 target_compile_features(earthforge_geography PUBLIC cxx_std_20)
 target_include_directories(earthforge_geography PUBLIC include)
 target_link_libraries(earthforge_geography PRIVATE Threads::Threads)

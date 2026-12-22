@@ -36,6 +36,10 @@ struct VectorOptions {
     std::shared_ptr<VectorTiming> timing; ///< Optional counters shared with the calling thread.
     bool points = false;                  ///< Emit POIs as queryable custom points.
     bool reference = false;               ///< Require the optional GDAL decoder.
+    /** @brief Include native POIs without changing presentation defaults.
+     * @return Options for the existing vector provider.
+     */
+    static VectorOptions for_queries() { return {{}, true, false}; }
 };
 
 /** @brief Open a trusted read-only MVT MBTiles archive using native decoding.
