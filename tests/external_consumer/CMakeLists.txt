@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(EarthForgeExternalConsumer LANGUAGES CXX)
+find_package(EarthForge CONFIG REQUIRED COMPONENTS EarthForge Geography)
+add_executable(earthforge_consumer main.cpp)
+target_link_libraries(earthforge_consumer PRIVATE EarthForge::EarthForge)
+enable_testing()
+add_test(NAME installed_consumer COMMAND earthforge_consumer)

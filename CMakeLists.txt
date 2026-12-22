@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
-project(libEarthForge LANGUAGES CXX)
+project(libEarthForge VERSION 0.1.0 LANGUAGES CXX)
+include(GNUInstallDirs)
 option(EARTHFORGE_USE_CCACHE "Use ccache when available and no launcher is selected" ON)
 if(EARTHFORGE_USE_CCACHE AND NOT DEFINED CMAKE_CXX_COMPILER_LAUNCHER)
   find_program(EARTHFORGE_CCACHE ccache)
@@ -59,14 +60,18 @@ add_library(earthforge_geography STATIC
   src/interfaces/boundary_provider_if.cpp src/layers/boundary_layer.cpp
   src/geography/features.cpp src/geography/repository.cpp)
 target_compile_features(earthforge_geography PUBLIC cxx_std_20)
-target_include_directories(earthforge_geography PUBLIC include)
+target_include_directories(earthforge_geography PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(earthforge_geography PRIVATE Threads::Threads)
 
 add_library(earthforge STATIC)
 target_link_libraries(earthforge PUBLIC earthforge_geography)
 target_sources(earthforge PRIVATE src/interfaces/camera_if.cpp src/interfaces/renderer_if.cpp)
 target_compile_features(earthforge PUBLIC cxx_std_20)
-target_include_directories(earthforge PUBLIC include)
+target_include_directories(earthforge PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 include(CTest)
 target_sources(earthforge PRIVATE src/layers/theme.cpp)
 target_sources(earthforge PRIVATE src/layers/geographic_style.cpp)
@@ -376,3 +381,5 @@ if(EARTHFORGE_BUILD_VIEWER)
     endif()
   endforeach()
 endif()
+
+include(cmake/EarthForgeInstall.cmake)
