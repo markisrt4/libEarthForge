@@ -26,7 +26,19 @@ struct RendererCapabilities {
     bool overlay_primitives = false; ///< Supports dynamic lines and markers.
     bool entity_icons = false;       ///< Supports custom artwork instead of fallback points.
     bool entity_labels = false;      ///< Has a glyph source for entity captions.
+    bool raster_overlays = false;    ///< Supports dynamic raster tile layers.
     bool geography = false;          ///< Accepts shared geographic snapshots.
+};
+
+/** @brief Independent raster tile presentation request. */
+struct RasterOverlay {
+    std::string id; ///< Stable layer identity.
+    std::string tile_url; ///< XYZ tile URL template.
+    bool enabled = false; ///< Whether visible.
+    double opacity = 0.65; ///< Coverage multiplier.
+    unsigned maximum_zoom = 22; ///< Maximum source tile level.
+    std::int64_t frame_time = 0; ///< Opaque source frame timestamp.
+    bool operator==(const RasterOverlay&) const = default;
 };
 
 /** @brief Native geographic layer state, copied on the renderer thread. */

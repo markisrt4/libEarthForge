@@ -398,6 +398,7 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
                 .overlay_primitives = true,
                 .entity_icons = true,
                 .entity_labels = base_.contains("glyphs"),
+                .raster_overlays = true,
                 .geography = true};
     }
     /** @brief Combine native style and shared feature support.
@@ -408,6 +409,30 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
         const auto a = bindings_.support(feature), b = geographic_support(feature);
         return {a.color || b.color, a.opacity || b.opacity, a.width || b.width,
                 a.visibility || b.visibility};
+    }
+    bool set_raster_overlay(const RasterOverlay& overlay) override {
+        if (overlay.id.empty() || overlay.id.size() > 64 ||
+            overlay.id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") != std::string::npos ||
+            !std::isfinite(overlay.opacity) || overlay.opacity < 0 || overlay.opacity > 1 ||
+            overlay.maximum_zoom > 22)
+            return false;
+        if (overlay.enabled && (!(overlay.tile_url.starts_with("https://") ||
+                                  overlay.tile_url.starts_with("http://")) ||
+            overlay.tile_url.size() > 8192 ||
+            overlay.tile_url.find("{z}") == std::string::npos ||
+            overlay.tile_url.find("{x}") == std::string::npos ||
+            overlay.tile_url.find("{y}") == std::string::npos))
+            return false;
+        if (!overlay.enabled) {
+            raster_dirty_ |= rasters_.erase(overlay.id) != 0;
+            return true;
+        }
+        const auto it = rasters_.find(overlay.id);
+        if (it != rasters_.end() && it->second == overlay) return true;
+        if (it == rasters_.end() && rasters_.size() >= 8) return false;
+        rasters_.insert_or_assign(overlay.id, overlay);
+        raster_dirty_ = true;
+        return true;
     }
     CameraLimits limits() const noexcept override {
         return {0, 20, 1.4844222297453324, std::numbers::pi / 3};
@@ -461,10 +486,25 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
             if (std::find(visible.begin(), visible.end(), layer) != visible.end())
                 layer = visible.at(next++);
         const bool reload =
-            !loaded_ || next_order != order_ || !same_boundaries(snapshot, boundaries_);
+            !loaded_ || raster_dirty_ || next_order != order_ || !same_boundaries(snapshot, boundaries_);
         if (reload) {
             loaded_ = false;
-            map_->getStyle().loadJSON(style_json(base_, snapshot, next_order).dump());
+            auto style = style_json(base_, snapshot, next_order);
+            auto& layers = style["layers"];
+            auto insertion = std::find_if(layers.begin(), layers.end(), [](const Json& layer) {
+                return layer.at("id").get<std::string>().starts_with("earthforge-overlay-");
+            });
+            for (const auto& [key, raster] : rasters_) {
+                const auto id = "earthforge-raster-" + key;
+                if (style["sources"].contains(id))
+                    throw std::runtime_error("Raster source identifier collision");
+                style["sources"][id] = {{"type", "raster"}, {"tiles", {raster.tile_url}},
+                    {"tileSize", 256}, {"maxzoom", raster.maximum_zoom}};
+                insertion = layers.insert(insertion, Json{{"id", id}, {"type", "raster"},
+                    {"source", id}, {"paint", {{"raster-opacity", raster.opacity}}}});
+                ++insertion;
+            }
+            map_->getStyle().loadJSON(style.dump());
             mbgl::PremultipliedImage icon(mbgl::Size{vehicle_icon_size_px, vehicle_icon_size_px});
             const auto& pixels = vehicle_pixels();
             std::copy(pixels.begin(), pixels.end(), icon.data.get());
@@ -482,6 +522,7 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
             order_ = next_order;
             cached_.clear();
             loaded_ = true;
+            raster_dirty_ = false;
         }
         const double zoom = view().zoom_level;
         bindings_.apply(theme(), zoom);
@@ -670,6 +711,8 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
     runtime_style::Bindings bindings_; ///< Setters for the active native style.
     std::map<std::string, std::shared_ptr<const EntityIcon>>
         images_;          ///< Shared artwork indexed by sprite key.
+    std::map<std::string, RasterOverlay> rasters_; ///< Active raster requests.
+    bool raster_dirty_ = false; ///< Raster style requires rebuilding.
     Json base_;           ///< Original offline style.
     bool loaded_ = false; ///< Whether a style has been installed.
     LayerOrder order_{Layer::boundaries, Layer::route, Layer::pois, Layer::entities,

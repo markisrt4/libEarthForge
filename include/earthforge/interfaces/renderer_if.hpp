@@ -40,6 +40,15 @@ class RendererIf {
     /** @brief Inspect styling. @return Requested theme borrowed until replacement. */
     const Theme& theme() const { return theme_; }
 
+    /** @brief Set or disable a raster tile overlay on the owner thread.
+     * @param overlay Requested layer state.
+     * @return False if invalid or unsupported; true means queued, not downloaded.
+     */
+    virtual bool set_raster_overlay(const RasterOverlay& overlay) {
+        (void)overlay;
+        return false;
+    }
+
     /** @brief Query support for map camera control.
      * @return Borrowed camera valid until renderer destruction, or null if unsupported.
      */
