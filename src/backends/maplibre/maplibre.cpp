@@ -367,7 +367,7 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
             window_ ? static_cast<mbgl::RendererFrontend&>(*window_frontend_)
                     : static_cast<mbgl::RendererFrontend&>(*frontend_),
             mbgl::MapObserver::nullObserver(),
-            mbgl::MapOptions().withMapMode(mbgl::MapMode::Static).withSize({1280, 720}),
+            mbgl::MapOptions().withMapMode(window_ ? mbgl::MapMode::Continuous : mbgl::MapMode::Static).withSize({1280, 720}),
             mbgl::ResourceOptions());
     }
     /** @brief Release native resources and report requested profiling summaries.
@@ -519,7 +519,9 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
                     {"source", id}, {"paint", {{"raster-opacity", raster.opacity}}}});
                 ++insertion;
             }
+            const auto saved_camera = map_->getCameraOptions();
             map_->getStyle().loadJSON(style.dump());
+            map_->jumpTo(saved_camera);
             mbgl::PremultipliedImage icon(mbgl::Size{vehicle_icon_size_px, vehicle_icon_size_px});
             const auto& pixels = vehicle_pixels();
             std::copy(pixels.begin(), pixels.end(), icon.data.get());
@@ -631,7 +633,15 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
         bool complete = false;
         auto ready = prepared;
         auto read = prepared;
-        {
+        if (window_) {
+            // Service one native event-loop iteration; never wait for tile completion.
+            // The invalidation callback owns window drawing and presentation.
+            const auto swaps_before = window_->swaps();
+            loop_.runOnce();
+            ready = read = std::chrono::steady_clock::now();
+            if (window_->swaps() == swaps_before)
+                return true;
+        } else {
             mbgl::gfx::BackendScope scope{graphics_backend()};
             map_->renderStill([&](const std::exception_ptr& e) {
                 ready = std::chrono::steady_clock::now();
