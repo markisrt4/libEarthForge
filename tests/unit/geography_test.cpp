@@ -101,6 +101,33 @@ int main() {
     FeatureRepository repository(std::move(provider));
     constexpr TileKey key{1, 0, 0};
     auto first = repository.request({key, key}).get();
+    if (!first->nearby({{pi, 0}, 100}).empty() || !invalid([&] { scene.nearby({{0, 0}, NAN}); }) ||
+        !invalid([&] { scene.nearby({{0, 2}, 1}); }))
+        return test_failure(20);
+    auto arc = sample();
+    auto& road = arc.content.front();
+    road.minimum_zoom = 30;
+    road.paths = {{{-.5, .5}, {.5, .5}}};
+    const double apex = std::atan(std::tan(.5) / std::cos(.5));
+    auto lease = retain(arc);
+    auto closest = Geography({lease, lease}).nearby({{0, apex + 1e-5}, 64, 3, "freeway", "sea"});
+    if (closest.size() != 1 || std::abs(closest.front().distance_m - 63.710088) > 1e-6 ||
+        closest.front().tile != lease || closest.front().feature().id != "A")
+        return test_failure(21);
+    road.data = CustomFeature{"shop"};
+    road.paths = {{{pi - 1e-5, 0}}};
+    auto east = retain(arc);
+    road.paths = {{{-pi + 2e-5, 0}}};
+    auto west = retain(arc);
+    arc.dataset_id = "other";
+    Geography shops({west, retain(arc), east});
+    auto sorted = shops.nearby({{pi, 0}, 200});
+    if (sorted.size() != 2 || sorted.front().tile != east ||
+        sorted.back().tile->dataset_id != "other" ||
+        sorted.front().distance_m >= sorted.back().distance_m ||
+        shops.nearby({{pi, 0}, 200, 1}).size() != 1 || !shops.nearby({{pi, 0}, 200, 0}).empty() ||
+        !shops.nearby({{pi, 0}, 200, 2, "shop", "missing"}).empty())
+        return test_failure(22);
     auto second = repository.request({key}).get();
     if (counter->loads != 1 || first->tiles().size() != 1 ||
         first->tiles()[0] != second->tiles()[0])

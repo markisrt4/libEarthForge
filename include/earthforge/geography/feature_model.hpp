@@ -95,6 +95,24 @@ class Geography {
         /** @brief Access geometry. @return Feature valid for lease lifetime. */
         const GeographicFeature& feature() const { return tile->content.at(index); }
     };
+    /** @brief Distance to the nearest part of a retained feature. */
+    struct Hit : Match {
+        double distance_m; ///< Surface distance in metres.
+    };
+    /** @brief Search loaded geometry regardless of display visibility. */
+    struct Nearby {
+        GeographicPoint center; ///< WGS84 longitude and latitude in radians.
+        double radius_m;        ///< Inclusive finite nonnegative radius in metres.
+        std::size_t limit = 50; ///< Maximum unique results.
+        std::optional<std::string> category = {}; ///< Exact semantic category or source class.
+        std::optional<std::string> name = {};     ///< ASCII case-insensitive substring.
+    };
+    /** @brief Rank retained geometry by spherical distance.
+     * @param search Independent spatial and metadata constraints.
+     * @return Nearest fragment per dataset and source identity, closest first.
+     * @throws std::invalid_argument Invalid center or radius.
+     */
+    std::vector<Hit> nearby(const Nearby& search) const;
     /** @brief Index retained tiles. @param tiles Validated leases shared among views. */
     explicit Geography(std::vector<FeatureLease> tiles);
     /** @brief Query intersecting feature envelopes, including antimeridian crossings.
@@ -120,6 +138,9 @@ class Geography {
     const std::string& credit() const { return credit_; }
 
   private:
+    /** @brief Test even-odd area coverage. @param f Geometry. @param point WGS84 radians. @return
+     * Coverage including edges. */
+    static bool covers(const GeographicFeature& f, GeographicPoint point);
     /** @brief Feature envelope sorted by southern latitude. */
     struct Entry {
         GeographicExtent bounds; ///< WGS84 window in radians, possibly crossing the date line.

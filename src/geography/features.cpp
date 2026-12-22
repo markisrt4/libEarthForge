@@ -222,29 +222,29 @@ std::vector<Geography::Match> Geography::nearby(GeographicPoint p, double radius
 }
 std::vector<Geography::Match> Geography::containing(GeographicPoint point, double zoom) const {
     auto result = query({point, point}, zoom);
-    std::erase_if(result, [point](const Match& m) {
-        const auto& f = m.feature();
-        const auto* political = std::get_if<PoliticalFeature>(&f.data);
-        if (!(political && political->area) && !std::holds_alternative<BuildingFeature>(f.data))
-            return true;
-        bool inside = false;
-        for (const auto& ring : f.paths) {
-            double ax = std::remainder(ring.front().longitude_rad - point.longitude_rad, 2 * pi);
-            double ay = ring.front().latitude_rad - point.latitude_rad;
-            for (std::size_t i = 1; i < ring.size(); ++i) {
-                const double bx =
-                    ax + std::remainder(ring[i].longitude_rad - ring[i - 1].longitude_rad, 2 * pi);
-                const double by = ring[i].latitude_rad - point.latitude_rad;
-                if (ax * by == bx * ay && ax * bx <= 0 && ay * by <= 0)
-                    return false;
-                if ((ay > 0) != (by > 0) && ax - ay * (bx - ax) / (by - ay) > 0)
-                    inside = !inside;
-                ax = bx;
-                ay = by;
-            }
-        }
-        return !inside;
-    });
+    std::erase_if(result, [point](const Match& m) { return !covers(m.feature(), point); });
     return result;
+}
+bool Geography::covers(const GeographicFeature& f, GeographicPoint point) {
+    const auto* political = std::get_if<PoliticalFeature>(&f.data);
+    if (!(political && political->area) && !std::holds_alternative<BuildingFeature>(f.data))
+        return false;
+    bool inside = false;
+    for (const auto& ring : f.paths) {
+        double ax = std::remainder(ring.front().longitude_rad - point.longitude_rad, 2 * pi);
+        double ay = ring.front().latitude_rad - point.latitude_rad;
+        for (std::size_t i = 1; i < ring.size(); ++i) {
+            const double bx =
+                ax + std::remainder(ring[i].longitude_rad - ring[i - 1].longitude_rad, 2 * pi);
+            const double by = ring[i].latitude_rad - point.latitude_rad;
+            if (ax * by == bx * ay && ax * bx <= 0 && ay * by <= 0)
+                return true;
+            if ((ay > 0) != (by > 0) && ax - ay * (bx - ax) / (by - ay) > 0)
+                inside = !inside;
+            ax = bx;
+            ay = by;
+        }
+    }
+    return inside;
 }
 } // namespace earthforge

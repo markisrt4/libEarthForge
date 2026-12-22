@@ -210,13 +210,14 @@ void decode(std::string_view bytes, TileKey key, std::stop_token stop, bool corr
             std::vector<std::uint32_t> tags, words;
             unsigned type = 0;
             GeographicFeature feature;
+            std::string source_id;
             feature.id = prefix + group.name + "/" + std::to_string(index++);
             while (next(fields)) {
                 if (stop.stop_requested())
                     return;
                 switch (fields.tag()) {
                 case 1:
-                    feature.attributes["mvt_id"] = decimal(integer(fields));
+                    source_id = decimal(integer(fields));
                     break;
                 case 2:
                     unpack(fields, tags, budget);
@@ -244,6 +245,10 @@ void decode(std::string_view bytes, TileKey key, std::stop_token stop, bool corr
                 require(charge <= budget.metadata, "attribute limit");
                 budget.metadata -= charge;
                 feature.attributes.insert_or_assign(name, text);
+            }
+            if (!source_id.empty()) {
+                feature.attributes["mvt_layer"] = group.name;
+                feature.attributes["mvt_id"] = source_id;
             }
             bool keep = (political || group.name != "boundary") &&
                         classify(feature, group.name, corridors) &&
