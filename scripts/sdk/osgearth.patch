@@ -27,9 +27,13 @@ diff --git a/src/osgEarthDrivers/engine_rex/CreateTileImplementation.cpp b/src/o
 +                geom->setVertexArray(verts.get());
  
                  const osg::HeightField* hf = model->elevation.heightField;
-@@ -162,3 +170,3 @@
+@@ -159,7 +166,7 @@
+                 for (unsigned i = 0; i < verts->size(); ++i)
+                 {
                      osg::Vec3& vert = (*verts)[i];
 -                    osg::Vec3& up = (*ups)[i];
 -                    osg::Vec3& tileCoord = (*tileCoords)[i];
 +                    const osg::Vec3& up = (*ups)[i];
 +                    const osg::Vec3& tileCoord = (*tileCoords)[i];
+ 
+                     // Skip verts on a masking boundary since their elevations are hard-wired.
