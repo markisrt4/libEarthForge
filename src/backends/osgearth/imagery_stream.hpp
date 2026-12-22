@@ -39,7 +39,7 @@ class ImageryStream {
                 std::cerr << "EarthForge world image unavailable: " << e.what() << '\n';
             }
         }
-        if (auto* overview = catalog_.michigan_overview(residency_.budget_bytes()))
+        if (auto* overview = catalog_.michigan_overview(residency_.budget_bytes() / 4))
             overview_ = overview->id;
         std::cerr << "EarthForge imagery stream initialized; budget_bytes=" << budget << '\n';
     }
