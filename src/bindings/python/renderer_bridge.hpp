@@ -79,6 +79,9 @@ class Renderer {
     bool set_view(const MapCamera& view) { return active().camera()->set_view(view); }
     MapCamera view() { return active().camera()->view(); }
     bool render(Viewport viewport) { return active().render(viewport); }
+    bool render_entities(Viewport viewport, const Entities& entities) {
+        return active().render_entities(viewport, entities);
+    }
     std::uint64_t submitted() { return active().statistics().submitted; }
     std::shared_ptr<Frame> frame() {
         active();
@@ -146,6 +149,7 @@ inline void bind_renderer(pybind11::module_& module) {
         .def("set_view", &Renderer::set_view)
         .def("view", &Renderer::view)
         .def("render", &Renderer::render, py::call_guard<py::gil_scoped_release>())
+        .def("render_entities", &Renderer::render_entities)
         .def("submitted", &Renderer::submitted)
         .def("image", &Renderer::image)
         .def("frame", &Renderer::frame)

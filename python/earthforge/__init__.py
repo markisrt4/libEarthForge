@@ -1,5 +1,9 @@
 """Direct bindings to native EarthForge."""
 from ._native import (
+    AltitudeReference as AltitudeReference,
+    EntityAltitude as EntityAltitude,
+    Entity as Entity,
+    Entities as Entities,
     Backend as Backend,
     Frame as Frame,
     RendererCapabilities as RendererCapabilities,
