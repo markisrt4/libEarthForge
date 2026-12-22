@@ -187,5 +187,9 @@ class RendererIf {
     virtual bool submit_frame(Viewport viewport, const BoundarySnapshot* boundaries,
                               std::span<const OverlayPrimitive> primitives,
                               std::size_t boundary_index) = 0;
+
+  public:
+    /** @brief Read on the owner thread. @return Window statistics or zeros if unsupported. */
+    virtual PresentationStatistics presentation_statistics() const noexcept { return {}; }
 };
 } // namespace earthforge

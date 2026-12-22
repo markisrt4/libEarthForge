@@ -280,6 +280,7 @@ class WindowBackend final : public mbgl::gl::RendererBackend, public mbgl::gfx::
         if (linear_writes_)
             glDisable(0x8DB9); // GL_FRAMEBUFFER_SRGB_EXT
     }
+    double last_swap_s_ = 0; ///< Most recent successful swap in seconds.
     double swap_ms_ = 0;    ///< Accumulated presentation milliseconds.
     std::size_t swaps_ = 0; ///< Completed host presentations.
     /** @brief Time and count a host presentation.
@@ -287,9 +288,8 @@ class WindowBackend final : public mbgl::gl::RendererBackend, public mbgl::gfx::
     void swap_window() {
         const auto start = std::chrono::steady_clock::now();
         host_.swap();
-        swap_ms_ +=
-            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
-                .count();
+        last_swap_s_ = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        swap_ms_ += last_swap_s_ * 1000;
         ++swaps_;
     }
 
@@ -298,6 +298,8 @@ class WindowBackend final : public mbgl::gl::RendererBackend, public mbgl::gfx::
      * @return Cumulative swap duration in milliseconds.
      */
     double swap_ms() const { return swap_ms_; }
+    /** @brief Read swap latency. @return Latest successful swap duration in seconds. */
+    double last_swap_s() const { return last_swap_s_; }
     /** @brief Read presentation count.
      * @return Completed swaps.
      */
@@ -389,6 +391,13 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
                 std::fprintf(stderr, "MapLibre window swaps=%zu\n", window_->swaps());
             }
         }
+    }
+    PresentationStatistics presentation_statistics() const noexcept override {
+        if (!window_)
+            return {};
+        // No-swap submissions return before frames_ advances. A redraw can swap repeatedly.
+        return PresentationStatistics::snapshot(statistics(), frames_, window_->swaps(),
+                                                window_->last_swap_s(), window_->swap_ms() / 1000);
     }
     RendererCapabilities capabilities() const noexcept override {
         return {.styled_boundaries = true,

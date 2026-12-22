@@ -16,6 +16,29 @@ struct RenderStatistics {
     std::size_t vertices = 0;                 ///< Borrowed line and marker positions.
     std::size_t geometry_bytes = 0;           ///< Position payload, excluding driver allocations.
 };
+/** @brief Lifetime window counters and latencies on the renderer thread. */
+struct PresentationStatistics {
+    std::uint64_t render_requests = 0;       ///< All host attempts, including failures.
+    std::size_t presented_frames = 0;         ///< Successfully completed host swaps.
+    std::uint64_t skipped_presentations = 0; ///< Accepted requests with no swap.
+    double last_render_s = 0;                ///< Last host attempt including preparation and swaps.
+    double last_swap_s = 0;                  ///< Last successful swap, retained across skips.
+    double total_swap_s = 0;                 ///< Cumulative successful swap time.
+
+    /** @brief Combine existing host and window profiler counters.
+     * @param host Host submission snapshot.
+     * @param drawn Accepted requests with at least one swap.
+     * @param swaps Completed swaps, possibly several per request.
+     * @param last_s Latest swap duration in seconds.
+     * @param total_s Accumulated swap duration in seconds.
+     * @return Snapshot for the same renderer lifetime.
+     */
+    static PresentationStatistics snapshot(RenderStatistics host, std::size_t drawn,
+                                           std::size_t swaps, double last_s, double total_s) {
+        return {host.submitted + host.rejected + host.failed, swaps, host.submitted - drawn,
+                host.last_frame_s, last_s, total_s};
+    }
+};
 /** @brief Cumulative native globe timings, including initial scene construction. */
 struct GlobeStatistics {
     std::uint64_t frames = 0;             ///< Completed native frames.
