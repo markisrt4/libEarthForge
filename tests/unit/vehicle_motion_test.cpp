@@ -44,16 +44,16 @@ int main() {
         return earthforge::test_failure(19);
     auto math = navigation_math();
 #else
-    // Equatorial eastbound test double only.
-    MotionMath math{[](GeographicPoint a, GeographicPoint b) {
-                        return std::abs(a.longitude_rad - b.longitude_rad) * 6378137;
-                    },
-                    [](GeographicPoint a, double, double metres) {
-                        return GeographicPoint{std::remainder(a.longitude_rad + metres / 6378137,
-                                                              2 * std::numbers::pi),
-                                               0};
-                    }};
+    auto math = native_motion_math();
 #endif
+    const auto native = native_motion_math();
+    const GeographicPoint start{3.14159, 0.7};
+    const auto end = native.destination(start, pi / 2, 100);
+    if (!valid_point(end) || end.longitude_rad >= 0 ||
+        std::abs(native.distance_m(start, end) - 100) > 1e-6)
+        return earthforge::test_failure(20);
+    if (std::abs(native.distance_m({}, {pi, 0}) - pi * 6378137.0) > 1e-6)
+        return earthforge::test_failure(21);
     VehicleMotion moving(math);
     if (moving.sample(0))
         return earthforge::test_failure(1);

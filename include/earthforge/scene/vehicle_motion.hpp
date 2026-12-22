@@ -22,6 +22,11 @@ struct MotionMath {
     GeographicPoint (*destination)(GeographicPoint, double bearing_rad, double distance_m);
 };
 
+/** @brief Native spherical visual navigation using radius 6378137 metres.
+ * @return Stateless operations requiring no interpreter or external runtime.
+ */
+MotionMath native_motion_math() noexcept;
+
 /** @brief Bind navigationforge.geospatial in an initialized Python host.
  * @return Functions valid until interpreter shutdown. Requires earthforge_navigation.
  */
