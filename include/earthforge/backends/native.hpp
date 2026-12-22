@@ -64,11 +64,12 @@ std::unique_ptr<RendererIf> make_osgearth_scene(CreditSink credit, std::string s
  * @param enable_terrain Enable installed elevation packs.
  * @param convert Explicit conversion for non-ellipsoid heights.
  * @param exaggeration Visual elevation multiplier between 1 and 10.
+ * @param relative_terrain Explicit approximate visual relief, not verified ellipsoid heights.
  * @return Renderer retaining prepared imagery for its lifetime.
  */
 std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string root,
     double latitude, double longitude, double zoom, bool embedded = false,
-    MemoryProfile profile = {}, bool enable_terrain = false, HeightConversion convert = {}, double exaggeration = 1.0);
+    MemoryProfile profile = {}, bool enable_terrain = false, HeightConversion convert = {}, double exaggeration = 1.0, bool relative_terrain = false);
 /** @brief Create a Cesium Native WGS84 globe with OpenSceneGraph drawing.
  * @param credit Required host attribution display.
  * @param embedded Use a current host GL context. Host presents each frame and outlives the

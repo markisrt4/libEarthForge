@@ -43,6 +43,7 @@ struct Options {
     std::string boundaries = EARTHFORGE_BOUNDARIES; ///< Directory of attributed GeoJSON files.
     std::string earth_scene;
     double terrain_exaggeration = 1.0; ///< Visual elevation multiplier.
+    bool relative_terrain = false; ///< Explicit approximate visual relief.
     bool enable_terrain = false; ///< Enable strict installed elevation.
     std::string memory_profile_name = "balanced"; ///< Stream resource policy.
     std::string asset_root; ///< Installed imagery catalog root.
@@ -85,7 +86,8 @@ Options parse(int argc, char** argv) {
             options.fit_display = key == "--fit-display";
             continue;
         }
-        if (key == "--terrain") {
+        if (key == "--terrain" || key == "--terrain-relative") {
+            options.relative_terrain = key == "--terrain-relative";
             options.enable_terrain = true;
             continue;
         }
@@ -283,7 +285,7 @@ std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::str
     if (name == "osgearth" && !options.asset_root.empty())
         return make_osgearth_assets(credit, options.asset_root, options.latitude,
                                     options.longitude, options.zoom, true,
-                                    earthforge::memory_profile(options.memory_profile_name), options.enable_terrain, {}, options.terrain_exaggeration);
+                                    earthforge::memory_profile(options.memory_profile_name), options.enable_terrain, {}, options.terrain_exaggeration, options.relative_terrain);
     if (name == "osgearth")
         return earth_scene.empty() ? make_osgearth(credit, true)
                                    : make_osgearth_scene(credit, earth_scene, true);

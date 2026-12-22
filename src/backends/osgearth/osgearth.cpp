@@ -103,7 +103,7 @@ std::unique_ptr<RendererIf> make_osgearth_scene(CreditSink credit, std::string s
                          std::move(hooks));
 }
 std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string root,
-    double latitude, double longitude, double zoom, bool embedded, MemoryProfile profile, bool enable_terrain, HeightConversion convert, double exaggeration) {
+    double latitude, double longitude, double zoom, bool embedded, MemoryProfile profile, bool enable_terrain, HeightConversion convert, double exaggeration, bool relative_terrain) {
     if (!std::isfinite(exaggeration) || exaggeration < 1 || exaggeration > 10)
         throw std::invalid_argument("Terrain exaggeration must be between 1 and 10");
     if (!profile.imagery_bytes || !profile.terrain_workers || !profile.node_workers ||
@@ -126,17 +126,33 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
     std::string terrain_credit;
     osg::ref_ptr<detail::TerrainLayer> elevation;
     if (enable_terrain) {
+        if (relative_terrain) {
+            if (convert)
+                throw std::invalid_argument("Relative terrain cannot combine with datum conversion");
+            // Preserve source differences with a single zero reference. Never
+            // subtract a different reference for each tile.
+            convert = [](std::string_view datum, GeographicPoint, double value)
+                -> std::optional<double> {
+                if (datum == "USGS 3DEP source datum unresolved; relative relief, not ellipsoid heights" ||
+                    datum == "North American Vertical Datum of 1988 (NAVD 88)")
+                    return value;
+                return std::nullopt;
+            };
+        }
         auto provider = discover_terrain(root, std::move(convert));
         terrain_credit = provider->source_attribution();
+        if (relative_terrain && !terrain_credit.empty())
+            terrain_credit += " | Approximate relief (unverified vertical datum)";
         if (!terrain_credit.empty()) {
             elevation = new detail::TerrainLayer;
-            elevation->setName("Terrain elevation");
+            elevation->setName(relative_terrain ? "Approximate relief" : "Terrain elevation");
             elevation->setCachePolicy(osgEarth::CachePolicy::NO_CACHE);
             elevation->set_source(std::move(provider), exaggeration);
             if (elevation->open().isError())
                 throw std::runtime_error("EarthForge elevation layer failed to open");
             map->getMap()->addLayer(elevation.get());
-            std::cerr << "EarthForge strict ellipsoid terrain enabled exaggeration=" << exaggeration << '\n';
+            std::cerr << (relative_terrain ? "EarthForge approximate visual relief enabled exaggeration=" :
+                         "EarthForge strict ellipsoid terrain enabled exaggeration=") << exaggeration << '\n';
         } else {
             std::cerr << "EarthForge no regional terrain packs discovered\n";
         }
@@ -185,11 +201,11 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
         invalidate();
         return elevation->getVisible() == visible;
     };
-    auto enumerate = [stream, elevation]() {
+    auto enumerate = [stream, elevation, relative_terrain]() {
         std::vector<NativeLayerState> result;
         if (elevation) {
             const bool enabled = elevation->getVisible();
-            result.push_back({0, std::string("Terrain / ") + elevation->status(), enabled, true});
+            result.push_back({0, std::string(relative_terrain ? "Approx relief / " : "Terrain / ") + elevation->status(), enabled, true});
         }
         if (stream->available())
             result.push_back({1, "Satellite / " + stream->status(), stream->enabled(), true});
@@ -205,12 +221,13 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
             invalidate();
         };
         hooks.cancel = [elevation] { elevation->cancel(); };
-        hooks.sample = [map, elevation](GeographicPoint point, unsigned level) {
+        hooks.sample = [map, elevation, relative_terrain](GeographicPoint point, unsigned level) {
             detail::Surface result;
             result.mesh = intersect(*map, point);
             if (elevation->getVisible()) {
                 result.scale = elevation->scale();
-                result.source = elevation->height_at(point, level);
+                if (!relative_terrain)
+                    result.source = elevation->height_at(point, level);
             }
             return result;
         };
