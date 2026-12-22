@@ -2,6 +2,8 @@ cmake_minimum_required(VERSION 3.20)
 project(libEarthForge VERSION 0.1.0 LANGUAGES CXX)
 include(GNUInstallDirs)
 option(EARTHFORGE_BUILD_PYTHON "Build thin native Python bindings" OFF)
+# Installed static archives also serve external shared-library consumers.
+option(CMAKE_POSITION_INDEPENDENT_CODE "Build position-independent native code" ON)
 if(EARTHFORGE_BUILD_PYTHON)
   set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif()
