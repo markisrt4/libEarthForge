@@ -1,6 +1,8 @@
 #include "../../src/backends/osgearth/terrain_layer.hpp"
 #include "../failure.hpp"
 #include <fstream>
+#include <iostream>
+#include <osg/ComputeBoundsVisitor>
 #include <osg/observer_ptr>
 #include <osgEarth/CachePolicy>
 #include <osgEarth/Common>
@@ -86,8 +88,21 @@ int main() {
     osg::ref_ptr<osg::Node> mesh = engine->createStandaloneTile(
         model.get(), osgEarth::TerrainEngineNode::CREATE_TILE_INCLUDE_ALL, key.getLOD(), key);
     double hae = 0;
-    if (!mesh || !map->getTerrain()->getHeight(mesh.get(), key.getProfile()->getSRS(),
-                                               0.087890625, 0.10986328125, nullptr, &hae) ||
-        !std::isfinite(hae) || std::abs(hae - 2400) > 5)
+    const bool hit = mesh && map->getTerrain()->getHeight(
+        mesh.get(), key.getProfile()->getSRS(), 0.087890625, 0.10986328125, nullptr, &hae);
+    const auto* hf = static_cast<const osg::HeightField*>(model->elevation.heightField);
+    std::cerr << "REX model texture=" << bool(model->elevation.texture)
+              << " grid=" << hf->getNumColumns() << 'x' << hf->getNumRows()
+              << " root_hae=" << root_hae << " mesh=" << mesh.valid()
+              << " hit=" << hit << " hae=" << hae << " expected=2400\n";
+    if (mesh) {
+        osg::ComputeBoundsVisitor bounds;
+        mesh->accept(bounds);
+        const auto box = bounds.getBoundingBox();
+        std::cerr << "REX bounds valid=" << box.valid()
+                  << " min=" << box.xMin() << ',' << box.yMin() << ',' << box.zMin()
+                  << " max=" << box.xMax() << ',' << box.yMax() << ',' << box.zMax() << '\n';
+    }
+    if (!hit || !std::isfinite(hae) || std::abs(hae - 2400) > 5)
         return test_failure(11);
 }
