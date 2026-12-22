@@ -40,6 +40,15 @@ int main() {
     if (provider->load({1, 0, 0}, cancelled.get_token()))
         return earthforge::test_failure(4);
 
+    using earthforge::approximate_relief_height;
+    constexpr std::string_view unresolved =
+        "USGS 3DEP source datum unresolved; relative relief, not ellipsoid heights";
+    constexpr std::string_view navd = "North American Vertical Datum of 1988 (NAVD 88)";
+    if (approximate_relief_height(unresolved, {}, 300) != 300 ||
+        approximate_relief_height(navd, {}, 120) != 120 ||
+        approximate_relief_height("unknown", {}, 120))
+        return earthforge::test_failure(9);
+
     const auto regional = root / "regional";
     for (const auto* name : {"west-terrain-active", "east-terrain-active"}) {
         const auto pack = regional / "map-packs" / name;
@@ -68,4 +77,21 @@ int main() {
         return earthforge::test_failure(7);
     if (mosaic->source_attribution() != "East | West")
         return earthforge::test_failure(8);
+    // Different tile reference heights must not introduce an artificial seam.
+    for (const auto* name : {"west-terrain-active", "east-terrain-active"}) {
+        const bool west = std::string_view(name).starts_with("west");
+        std::ofstream(regional / "map-packs" / name / "terrain.json")
+            << R"({"vertical_datum":")" << (west ? unresolved : navd)
+            << R"(","width":2,"height":2,"reference_height_m":)"
+            << (west ? 100 : 140) << R"(,"heights_m":)"
+            << (west ? "[100,120,60,80]" : "[120,140,80,100]") << "}";
+    }
+    auto strict = earthforge::discover_terrain(regional);
+    if (strict->load_extent(across, 8))
+        return earthforge::test_failure(10);
+    auto visual = earthforge::discover_terrain(regional, approximate_relief_height);
+    auto relief = visual->load_extent(across, 8);
+    if (!relief || relief->content.elevations_m != h)
+        return earthforge::test_failure(11);
+
 }

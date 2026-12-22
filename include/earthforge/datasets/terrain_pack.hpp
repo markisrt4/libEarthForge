@@ -13,6 +13,21 @@ namespace earthforge {
 using HeightConversion =
     std::function<std::optional<double>(std::string_view, GeographicPoint, double)>;
 
+/** @brief Approximate visual relief only; not a vertical datum transformation.
+ * @param datum Exact supported source datum description.
+ * @param point Geographic sample location (unused for visual relief).
+ * @param value Source elevation in metres.
+ * @return Unshifted source elevation, or null for unsupported datum.
+ */
+inline std::optional<double> approximate_relief_height(
+    std::string_view datum, GeographicPoint point, double value) {
+    (void)point;
+    if (datum == "USGS 3DEP source datum unresolved; relative relief, not ellipsoid heights" ||
+        datum == "North American Vertical Datum of 1988 (NAVD 88)")
+        return value;
+    return std::nullopt;
+}
+
 /** @brief Terrain pack source supporting native geographic pager extents. */
 class TerrainPackProviderIf : public TerrainProviderIf {
   public:

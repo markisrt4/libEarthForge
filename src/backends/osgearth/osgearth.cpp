@@ -131,13 +131,7 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
                 throw std::invalid_argument("Relative terrain cannot combine with datum conversion");
             // Preserve source differences with a single zero reference. Never
             // subtract a different reference for each tile.
-            convert = [](std::string_view datum, GeographicPoint, double value)
-                -> std::optional<double> {
-                if (datum == "USGS 3DEP source datum unresolved; relative relief, not ellipsoid heights" ||
-                    datum == "North American Vertical Datum of 1988 (NAVD 88)")
-                    return value;
-                return std::nullopt;
-            };
+            convert = approximate_relief_height;
         }
         auto provider = discover_terrain(root, std::move(convert));
         terrain_credit = provider->source_attribution();
