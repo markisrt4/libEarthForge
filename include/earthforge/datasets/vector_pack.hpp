@@ -38,6 +38,13 @@ struct VectorOptions {
     bool reference = false;               ///< Require the optional GDAL decoder.
 };
 
+/** @brief Read declared MBTiles coverage, in radians, southwest then northeast.
+ * @param archive Trusted read-only archive.
+ * @return Valid declared bounds, or empty for absent or malformed metadata.
+ */
+std::optional<std::pair<GeographicPoint, GeographicPoint>>
+vector_pack_bounds(const std::filesystem::path& archive);
+
 /** @brief Open a trusted read-only MVT MBTiles archive using native decoding.
  * @param archive Existing immutable file. @param dataset_id Stable namespace.
  * @param revision Caller-provided deployment checksum. @param attribution Required display credit.
