@@ -1,5 +1,8 @@
 #pragma once
 #include "earthforge/backends/asset_renderer.hpp"
+#ifdef EARTHFORGE_PY_STREAM
+#include "earthforge/geography/feature_stream.hpp"
+#endif
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 #include <mutex>
@@ -74,13 +77,43 @@ class Renderer {
     }
     void close() {
         check_thread();
+ #ifdef EARTHFORGE_PY_STREAM
+        stream_.reset();
+ #endif
         renderer_.reset();
     }
     bool set_view(const MapCamera& view) { return active().camera()->set_view(view); }
     MapCamera view() { return active().camera()->view(); }
-    bool render(Viewport viewport) { return active().render(viewport); }
+    void enable_geography(const std::string& root) {
+        auto& renderer = active();
+#ifdef EARTHFORGE_PY_STREAM
+        if (!renderer.capabilities().geography)
+            throw std::runtime_error("Backend does not support shared geography");
+        auto stream = std::make_unique<FeatureStream>(open_map_pack(root, true));
+        stream_ = std::move(stream);
+#else
+        (void)renderer;
+        (void)root;
+        throw std::runtime_error("Native vector streaming was not built");
+#endif
+    }
+    bool geography_ready() {
+        active();
+#ifdef EARTHFORGE_PY_STREAM
+        return stream_ && stream_->ready();
+#else
+        return false;
+#endif
+    }
+    bool render(Viewport viewport) {
+        auto& renderer = active();
+        advance_geography(renderer);
+        return renderer.render(viewport);
+    }
     bool render_entities(Viewport viewport, const Entities& entities) {
-        return active().render_entities(viewport, entities);
+        auto& renderer = active();
+        advance_geography(renderer);
+        return renderer.render_entities(viewport, entities);
     }
     std::uint64_t submitted() { return active().statistics().submitted; }
     std::shared_ptr<Frame> frame() {
@@ -101,6 +134,16 @@ class Renderer {
         return output_->credit;
     }
   private:
+    void advance_geography(RendererIf& renderer) {
+#ifdef EARTHFORGE_PY_STREAM
+        if (stream_) stream_->advance(renderer, renderer.camera()->view());
+#else
+        (void)renderer;
+#endif
+    }
+#ifdef EARTHFORGE_PY_STREAM
+    std::unique_ptr<FeatureStream> stream_;
+#endif
     void check_thread() const {
         if (owner_ != std::this_thread::get_id())
             throw std::runtime_error("Renderer must be used on its owning thread");
@@ -148,6 +191,8 @@ inline void bind_renderer(pybind11::module_& module) {
         .def("close", &Renderer::close)
         .def("set_view", &Renderer::set_view)
         .def("view", &Renderer::view)
+        .def("enable_geography", &Renderer::enable_geography)
+        .def("geography_ready", &Renderer::geography_ready)
         .def("render", &Renderer::render, py::call_guard<py::gil_scoped_release>())
         .def("render_entities", &Renderer::render_entities)
         .def("submitted", &Renderer::submitted)
