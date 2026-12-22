@@ -51,7 +51,8 @@ void MapRendererFrontend::render() {
         return;
     }
 
-    mbgl::gfx::BackendScope guard{backend, mbgl::gfx::BackendScope::ScopeType::Implicit};
+    // Deferred redraws must activate the host graphics context themselves.
+    mbgl::gfx::BackendScope guard{backend, mbgl::gfx::BackendScope::ScopeType::Explicit};
 
     auto updateParameters_ = updateParameters;
 
