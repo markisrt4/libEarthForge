@@ -4,11 +4,6 @@
 #include <functional>
 
 namespace earthforge {
-/** @brief Framebuffer coordinate from the top left, positive down. */
-struct ScreenPoint {
-    double x_px; ///< Horizontal pixel coordinate.
-    double y_px; ///< Vertical pixel coordinate.
-};
 /** @brief Projection to framebuffer pixels. Null denotes a clipped or occluded point. */
 using ProjectPoint = std::function<std::optional<ScreenPoint>(GeographicPoint, double height_m)>;
 /** @brief Owned identity and distance to the centerline of a hit. */

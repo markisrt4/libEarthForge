@@ -16,6 +16,12 @@ struct Viewport {
     std::uint32_t height_px; ///< Framebuffer height.
 };
 
+/** @brief Framebuffer coordinate from the top left, positive down. */
+struct ScreenPoint {
+    double x_px;
+    double y_px;
+};
+
 /** @brief Supported presentation features and graphics context families. */
 struct RendererCapabilities {
     bool styled_boundaries = false;  ///< Can draw attributed paths with semantic strokes.

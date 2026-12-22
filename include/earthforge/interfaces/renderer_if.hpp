@@ -49,6 +49,23 @@ class RendererIf {
         return false;
     }
 
+    /** @brief Project a ground coordinate to the current framebuffer.
+     * @param point WGS84 ground coordinate.
+     * @return Pixel position or empty when unsupported.
+     */
+    virtual std::optional<ScreenPoint> project_ground(GeographicPoint point) const {
+        (void)point;
+        return {};
+    }
+    /** @brief Resolve a framebuffer pixel to the ground.
+     * @param pixel Framebuffer coordinate.
+     * @return WGS84 position or empty when unsupported.
+     */
+    virtual std::optional<GeographicPoint> unproject_ground(ScreenPoint pixel) const {
+        (void)pixel;
+        return {};
+    }
+
     /** @brief Query support for map camera control.
      * @return Borrowed camera valid until renderer destruction, or null if unsupported.
      */

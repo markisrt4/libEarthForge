@@ -434,6 +434,21 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
         raster_dirty_ = true;
         return true;
     }
+    std::optional<ScreenPoint> project_ground(GeographicPoint point) const override {
+        if (!valid_point(point)) return {};
+        const auto pixel = map_->pixelForLatLng(
+            mbgl::LatLng(point.latitude_rad / radians, point.longitude_rad / radians));
+        if (!std::isfinite(pixel.x) || !std::isfinite(pixel.y)) return {};
+        return ScreenPoint{pixel.x, pixel.y};
+    }
+    std::optional<GeographicPoint> unproject_ground(ScreenPoint pixel) const override {
+        if (!std::isfinite(pixel.x_px) || !std::isfinite(pixel.y_px)) return {};
+        const auto coordinate = map_->latLngForPixel({pixel.x_px, pixel.y_px});
+        GeographicPoint point{std::remainder(coordinate.longitude() * radians,
+                                             2 * std::numbers::pi),
+                              coordinate.latitude() * radians};
+        return valid_point(point) ? std::optional<GeographicPoint>(point) : std::nullopt;
+    }
     CameraLimits limits() const noexcept override {
         return {0, 20, 1.4844222297453324, std::numbers::pi / 3};
     }
