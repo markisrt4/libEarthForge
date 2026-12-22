@@ -49,29 +49,33 @@ def prepare(src, name, revision, adopting):
     if output(*git, "ls-files", "--others", "--exclude-standard") or output(*git, "diff", "--cached", "--name-only"):
         raise ValueError("Unrecognized untracked or staged upstream files")
     modified = set(output(*git, "diff", "--name-only", "HEAD").splitlines())
+    if name == "osgearth":
+        from globe_osgearth import prepare_patch
+        prepare_patch(src, git, modified)
+        return
     # Construct the reviewed tree in a private index. Compare every edit before writing.
     with tempfile.TemporaryDirectory() as tmp:
         env = dict(os.environ, GIT_INDEX_FILE=str(Path(tmp) / "index"))
         run(*git, "read-tree", "HEAD", env=env)
-        run(*git, "apply", "--cached", HERE / f"{name}.patch", env=env)
+        run(*git, "apply", "--cached", HERE / "openscenegraph.patch", env=env)
         files = set(output(*git, "diff", "--cached", "--name-only", env=env).splitlines())
         # The earlier Termux recipe made a bundled GDAL install optional.
         # Native discovery bypasses that macro entirely. Preserve that one exact edit.
         android = "CMakeModules/OsgAndroidMacroUtils.cmake"
-        if name == "openscenegraph" and adopting and TERMUX and android in modified:
+        if adopting and TERMUX and android in modified:
             old = subprocess.check_output([*git, "show", "HEAD:" + android])
             marker = b"install(DIRECTORY 3rdparty/build/gdal/ DESTINATION ./ )"
             if (src / android).read_bytes() == old.replace(marker, marker[:-1] + b"OPTIONAL)"):
                 modified.remove(android)
         if modified - files or output(*git, "diff", "--summary", "HEAD"):
-            raise ValueError("Unrecognized upstream source changes")
+            raise ValueError("Unrecognized OSG source changes")
         pending = {}
         for rel in files:
             path = src / rel
             expected = subprocess.check_output([*git, "show", ":" + rel], env=env)
             if path.read_bytes() != expected:
-                if rel in modified or (adopting and name == "openscenegraph"):
-                    raise ValueError(f"Expected reviewed upstream patch at {rel}")
+                if rel in modified or adopting:
+                    raise ValueError(f"Expected reviewed OSG patch at {rel}")
                 pending[path] = expected
         for path, data in pending.items():
             path.write_bytes(data)

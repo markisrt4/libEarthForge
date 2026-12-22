@@ -96,7 +96,18 @@ def identity(name):
             raise ValueError("arm64-lse currently supports native OSG and osgEarth only")
         meta["cpu_profile"] = CPU_PROFILE
         meta["cpu_target"] = "-march=armv8-a+lse"
-        meta["cpu_recipe"] = digest(REPO / "scripts/sdk/globe.py")
+        recipe_path = REPO / "scripts/sdk/globe.py"
+        if name == "openscenegraph":
+            # Normalize only the osgEarth-only dispatch to its previously reviewed form.
+            # All other shared builder changes still invalidate the OSG identity.
+            source = recipe_path.read_bytes()
+            dispatch = "    if name == \"osgearth\":\n        from globe_osgearth import prepare_patch\n        prepare_patch(src, git, modified)\n        return\n".encode()
+            previous = "    if name == \"osgearth\":\n        if modified:\n            raise ValueError(\"Modified osgEarth sources\")\n        return\n".encode()
+            if source.count(dispatch) != 1:
+                raise ValueError("Unexpected osgEarth patch dispatch")
+            meta["cpu_recipe"] = hashlib.sha256(source.replace(dispatch, previous)).hexdigest()
+        else:
+            meta["cpu_recipe"] = digest(recipe_path)
     if native(name):
         compiler = "clang++" if TERMUX and name == "maplibre" else CXX
         meta.update(compiler=compiler_version(compiler), abi=abi(compiler), configuration="Release",
@@ -115,7 +126,7 @@ def identity(name):
             else:
                 meta["openscenegraph"] = osg_dependency()
                 files.extend(["scripts/sdk/FindWebP.cmake", "scripts/sdk/osgearth.patch",
-                              "scripts/sdk/globe.py"])
+                              "scripts/sdk/globe.py", "scripts/sdk/globe_osgearth.py"])
                 modules += " sqlite3 proj geos libwebp protobuf"
         else:
             files = (["scripts/sdk/termux-maplibre.sh", "scripts/sdk/termux-thread.patch"] if TERMUX
