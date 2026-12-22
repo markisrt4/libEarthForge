@@ -335,7 +335,10 @@ class Globe final : public RendererIf, public CameraIf {
                 const auto a = path[i - 1], b = path[i];
                 const double dx = std::remainder(b.longitude_rad - a.longitude_rad, 2 * pi);
                 const double dy = b.latitude_rad - a.latitude_rad;
-                const int steps = std::max(1, int(std::ceil(std::hypot(dx, dy) / 0.002)));
+                // Retained boundaries sit close to the ellipsoid. Shorter chords
+                // reduce curvature-induced clipping without disabling depth tests.
+                const double interval = target ? 0.0005 : 0.002;
+                const int steps = std::max(1, int(std::ceil(std::hypot(dx, dy) / interval)));
                 for (int j = 1; j < steps; ++j) {
                     const double t = double(j) / steps;
                     append({std::remainder(a.longitude_rad + t * dx, 2 * pi),
