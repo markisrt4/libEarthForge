@@ -13,4 +13,11 @@ from ._native import (
     Viewport as Viewport,
     ground_metres_per_pixel as ground_metres_per_pixel,
     valid_point as valid_point,
+    PointerPhase as PointerPhase,
+    PointerEvent as PointerEvent,
+    GestureDelta as GestureDelta,
+    GestureRecognizer as GestureRecognizer,
+    PointerRelease as PointerRelease,
+    PointerInput as PointerInput,
+    wheel_zoom as wheel_zoom,
 )
