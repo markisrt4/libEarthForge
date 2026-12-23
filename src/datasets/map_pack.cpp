@@ -29,14 +29,30 @@ MapPack open_map_pack(const std::filesystem::path& root, bool shared) {
     if (shared && !fs::exists(base / "build-manifest.json")) {
         const auto dataset = Json::parse(std::ifstream(asset("earthforge.json")));
         const auto& config = dataset.at("inputs").at("config");
-        constexpr auto archive = "maps/vector/openroadcode.mbtiles";
-        MapPack result;
-        result.regional = asset(archive);
-        result.regional_credit = config.at("attribution").get<std::string>();
-        if (dataset.at("schema") != 1 || config.at("type") != "vector" ||
-            result.regional_credit.empty() ||
-            dataset.at("artifacts").at(archive).at("size") != fs::file_size(result.regional))
+        if (dataset.at("schema") != 1 || config.at("type") != "vector")
             throw std::invalid_argument("Invalid EarthForge vector dataset");
+        const auto& artifacts = dataset.at("artifacts");
+        if (!artifacts.is_object())
+            throw std::invalid_argument("Invalid EarthForge artifact inventory");
+        MapPack result;
+        result.regional_credit = config.at("attribution").get<std::string>();
+        if (result.regional_credit.find_first_not_of(" \t\r\n") == std::string::npos)
+            throw std::invalid_argument("Missing vector attribution");
+        for (const auto& [name, metadata] : artifacts.items()) {
+            const fs::path relative(name);
+            if (relative.extension() != ".mbtiles")
+                continue;
+            if (relative.is_absolute() || !result.regional.empty())
+                throw std::invalid_argument("Expected one relative vector archive");
+            for (const auto& part : relative)
+                if (part == "..")
+                    throw std::invalid_argument("Invalid vector archive path");
+            result.regional = asset(relative);
+            if (metadata.at("size") != fs::file_size(result.regional))
+                throw std::invalid_argument("Vector archive size mismatch");
+        }
+        if (result.regional.empty())
+            throw std::invalid_argument("Missing vector archive");
         check_header(result.regional);
         return result;
     }
