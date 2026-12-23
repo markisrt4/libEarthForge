@@ -11,12 +11,14 @@
 #include FT_FREETYPE_H
 
 namespace earthforge {
+/** @brief Rasterized panel label in RGBA pixel format. */
 struct Label {
-    int width = 0;
-    static constexpr int height = 24;
-    std::vector<unsigned char> rgba;
+    int width = 0; ///< Raster width in pixels.
+    static constexpr int height = 24; ///< Fixed raster height.
+    std::vector<unsigned char> rgba; ///< Packed RGBA pixels.
 };
 
+/** @brief Own FreeType resources and cache rasterized panel labels. */
 class PanelFont {
     FT_Library library_ = nullptr;
     FT_Face face_ = nullptr;
@@ -28,6 +30,7 @@ class PanelFont {
     unsigned next_ = 0;
 
   public:
+    /** @brief Initialize FreeType and select an available host font. */
     PanelFont() {
         if (FT_Init_FreeType(&library_))
             return;
@@ -50,15 +53,22 @@ class PanelFont {
             }
         }
     }
+    /** @brief Release font and FreeType resources. */
     ~PanelFont() {
         if (face_)
             FT_Done_Face(face_);
         if (library_)
             FT_Done_FreeType(library_);
     }
+    /// Font resources cannot be copied.
     PanelFont(const PanelFont&) = delete;
+    /// Font resources cannot be copy-assigned.
     PanelFont& operator=(const PanelFont&) = delete;
 
+    /** @brief Rasterize or retrieve a cached label.
+     * @param text Label text, limited to 96 bytes.
+     * @return Borrowed cached label, or null when unavailable. Cache reuse may invalidate it.
+     */
     const Label* render(std::string_view text) {
         if (!face_ || text.empty())
             return nullptr;
@@ -101,6 +111,7 @@ class PanelFont {
 };
 // GL 3.3 and GLES 3 both support framebuffer blits. Use the read target
 // only, leaving the backend's program, VAO and texture units intact.
+/** @brief Draw panel labels through a temporary OpenGL read framebuffer. */
 class LabelBlitter {
     using U = unsigned;
     template <class Fn> static Fn proc(const char* name) {
@@ -128,6 +139,7 @@ class LabelBlitter {
     U fb_, texture_id_;
 
   public:
+    /** @brief Allocate blit resources and save current GL state. */
     LabelBlitter() {
         auto query = proc<void (*)(U, int*)>("glGetIntegerv");
         auto allocate =
@@ -150,11 +162,17 @@ class LabelBlitter {
         allocate(tex, 0, 0x8058, 512, Label::height, 0, 0x1908, 0x1401, nullptr);
         attach(read_fb, 0x8CE0, tex, texture_id_, 0);
     }
+    /** @brief Upload and blit a label into the current draw framebuffer.
+     * @param r Destination rectangle in top-left pixel coordinates.
+     * @param height Destination framebuffer height.
+     * @param label Rasterized label pixels.
+     */
     void draw(SDL_Rect r, int height, const Label& label) {
         store_(layout[0], label.width);
         upload_(tex, 0, 0, 0, r.w, r.h, 0x1908, 0x1401, label.rgba.data());
         blit_(0, 0, r.w, r.h, r.x, height - r.y, r.x + r.w, height - r.y - r.h, 0x4000, 0x2600);
     }
+    /** @brief Restore saved GL state and release temporary resources. */
     ~LabelBlitter() {
         for (int i = 0; i < 4; ++i)
             store_(layout[i], previous_[i]);
