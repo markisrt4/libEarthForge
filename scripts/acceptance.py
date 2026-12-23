@@ -225,7 +225,13 @@ def main():
     parser.add_argument("--max-rss-mib", type=float)
     parser.add_argument("--detailed-inventory", action="store_true")
     parser.add_argument("--require-network-isolation", action="store_true")
+    parser.add_argument("--cesium", type=Path)
+    parser.add_argument("--pack", type=Path, action="append", default=[])
     args = parser.parse_args()
+    if args.pack and (args.profile != "browser" or not args.cesium):
+        parser.error("--pack requires browser --cesium")
+    if args.cesium and args.profile != "browser":
+        parser.error("--cesium requires browser profile")
     if args.profile != "browser" and args.build is None:
         parser.error("--build is required for native profiles")
     for limit in (args.min_fps, args.max_p99_ms, args.max_rss_mib):
@@ -256,6 +262,11 @@ def main():
         "profile": args.profile,
         "build": str(build) if build else None,
         "network_isolation": "not_verified",
+        "network_capabilities": {
+            "unshare_present": shutil.which("unshare") is not None,
+            "strace_present": shutil.which("strace") is not None,
+            "enforcement_supported": False,
+        },
         "configured_backends": backends(build) if build else {},
         "steps": [],
     }
@@ -267,6 +278,12 @@ def main():
             [sys.executable, "-m", "pytest", "-q", "browser/test_serve.py"],
             args.timeout)]
         report["webgl_verified"] = False
+        if args.cesium:
+            from browser_acceptance import probe
+            report["steps"].append(probe(args.cesium, args.pack, args.timeout))
+        else:
+            report["steps"].append({"name": "browser_sdk_http", "status": "skipped",
+                                    "reason": "local Cesium SDK not specified"})
     elif not (build / "CMakeCache.txt").is_file():
         report["steps"] = [{"name": "configuration", "status": "failed",
                             "reason": "missing CMakeCache.txt"}]
