@@ -14,7 +14,7 @@ int main() {
         return input.update({id, phase, x, y});
     };
     auto zero = [](GestureDelta d) {
-        assert(d.right == 0 && d.up == 0 && d.zoom == 0 && d.rotation == 0);
+        assert(d.right == 0 && d.up == 0 && d.zoom == 0 && d.rotation == 0 && d.pitch == 0);
     };
     zero(send(1, P::move, 5, 5));
     zero(send(1, P::down, 0, 0));
@@ -27,7 +27,14 @@ int main() {
     assert(std::abs(d.rotation - std::numbers::pi / 2) < 1e-12);
     assert(std::abs(d.zoom) < 1e-12);
     zero(send(3, P::down, 100, 100));
-    zero(send(3, P::move, 200, 200));
+    d = send(3, P::move, 200, 70);
+    assert(std::abs(d.pitch - std::numbers::pi / 36) < 1e-12);
+    assert(d.right == 0 && d.up == 0 && d.zoom == 0 && d.rotation == 0);
+    zero(send(4, P::down, 0, 0));
+    zero(send(4, P::move, 10, 20));
+    zero(send(4, P::up, 0, 0));
+    d = send(3, P::move, 210, 100);
+    assert(std::abs(d.pitch + std::numbers::pi / 36) < 1e-12);
     zero(send(3, P::up, 0, 0));
     zero(send(2, P::up, 0, 0));
     d = send(1, P::move, 5, 4);
