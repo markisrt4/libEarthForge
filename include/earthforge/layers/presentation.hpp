@@ -6,12 +6,24 @@ namespace earthforge {
 /** @brief UI-independent layer selection. Native indices are scene-local. */
 enum class LayerDomain { semantic, native, exaggeration };
 
-/// Convert a window coordinate or delta to framebuffer units.
+/** @brief Convert a window coordinate or delta to framebuffer units.
+ * @param value Logical coordinate or delta.
+ * @param logical Logical window dimension.
+ * @param pixels Corresponding framebuffer dimension.
+ * @return Scaled value, or unchanged value for a nonpositive logical dimension.
+ */
 inline double drawable_coordinate(double value, int logical, unsigned pixels) {
     return logical > 0 ? value * pixels / logical : value;
 }
 
-/// Return a row only inside the painted, half-open panel rectangle.
+/** @brief Find a row inside the painted, half-open panel rectangle.
+ * @param x Horizontal panel coordinate.
+ * @param y Vertical panel coordinate.
+ * @param width Panel width.
+ * @param rows Number of rows.
+ * @param height Positive row height in the same units as the coordinates.
+ * @return Zero-based row index, or empty outside the panel.
+ */
 inline std::optional<unsigned> panel_row(double x, double y, int width, int rows, int height) {
     if (!(x >= 0 && x < width && y >= 0 && y < rows * height))
         return {};
