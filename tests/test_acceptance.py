@@ -116,3 +116,42 @@ def test_browser_sdk_probe(tmp_path):
     report = json.loads(result.stdout)
     assert report["steps"][-1]["status"] == "passed"
     assert report["webgl_verified"] is False
+
+
+@pytest.mark.parametrize("body, expected", [
+    ('connect(3, {sa_family=AF_INET, sin_addr=inet_addr("127.0.0.1")}, 16) = 0',
+     "no_external_observed"),
+    ('connect(3, {sa_family=AF_INET, sin_addr=inet_addr("192.0.2.1")}, 16) = -1 ENETUNREACH',
+     "external_observed"),
+    ('connect(3, {sa_family=AF_INET6, sin6_addr=inet_pton(AF_INET6, "::1")}, 28) = 0',
+     "no_external_observed"),
+    ('connect(3, {sa_family=AF_INET6, sin6_addr=inet_pton(AF_INET6, "::ffff:192.0.2.1")}, 28) = 0',
+     "external_observed"),
+    ('connect(3, {sa_family=AF_INET}, 16) = 0', "inconclusive"),
+    ('connect(3, NULL, 0) = 0', "inconclusive"),
+    ('connect(3, <unfinished ...>', "inconclusive"),
+])
+def test_network_classification(body, expected):
+    from scripts.network_audit import classify
+
+    result = classify("123 " + body + "\n123 +++ exited with 0 +++\n")
+    assert result["status"] == expected
+    assert result["enforced"] is False
+
+
+def test_network_split_call():
+    from scripts.network_audit import classify
+
+    result = classify(
+        '123 connect(3, {sa_family=AF_INET, sin_addr=inet_addr("192.0.2.1")}, 16 <unfinished ...>\n'
+        '123 <... connect resumed>) = -1 ENETUNREACH\n'
+        '123 +++ exited with 0 +++\n'
+    )
+    assert result["status"] == "external_observed"
+
+
+def test_network_missing_evidence():
+    from scripts.network_audit import classify
+
+    assert classify("")["status"] == "inconclusive"
+    assert classify("123 socket(AF_INET, SOCK_STREAM, 0) = 3")["status"] == "inconclusive"
