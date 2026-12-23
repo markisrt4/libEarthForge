@@ -50,9 +50,11 @@ class FeatureStream {
     }
     /** @brief Cancel outstanding requests before repositories join. */
     ~FeatureStream() { stop_.request_stop(); }
-    /** @brief Whether at least one snapshot has been accepted. */
+    /** @brief Inspect stream readiness. @return True after the first accepted snapshot. */
     bool ready() const noexcept { return first_s_ >= 0; }
-    /** @brief Return a lease on the latest snapshot, on the stream owner thread. */
+    /** @brief Inspect the latest snapshot on the stream owner thread.
+     * @return Shared immutable snapshot, or null before acceptance.
+     */
     std::shared_ptr<const Geography> snapshot() const noexcept { return snapshot_; }
     /** @brief Report streaming and cache counters after a benchmark. */
     void report() const {
