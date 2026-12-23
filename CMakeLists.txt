@@ -257,6 +257,8 @@ if(EARTHFORGE_ENABLE_OSGEARTH)
   target_link_libraries(earthforge_osgearth PUBLIC earthforge_globe PRIVATE osgEarth::osgEarth GDAL::GDAL earthforge_geojson)
   if(BUILD_TESTING)
     add_executable(native_relief_test tests/unit/native_relief_test.cpp)
+    target_compile_definitions(native_relief_test PRIVATE
+      EARTHFORGE_RELIEF_FIXTURE="${CMAKE_CURRENT_BINARY_DIR}/fixtures/peak")
     target_include_directories(native_relief_test PRIVATE ${OPENSCENEGRAPH_INCLUDE_DIRS})
     target_link_libraries(native_relief_test PRIVATE earthforge_osgearth osgEarth::osgEarth earthforge_geojson)
     if(DEFINED ENV{TERMUX_VERSION} OR "$ENV{PREFIX}" MATCHES "/com.termux/files/usr$")
