@@ -143,4 +143,49 @@ int main() {
     if (!rejects())
         return earthforge::test_failure(15);
 
+    manifest["inputs"]["config"]["attribution"] = "Synthetic";
+    manifest["inputs"]["config"]["style"] = "custom/style.json";
+    std::ofstream(custom / "reference.geojson") << "{}";
+    manifest["artifacts"]["custom/reference.geojson"] = {{"size", 2}};
+    Json style = {
+        {"version", 8},
+        {"sources", {{"arbitrary-base", {{"type", "vector"}, {"url", "custom/region.mbtiles"}}},
+                     {"reference", {{"type", "geojson"}, {"data", "custom/reference.geojson"}}}}},
+        {"layers", Json::array({{{"id", "base"}, {"type", "line"}, {"source", "arbitrary-base"}},
+                               {{"id", "reference"}, {"type", "fill"}, {"source", "reference"}}})}};
+    auto write_style = [&] {
+        const auto content = style.dump();
+        std::ofstream(custom / "style.json") << content;
+        manifest["artifacts"]["custom/style.json"] = {{"size", content.size()}};
+        write_manifest();
+    };
+    write_style();
+    const auto styled = earthforge::open_map_pack(root, true);
+    const auto resolved = Json::parse(styled.style);
+    if (styled.assets.size() != 2 ||
+        resolved.at("sources").at("arbitrary-base").at("url") !=
+            "mbtiles://" + generic.regional.string() ||
+        resolved.at("sources").at("reference").at("data") !=
+            "file://" + fs::canonical(custom / "reference.geojson").string())
+        return earthforge::test_failure(18);
+    style["layers"][0]["source"] = "unknown";
+    write_style();
+    if (!rejects())
+        return earthforge::test_failure(19);
+    style["layers"][0]["source"] = "arbitrary-base";
+    style["sources"]["arbitrary-base"]["url"] = "https://example.org/tiles";
+    write_style();
+    if (!rejects())
+        return earthforge::test_failure(20);
+    style["sources"]["arbitrary-base"]["url"] = "custom/region.mbtiles";
+    style["sprite"] = "https://example.org/sprite";
+    write_style();
+    if (!rejects())
+        return earthforge::test_failure(21);
+    style.erase("sprite");
+    style["sources"]["reference"]["data"] = "custom/../custom/reference.geojson";
+    write_style();
+    if (!rejects())
+        return earthforge::test_failure(22);
+
 }
