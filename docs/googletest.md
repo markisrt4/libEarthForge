@@ -27,7 +27,11 @@ CTest discovers cases at test time. Select a group with a prefix expression
 such as `^boundary_geometry[.]`. Termux relief discovery and execution both
 use the scoped osgEarth runtime. Generated fixtures, discovery files and
 framework builds live under the binary tree. Keep optional XML output there too.
-With `BUILD_TESTING=OFF`, no test archive is needed. Only test executables
+With `-DBUILD_TESTS=OFF` (or `-DBUILD_TESTING=OFF`), no test archive is needed.
+Tests are enabled by default; use `-DBUILD_TESTS=ON` to enable them explicitly.
+When supplied, `BUILD_TESTS` takes precedence over `BUILD_TESTING` in that
+build tree. To return to standard CTest option control, configure with
+`-UBUILD_TESTS -DBUILD_TESTING=ON` (or `OFF`). Only test executables
 link the framework, which inherits the selected sanitizer flags.
 
 ## Mapping
