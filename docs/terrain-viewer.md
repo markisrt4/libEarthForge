@@ -7,7 +7,7 @@ the tile center, with 600 m steps down the four faces.
 ```sh
 cd build/viewer-osgearth
 cmake --build . --target earthforge-viewer native_relief_test viewer_surface_test terrain_pack_test residency_test
-ctest -R '^(native_relief|viewer_surface|terrain_pack|residency)$' --output-on-failure
+ctest -R '^(native_relief|viewer_surface|terrain_pack|residency)[.]' --output-on-failure
 EARTHFORGE_WIREFRAME=1 ./earthforge-viewer --backend osgearth --asset-root fixtures/peak \
   --terrain --explore --touch-controls --latitude 0.10986328125 --longitude 0.087890625 --zoom 13
 ```
