@@ -1,6 +1,7 @@
 """Run existing EarthForge acceptance suites without provisioning dependencies."""
 
 import argparse
+from collections import Counter
 import json
 import math
 import platform
@@ -95,8 +96,10 @@ def benchmark_metrics(output):
         elif in_report and line.startswith(("stage_mean_ms ", "warm_processing ",
                                               "presentation_interval ")):
             prefix = line.split()[0] + "_"
+        elif in_report and line.startswith("regional "):
+            prefix = "regional_"
         elif not in_report or not line.startswith(
-            ("frames=", "process_cpu_s=", "warm_presentation_fps=")
+            ("frames=", "process_cpu_s=", "warm_presentation_fps=", "first_geography_s=")
         ):
             continue
         for key, value in re.findall(r"([a-z_0-9]+)=([^\s]+)", line):
@@ -174,7 +177,15 @@ def validate_assets(args):
                 found = inventory(path.resolve(), check=args.full_asset_check)
                 if not found:
                     raise ValueError("No recognized assets")
-                assets[str(path.resolve())] = found
+                assets[str(path.resolve())] = {
+                    "counts": dict(Counter(found.values())),
+                    "hidden_path_count": sum(
+                        any(part.startswith(".") for part in Path(name).parts)
+                        for name in found
+                    ),
+                }
+                if args.detailed_inventory:
+                    assets[str(path.resolve())]["files"] = found
         return {"name": "assets", "status": "passed", "inventory": assets,
                 "full_check": args.full_asset_check}
     except Exception as error:
@@ -193,8 +204,8 @@ def revision():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=("discover", "offline", "rendering"))
-    parser.add_argument("--build", type=Path, required=True)
+    parser.add_argument("profile", choices=("discover", "offline", "rendering", "browser"))
+    parser.add_argument("--build", type=Path)
     parser.add_argument("--timeout", type=float, default=120)
     parser.add_argument("--require-all", action="store_true")
     parser.add_argument("--backend", choices=("maplibre", "osgearth", "cesium"))
@@ -212,7 +223,11 @@ def main():
     parser.add_argument("--min-fps", type=float)
     parser.add_argument("--max-p99-ms", type=float)
     parser.add_argument("--max-rss-mib", type=float)
+    parser.add_argument("--detailed-inventory", action="store_true")
+    parser.add_argument("--require-network-isolation", action="store_true")
     args = parser.parse_args()
+    if args.profile != "browser" and args.build is None:
+        parser.error("--build is required for native profiles")
     for limit in (args.min_fps, args.max_p99_ms, args.max_rss_mib):
         if limit is not None and (not math.isfinite(limit) or limit <= 0):
             parser.error("performance thresholds must be finite and positive")
@@ -232,18 +247,27 @@ def main():
             parser.error("scenario file does not exist")
     if not 0 < args.timeout <= 3600:
         parser.error("timeout must be between zero and 3600 seconds")
-    build = args.build.resolve()
+    build = args.build.resolve() if args.build else None
     report = {
         "schema": 1,
         "revision": revision(),
         "platform": {"system": platform.system(), "machine": platform.machine(),
                      "python": platform.python_version()},
         "profile": args.profile,
-        "build": str(build),
-        "configured_backends": backends(build),
+        "build": str(build) if build else None,
+        "network_isolation": "not_verified",
+        "configured_backends": backends(build) if build else {},
         "steps": [],
     }
-    if not (build / "CMakeCache.txt").is_file():
+    if args.require_network_isolation:
+        report["steps"] = [{"name": "network_isolation", "status": "failed",
+                            "reason": "enforced isolation not implemented"}]
+    elif args.profile == "browser":
+        report["steps"] = [run_step("browser_http",
+            [sys.executable, "-m", "pytest", "-q", "browser/test_serve.py"],
+            args.timeout)]
+        report["webgl_verified"] = False
+    elif not (build / "CMakeCache.txt").is_file():
         report["steps"] = [{"name": "configuration", "status": "failed",
                             "reason": "missing CMakeCache.txt"}]
     elif args.profile == "offline":
