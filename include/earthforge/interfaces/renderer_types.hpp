@@ -66,4 +66,12 @@ struct TerrainPresentation {
     std::optional<double> maximum_exaggeration; ///< Maximum supported scale.
 };
 
+/** @brief Camera and terrain heights at the eye in WGS84 ellipsoid metres. */
+struct SurfaceReadout {
+    double altitude_m;              ///< Camera altitude.
+    std::optional<double> mesh_m;   ///< Rendered mesh height, when available.
+    std::optional<double> source_m; ///< Source elevation, when available.
+    double exaggeration;            ///< Visual elevation multiplier.
+};
+
 } // namespace earthforge
