@@ -10,21 +10,23 @@
 
 namespace earthforge {
 
+/// Contact lifecycle; cancel clears the entire gesture.
 enum class PointerPhase { down, move, up, cancel };
 
+/// One contact event in logical window coordinates.
 struct PointerEvent {
-    std::int64_t id;
-    PointerPhase phase;
-    double x;
-    double y;
+    std::int64_t id; ///< Contact identity.
+    PointerPhase phase; ///< Lifecycle transition.
+    double x; ///< Horizontal coordinate, positive right.
+    double y; ///< Vertical coordinate, positive down.
 };
 
 /// Relative gesture in logical window units; rotation is clockwise radians.
 struct GestureDelta {
-    double right = 0;
-    double up = 0;
-    double zoom = 0;
-    double rotation = 0;
+    double right = 0; ///< Camera translation right in logical units.
+    double up = 0; ///< Camera translation up in logical units.
+    double zoom = 0; ///< Logarithmic zoom-level change.
+    double rotation = 0; ///< Clockwise twist in radians.
     double pitch = 0; ///< Relative pitch in radians; upward swipe increases pitch.
 };
 
@@ -32,6 +34,10 @@ struct GestureDelta {
 /// Contact changes establish a new baseline and never emit camera movement.
 class GestureRecognizer {
   public:
+    /** @brief Process a contact transition or movement.
+     * @param event Contact event in logical window coordinates.
+     * @return Relative gesture, zero for baseline changes or ignored input.
+     */
     GestureDelta update(const PointerEvent& event) {
         if (event.phase == PointerPhase::cancel) {
             reset();
@@ -69,7 +75,9 @@ class GestureRecognizer {
         return result;
     }
 
+    /// Clear all tracked contacts.
     void reset() noexcept { contacts_.clear(); }
+    /** @brief Inspect active contacts. @return Number of tracked contacts. */
     [[nodiscard]] std::size_t contact_count() const noexcept { return contacts_.size(); }
 
   private:
