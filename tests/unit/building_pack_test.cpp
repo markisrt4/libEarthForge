@@ -1,5 +1,5 @@
-#include "../fixtures/building.hpp"
 #include "../failure.hpp"
+#include "../fixtures/building.hpp"
 #include "earthforge/datasets/building_pack.hpp"
 #include <fstream>
 int main() {

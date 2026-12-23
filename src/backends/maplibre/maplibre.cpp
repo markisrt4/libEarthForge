@@ -281,14 +281,15 @@ class WindowBackend final : public mbgl::gl::RendererBackend, public mbgl::gfx::
             glDisable(0x8DB9); // GL_FRAMEBUFFER_SRGB_EXT
     }
     double last_swap_s_ = 0; ///< Most recent successful swap in seconds.
-    double swap_ms_ = 0;    ///< Accumulated presentation milliseconds.
-    std::size_t swaps_ = 0; ///< Completed host presentations.
+    double swap_ms_ = 0;     ///< Accumulated presentation milliseconds.
+    std::size_t swaps_ = 0;  ///< Completed host presentations.
     /** @brief Time and count a host presentation.
      */
     void swap_window() {
         const auto start = std::chrono::steady_clock::now();
         host_.swap();
-        last_swap_s_ = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        last_swap_s_ =
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         swap_ms_ += last_swap_s_ * 1000;
         ++swaps_;
     }
@@ -369,7 +370,9 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
             window_ ? static_cast<mbgl::RendererFrontend&>(*window_frontend_)
                     : static_cast<mbgl::RendererFrontend&>(*frontend_),
             mbgl::MapObserver::nullObserver(),
-            mbgl::MapOptions().withMapMode(window_ ? mbgl::MapMode::Continuous : mbgl::MapMode::Static).withSize({1280, 720}),
+            mbgl::MapOptions()
+                .withMapMode(window_ ? mbgl::MapMode::Continuous : mbgl::MapMode::Static)
+                .withSize({1280, 720}),
             mbgl::ResourceOptions());
     }
     /** @brief Release native resources and report requested profiling summaries.
@@ -421,41 +424,48 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
     }
     bool set_raster_overlay(const RasterOverlay& overlay) override {
         if (overlay.id.empty() || overlay.id.size() > 64 ||
-            overlay.id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") != std::string::npos ||
+            overlay.id.find_first_not_of(
+                "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") !=
+                std::string::npos ||
             !std::isfinite(overlay.opacity) || overlay.opacity < 0 || overlay.opacity > 1 ||
             overlay.maximum_zoom > 22)
             return false;
-        if (overlay.enabled && (!(overlay.tile_url.starts_with("https://") ||
-                                  overlay.tile_url.starts_with("http://")) ||
-            overlay.tile_url.size() > 8192 ||
-            overlay.tile_url.find("{z}") == std::string::npos ||
-            overlay.tile_url.find("{x}") == std::string::npos ||
-            overlay.tile_url.find("{y}") == std::string::npos))
+        if (overlay.enabled &&
+            (!(overlay.tile_url.starts_with("https://") ||
+               overlay.tile_url.starts_with("http://")) ||
+             overlay.tile_url.size() > 8192 || overlay.tile_url.find("{z}") == std::string::npos ||
+             overlay.tile_url.find("{x}") == std::string::npos ||
+             overlay.tile_url.find("{y}") == std::string::npos))
             return false;
         if (!overlay.enabled) {
             raster_dirty_ |= rasters_.erase(overlay.id) != 0;
             return true;
         }
         const auto it = rasters_.find(overlay.id);
-        if (it != rasters_.end() && it->second == overlay) return true;
-        if (it == rasters_.end() && rasters_.size() >= 8) return false;
+        if (it != rasters_.end() && it->second == overlay)
+            return true;
+        if (it == rasters_.end() && rasters_.size() >= 8)
+            return false;
         rasters_.insert_or_assign(overlay.id, overlay);
         raster_dirty_ = true;
         return true;
     }
     std::optional<ScreenPoint> project_ground(GeographicPoint point) const override {
-        if (!valid_point(point)) return {};
+        if (!valid_point(point))
+            return {};
         const auto pixel = map_->pixelForLatLng(
             mbgl::LatLng(point.latitude_rad / radians, point.longitude_rad / radians));
-        if (!std::isfinite(pixel.x) || !std::isfinite(pixel.y)) return {};
+        if (!std::isfinite(pixel.x) || !std::isfinite(pixel.y))
+            return {};
         return ScreenPoint{pixel.x, pixel.y};
     }
     std::optional<GeographicPoint> unproject_ground(ScreenPoint pixel) const override {
-        if (!std::isfinite(pixel.x_px) || !std::isfinite(pixel.y_px)) return {};
+        if (!std::isfinite(pixel.x_px) || !std::isfinite(pixel.y_px))
+            return {};
         const auto coordinate = map_->latLngForPixel({pixel.x_px, pixel.y_px});
-        GeographicPoint point{std::remainder(coordinate.longitude() * radians,
-                                             2 * std::numbers::pi),
-                              coordinate.latitude() * radians};
+        GeographicPoint point{
+            std::remainder(coordinate.longitude() * radians, 2 * std::numbers::pi),
+            coordinate.latitude() * radians};
         return valid_point(point) ? std::optional<GeographicPoint>(point) : std::nullopt;
     }
     CameraLimits limits() const noexcept override {
@@ -509,8 +519,8 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
         for (auto& layer : next_order)
             if (std::find(visible.begin(), visible.end(), layer) != visible.end())
                 layer = visible.at(next++);
-        const bool reload =
-            !loaded_ || raster_dirty_ || next_order != order_ || !same_boundaries(snapshot, boundaries_);
+        const bool reload = !loaded_ || raster_dirty_ || next_order != order_ ||
+                            !same_boundaries(snapshot, boundaries_);
         if (reload) {
             loaded_ = false;
             auto style = style_json(base_, snapshot, next_order);
@@ -522,10 +532,15 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
                 const auto id = "earthforge-raster-" + key;
                 if (style["sources"].contains(id))
                     throw std::runtime_error("Raster source identifier collision");
-                style["sources"][id] = {{"type", "raster"}, {"tiles", {raster.tile_url}},
-                    {"tileSize", 256}, {"maxzoom", raster.maximum_zoom}};
-                insertion = layers.insert(insertion, Json{{"id", id}, {"type", "raster"},
-                    {"source", id}, {"paint", {{"raster-opacity", raster.opacity}}}});
+                style["sources"][id] = {{"type", "raster"},
+                                        {"tiles", {raster.tile_url}},
+                                        {"tileSize", 256},
+                                        {"maxzoom", raster.maximum_zoom}};
+                insertion =
+                    layers.insert(insertion, Json{{"id", id},
+                                                  {"type", "raster"},
+                                                  {"source", id},
+                                                  {"paint", {{"raster-opacity", raster.opacity}}}});
                 ++insertion;
             }
             const auto saved_camera = map_->getCameraOptions();
@@ -744,11 +759,11 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
     }
     runtime_style::Bindings bindings_; ///< Setters for the active native style.
     std::map<std::string, std::shared_ptr<const EntityIcon>>
-        images_;          ///< Shared artwork indexed by sprite key.
+        images_;                                   ///< Shared artwork indexed by sprite key.
     std::map<std::string, RasterOverlay> rasters_; ///< Active raster requests.
-    bool raster_dirty_ = false; ///< Raster style requires rebuilding.
-    Json base_;           ///< Original offline style.
-    bool loaded_ = false; ///< Whether a style has been installed.
+    bool raster_dirty_ = false;                    ///< Raster style requires rebuilding.
+    Json base_;                                    ///< Original offline style.
+    bool loaded_ = false;                          ///< Whether a style has been installed.
     LayerOrder order_{Layer::boundaries, Layer::route, Layer::pois, Layer::entities,
                       Layer::foreground};        ///< Installed overlay order.
     std::optional<BoundarySnapshot> boundaries_; ///< Boundary data used for style reuse.

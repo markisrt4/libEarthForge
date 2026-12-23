@@ -38,11 +38,11 @@ struct RendererCapabilities {
 
 /** @brief Independent raster tile presentation request. */
 struct RasterOverlay {
-    std::string id; ///< Stable layer identity.
-    std::string tile_url; ///< XYZ tile URL template.
-    bool enabled = false; ///< Whether visible.
-    double opacity = 0.65; ///< Coverage multiplier.
-    unsigned maximum_zoom = 22; ///< Maximum source tile level.
+    std::string id;              ///< Stable layer identity.
+    std::string tile_url;        ///< XYZ tile URL template.
+    bool enabled = false;        ///< Whether visible.
+    double opacity = 0.65;       ///< Coverage multiplier.
+    unsigned maximum_zoom = 22;  ///< Maximum source tile level.
     std::int64_t frame_time = 0; ///< Opaque source frame timestamp.
     bool operator==(const RasterOverlay&) const = default;
 };

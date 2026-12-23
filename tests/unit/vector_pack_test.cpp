@@ -1,6 +1,6 @@
-#include "../fixtures/vector.hpp"
 #include "../../apps/earthforge-viewer/feature_stream.hpp"
 #include "../failure.hpp"
+#include "../fixtures/vector.hpp"
 #include "earthforge/datasets/vector_pack.hpp"
 #include <algorithm>
 #include <atomic>

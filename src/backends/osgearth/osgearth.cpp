@@ -103,7 +103,10 @@ std::unique_ptr<RendererIf> make_osgearth_scene(CreditSink credit, std::string s
                          std::move(hooks));
 }
 std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string root,
-    double latitude, double longitude, double zoom, bool embedded, MemoryProfile profile, bool enable_terrain, HeightConversion convert, double exaggeration, bool relative_terrain) {
+                                                 double latitude, double longitude, double zoom,
+                                                 bool embedded, MemoryProfile profile,
+                                                 bool enable_terrain, HeightConversion convert,
+                                                 double exaggeration, bool relative_terrain) {
     if (!std::isfinite(exaggeration) || exaggeration < 1 || exaggeration > 10)
         throw std::invalid_argument("Terrain exaggeration must be between 1 and 10");
     if (!profile.imagery_bytes || !profile.terrain_workers || !profile.node_workers ||
@@ -128,7 +131,8 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
     if (enable_terrain) {
         if (relative_terrain) {
             if (convert)
-                throw std::invalid_argument("Relative terrain cannot combine with datum conversion");
+                throw std::invalid_argument(
+                    "Relative terrain cannot combine with datum conversion");
             // Preserve source differences with a single zero reference. Never
             // subtract a different reference for each tile.
             convert = approximate_relief_height;
@@ -145,8 +149,10 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
             if (elevation->open().isError())
                 throw std::runtime_error("EarthForge elevation layer failed to open");
             map->getMap()->addLayer(elevation.get());
-            std::cerr << (relative_terrain ? "EarthForge approximate visual relief enabled exaggeration=" :
-                         "EarthForge strict ellipsoid terrain enabled exaggeration=") << exaggeration << '\n';
+            std::cerr << (relative_terrain
+                              ? "EarthForge approximate visual relief enabled exaggeration="
+                              : "EarthForge strict ellipsoid terrain enabled exaggeration=")
+                      << exaggeration << '\n';
         } else {
             std::cerr << "EarthForge no regional terrain packs discovered\n";
         }
@@ -157,8 +163,8 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
     std::cerr << "EarthForge pager terrain_workers=" << profile.terrain_workers
               << " node_workers=" << profile.node_workers
               << " merges_per_frame=" << profile.merges_per_frame << '\n';
-    auto stream = std::make_shared<detail::ImageryStream>(
-        discover_imagery(root), *map->getMap(), profile.imagery_bytes);
+    auto stream = std::make_shared<detail::ImageryStream>(discover_imagery(root), *map->getMap(),
+                                                          profile.imagery_bytes);
     if (elevation) {
         // Shade the displaced surface before REX composites imagery (order 0.5).
         auto* surface = map->getTerrainEngine()->getSurfaceStateSet();
@@ -170,7 +176,8 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
                     float light = max(dot(normal, normalize(vec3(-1.0, 1.0, 1.0))), 0.0);
                     color.rgb *= 0.45 + 1.5 * light;
                 }
-            )glsl", osgEarth::VirtualProgram::LOCATION_FRAGMENT_COLORING, 0.4f);
+            )glsl",
+            osgEarth::VirtualProgram::LOCATION_FRAGMENT_COLORING, 0.4f);
     }
     if (std::getenv("EARTHFORGE_WIREFRAME"))
         map->getOrCreateStateSet()->setAttributeAndModes(
@@ -199,7 +206,10 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
         std::vector<NativeLayerState> result;
         if (elevation) {
             const bool enabled = elevation->getVisible();
-            result.push_back({0, std::string(relative_terrain ? "Approx relief / " : "Terrain / ") + elevation->status(), enabled, true});
+            result.push_back({0,
+                              std::string(relative_terrain ? "Approx relief / " : "Terrain / ") +
+                                  elevation->status(),
+                              enabled, true});
         }
         if (stream->available())
             result.push_back({1, "Satellite / " + stream->status(), stream->enabled(), true});
@@ -239,7 +249,9 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
             credit(attribution);
         }
     };
-    auto update = [stream](const MapCamera& pose, Viewport viewport) { stream->update(pose, viewport); };
+    auto update = [stream](const MapCamera& pose, Viewport viewport) {
+        stream->update(pose, viewport);
+    };
     return detail::globe(std::move(attributed), map.get(), world, embedded, true, toggle, enumerate,
                          update, std::move(hooks));
 }

@@ -1,8 +1,8 @@
 #pragma once
-#include <filesystem>
 #include <cstdint>
-#include <optional>
+#include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,11 +19,11 @@ struct AssetCoverage {
 
 /** @brief Selection constraints for a geographic working set. */
 struct AssetSelection {
-    AssetCoverage visible;          ///< Visible geographic extent.
-    double degrees_per_pixel;       ///< Desired angular sampling interval.
-    std::uint64_t budget_bytes;     ///< Estimated decoded resource budget.
-    std::size_t max_assets;          ///< Maximum number of selected resources.
-    std::string fallback_id{}; ///< Optional pinned asset from this catalog.
+    AssetCoverage visible;      ///< Visible geographic extent.
+    double degrees_per_pixel;   ///< Desired angular sampling interval.
+    std::uint64_t budget_bytes; ///< Estimated decoded resource budget.
+    std::size_t max_assets;     ///< Maximum number of selected resources.
+    std::string fallback_id{};  ///< Optional pinned asset from this catalog.
 };
 
 /** @brief One local asset with provenance and relative path under a trusted root. */
@@ -34,11 +34,11 @@ struct Dataset {
     std::filesystem::path path; ///< Relative input path, resolved to an absolute path on lookup.
     int priority = 0;           ///< Higher values take precedence.
     std::optional<AssetCoverage> coverage{}; ///< Optional spatial metadata.
-    double degrees_per_pixel = 0; ///< Source angular sampling interval, zero if unknown.
-    std::uint64_t decoded_bytes = 0; ///< Estimated resource cost, zero if unknown.
+    double degrees_per_pixel = 0;            ///< Source angular sampling interval, zero if unknown.
+    std::uint64_t decoded_bytes = 0;         ///< Estimated resource cost, zero if unknown.
     unsigned overview_pixels = 0; ///< Materialized square overview size, zero for original raster.
-    std::string format{}; ///< Manifest format identifier, empty if unknown.
-    std::string license{}; ///< Declared usage license, empty if unknown.
+    std::string format{};         ///< Manifest format identifier, empty if unknown.
+    std::string license{};        ///< Declared usage license, empty if unknown.
     std::optional<std::uint64_t> stored_bytes{}; ///< On-disk artifact size, if known.
     std::string sha256{}; ///< Declared artifact digest, not proof of verification.
 };

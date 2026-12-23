@@ -1,6 +1,6 @@
+#include "../failure.hpp"
 #include "../fixtures/locations.hpp"
 #include "../fixtures/terrain.hpp"
-#include "../failure.hpp"
 #include "earthforge/datasets/terrain_pack.hpp"
 #include <cmath>
 #include <fstream>
@@ -56,8 +56,8 @@ int main() {
         fs::create_directories(pack);
         const bool west = std::string_view(name).starts_with("west");
         std::ofstream(pack / "manifest.json")
-            << R"({"schema":1,"attribution":")" << (west ? "West" : "East")
-            << R"(","bounds_deg":)" << (west ? "[-2,0,0,2]" : "[0,0,2,2]") << "}";
+            << R"({"schema":1,"attribution":")" << (west ? "West" : "East") << R"(","bounds_deg":)"
+            << (west ? "[-2,0,0,2]" : "[0,0,2,2]") << "}";
         std::ofstream(pack / "terrain.json")
             << R"({"vertical_datum":"WGS84 ellipsoid","width":2,"height":2,"heights_m":)"
             << (west ? "[100,120,60,80]" : "[120,140,80,100]") << "}";
@@ -66,8 +66,8 @@ int main() {
     auto mosaic = earthforge::discover_terrain(regional);
     const earthforge::GeographicExtent across{{-rad, 0}, {rad, 2 * rad}};
     auto merged = mosaic->load_extent(across, 8);
-    if (!merged || merged->attribution != "East | West" ||
-        merged->content.columns != 33 || merged->content.rows != 33)
+    if (!merged || merged->attribution != "East | West" || merged->content.columns != 33 ||
+        merged->content.rows != 33)
         return earthforge::test_failure(5);
     const auto& h = merged->content.elevations_m;
     if (std::abs(h.front() - 110) > 1e-8 || std::abs(h[32] - 130) > 1e-8 ||
@@ -83,9 +83,8 @@ int main() {
         const bool west = std::string_view(name).starts_with("west");
         std::ofstream(regional / "map-packs" / name / "terrain.json")
             << R"({"vertical_datum":")" << (west ? unresolved : navd)
-            << R"(","width":2,"height":2,"reference_height_m":)"
-            << (west ? 100 : 140) << R"(,"heights_m":)"
-            << (west ? "[100,120,60,80]" : "[120,140,80,100]") << "}";
+            << R"(","width":2,"height":2,"reference_height_m":)" << (west ? 100 : 140)
+            << R"(,"heights_m":)" << (west ? "[100,120,60,80]" : "[120,140,80,100]") << "}";
     }
     auto strict = earthforge::discover_terrain(regional);
     if (strict->load_extent(across, 8))
@@ -94,5 +93,4 @@ int main() {
     auto relief = visual->load_extent(across, 8);
     if (!relief || relief->content.elevations_m != h)
         return earthforge::test_failure(11);
-
 }

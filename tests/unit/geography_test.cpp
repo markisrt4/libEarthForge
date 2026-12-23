@@ -113,8 +113,8 @@ int main() {
     if (styled.size() != 2 || styled.front().width_px != 5 || styled.front().rgb != 0x121212 ||
         high.front().rgb == styled.front().rgb)
         return test_failure(7);
-    if (scene.containing({0.08, 0.02}, 15).size() != 1 ||
-        scene.credit() != "Source · City" || scene.nearby({-pi, 0}, 100, 10).size() != 1)
+    if (scene.containing({0.08, 0.02}, 15).size() != 1 || scene.credit() != "Source · City" ||
+        scene.nearby({-pi, 0}, 100, 10).size() != 1)
         return test_failure(25);
     auto provider = std::make_unique<Source>();
     auto* counter = provider.get();

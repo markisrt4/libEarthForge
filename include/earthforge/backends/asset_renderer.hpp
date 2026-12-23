@@ -9,11 +9,11 @@
 namespace earthforge {
 /** @brief Geographic asset configuration independent of native SDK types. */
 struct AssetRendererOptions {
-    std::filesystem::path root; ///< Existing immutable geographic asset root.
-    MapCamera initial_view{}; ///< Initial geographic camera in radians.
-    MemoryProfile memory{}; ///< Globe resource budget.
-    bool terrain = false; ///< Enable globe elevation packs.
-    bool relative_terrain = false; ///< Explicitly allow approximate visual relief.
+    std::filesystem::path root;           ///< Existing immutable geographic asset root.
+    MapCamera initial_view{};             ///< Initial geographic camera in radians.
+    MemoryProfile memory{};               ///< Globe resource budget.
+    bool terrain = false;                 ///< Enable globe elevation packs.
+    bool relative_terrain = false;        ///< Explicitly allow approximate visual relief.
     HeightConversion height_conversion{}; ///< Optional vertical datum conversion.
 };
 
@@ -24,8 +24,8 @@ struct AssetRendererOptions {
  * @param image Host image receiver.
  * @return Renderer on the calling thread.
  */
-inline std::unique_ptr<RendererIf> make_maplibre_assets(
-    const AssetRendererOptions& options, CreditSink credit, ImageSink image) {
+inline std::unique_ptr<RendererIf> make_maplibre_assets(const AssetRendererOptions& options,
+                                                        CreditSink credit, ImageSink image) {
     if (options.terrain || options.relative_terrain || options.height_conversion)
         throw std::invalid_argument("MapLibre asset renderer does not support globe terrain");
     auto pack = open_map_pack(options.root);
@@ -41,8 +41,8 @@ inline std::unique_ptr<RendererIf> make_maplibre_assets(
  * @param embedded Use the current host graphics context.
  * @return Renderer on the calling thread.
  */
-inline std::unique_ptr<RendererIf> make_globe_assets(
-    const AssetRendererOptions& options, CreditSink credit, bool embedded = false) {
+inline std::unique_ptr<RendererIf> make_globe_assets(const AssetRendererOptions& options,
+                                                     CreditSink credit, bool embedded = false) {
     constexpr double degrees = 180.0 / std::numbers::pi;
     const auto& view = options.initial_view;
     auto renderer = make_osgearth_assets(

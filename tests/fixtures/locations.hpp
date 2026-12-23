@@ -23,7 +23,8 @@ inline std::vector<Location> locations() {
         Location site{};
         std::string extra;
         if (!(row >> site.id >> site.point.longitude_rad >> site.point.latitude_rad >>
-              site.key.level >> site.key.x >> site.key.y) || row >> extra)
+              site.key.level >> site.key.x >> site.key.y) ||
+            row >> extra)
             throw std::runtime_error("Invalid location " + line);
         result.push_back(site);
     }

@@ -13,8 +13,10 @@ int main(int argc, char** argv) {
             pack.assets[0].sha256.size() != 64 || pack.assets[1].sha256.size() != 64 ||
             style.at("sources").at("base").at("url") != "mbtiles://" + pack.regional.string() ||
             style.at("sources").at("edge").at("data") != "file://" + pack.assets[1].path.string() ||
-            style.at("layers") != nlohmann::json::parse(
-                std::ifstream(std::filesystem::path(argv[1]) / "maps/styles/local.json")).at("layers"))
+            style.at("layers") !=
+                nlohmann::json::parse(
+                    std::ifstream(std::filesystem::path(argv[1]) / "maps/styles/local.json"))
+                    .at("layers"))
             return earthforge::test_failure(23);
         return 0;
     }
@@ -102,16 +104,13 @@ int main(int argc, char** argv) {
     const auto custom = root / "custom";
     fs::create_directories(custom);
     std::ofstream(custom / "region.mbtiles").write("SQLite format 3\0", 16);
-    Json manifest = {
-        {"schema", 1},
-        {"inputs", {{"config", {{"type", "vector"}, {"attribution", "Synthetic"}}}}},
-        {"artifacts", {{"custom/region.mbtiles", {{"size", 16}}}}}};
+    Json manifest = {{"schema", 1},
+                     {"inputs", {{"config", {{"type", "vector"}, {"attribution", "Synthetic"}}}}},
+                     {"artifacts", {{"custom/region.mbtiles", {{"size", 16}}}}}};
     manifest["inputs"]["config"]["dataset"] = "synthetic-vector";
     manifest["inputs"]["config"]["license"] = "Synthetic fixture license";
     manifest["artifacts"]["custom/region.mbtiles"]["sha256"] = std::string(64, 'a');
-    auto write_manifest = [&] {
-        std::ofstream(root / "earthforge.json") << manifest.dump();
-    };
+    auto write_manifest = [&] { std::ofstream(root / "earthforge.json") << manifest.dump(); };
     write_manifest();
     const auto generic = earthforge::open_map_pack(root, true);
     if (generic.regional != fs::canonical(custom / "region.mbtiles") ||
@@ -119,8 +118,7 @@ int main(int argc, char** argv) {
         return earthforge::test_failure(9);
     if (generic.assets.size() != 1 || generic.assets[0].id != "synthetic-vector" ||
         generic.assets[0].path != generic.regional ||
-        generic.assets[0].attribution != "Synthetic" ||
-        generic.assets[0].format != "mvt-mbtiles" ||
+        generic.assets[0].attribution != "Synthetic" || generic.assets[0].format != "mvt-mbtiles" ||
         generic.assets[0].license != "Synthetic fixture license" ||
         generic.assets[0].stored_bytes != 16 || generic.assets[0].decoded_bytes != 0 ||
         generic.assets[0].sha256 != std::string(64, 'a'))
@@ -162,10 +160,12 @@ int main(int argc, char** argv) {
     manifest["artifacts"]["custom/reference.geojson"] = {{"size", 2}};
     Json style = {
         {"version", 8},
-        {"sources", {{"arbitrary-base", {{"type", "vector"}, {"url", "custom/region.mbtiles"}}},
-                     {"reference", {{"type", "geojson"}, {"data", "custom/reference.geojson"}}}}},
-        {"layers", Json::array({{{"id", "base"}, {"type", "line"}, {"source", "arbitrary-base"}},
-                               {{"id", "reference"}, {"type", "fill"}, {"source", "reference"}}})}};
+        {"sources",
+         {{"arbitrary-base", {{"type", "vector"}, {"url", "custom/region.mbtiles"}}},
+          {"reference", {{"type", "geojson"}, {"data", "custom/reference.geojson"}}}}},
+        {"layers",
+         Json::array({{{"id", "base"}, {"type", "line"}, {"source", "arbitrary-base"}},
+                      {{"id", "reference"}, {"type", "fill"}, {"source", "reference"}}})}};
     auto write_style = [&] {
         const auto content = style.dump();
         std::ofstream(custom / "style.json") << content;
@@ -200,5 +200,4 @@ int main(int argc, char** argv) {
     write_style();
     if (!rejects())
         return earthforge::test_failure(22);
-
 }

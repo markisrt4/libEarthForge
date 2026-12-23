@@ -24,28 +24,29 @@ struct PointerInput {
         y = py;
     }
 
-    template<class Pan>
-    bool move(double px, double py, Pan pan) {
-        if (!down || (px == x && py == y)) return false;
+    template <class Pan> bool move(double px, double py, Pan pan) {
+        if (!down || (px == x && py == y))
+            return false;
         const double right = x - px, up = py - y;
         x = px;
         y = py;
         dragged = true;
         last_click.reset();
-        if (!pan(right, up) || reported) return false;
+        if (!pan(right, up) || reported)
+            return false;
         reported = true;
         return true;
     }
 
     Release release(double px, double py, double now, bool shift) {
-        if (!down) return Release::ignored;
+        if (!down)
+            return Release::ignored;
         down = false;
         if (dragged || std::hypot(px - x, py - y) >= 8) {
             last_click.reset();
             return Release::ignored;
         }
-        if (last_click && now - *last_click < 0.4 &&
-            std::hypot(px - click_x, py - click_y) < 8) {
+        if (last_click && now - *last_click < 0.4 && std::hypot(px - click_x, py - click_y) < 8) {
             last_click.reset();
             return shift ? Release::zoom_out : Release::zoom_in;
         }

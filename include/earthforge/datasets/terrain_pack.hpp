@@ -19,8 +19,8 @@ using HeightConversion =
  * @param value Source elevation in metres.
  * @return Unshifted source elevation, or null for unsupported datum.
  */
-inline std::optional<double> approximate_relief_height(
-    std::string_view datum, GeographicPoint point, double value) {
+inline std::optional<double> approximate_relief_height(std::string_view datum,
+                                                       GeographicPoint point, double value) {
     (void)point;
     if (datum == "USGS 3DEP source datum unresolved; relative relief, not ellipsoid heights" ||
         datum == "North American Vertical Datum of 1988 (NAVD 88)")
@@ -41,8 +41,8 @@ class TerrainPackProviderIf : public TerrainProviderIf {
      * @param stop Cooperative cancellation.
      * @return Attributed ellipsoid heights or null for incomplete coverage.
      */
-    virtual std::optional<Tile<TerrainGrid>> load_extent(
-        GeographicExtent extent, unsigned level, std::stop_token stop = {}) = 0;
+    virtual std::optional<Tile<TerrainGrid>> load_extent(GeographicExtent extent, unsigned level,
+                                                         std::stop_token stop = {}) = 0;
 };
 
 /** @brief Return WGS84 pack footprints in radians, or an empty list for unknown coverage.
@@ -59,12 +59,13 @@ std::vector<GeographicExtent> terrain_pack_coverage(const TerrainPackProviderIf&
  * @throws std::exception Missing or malformed pack metadata.
  */
 std::unique_ptr<TerrainPackProviderIf> open_terrain_pack(const std::filesystem::path& directory,
-                                                     std::string id, HeightConversion convert = {});
+                                                         std::string id,
+                                                         HeightConversion convert = {});
 /** @brief Discover published regional terrain mosaics beneath an installed asset root.
  * @param root Installed asset root.
  * @param convert Explicit source datum conversion.
  * @return Combined provider with a shared eight-grid cache.
  */
-std::unique_ptr<TerrainPackProviderIf> discover_terrain(
-    const std::filesystem::path& root, HeightConversion convert = {});
+std::unique_ptr<TerrainPackProviderIf> discover_terrain(const std::filesystem::path& root,
+                                                        HeightConversion convert = {});
 } // namespace earthforge

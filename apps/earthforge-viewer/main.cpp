@@ -42,11 +42,11 @@ struct Options {
     std::string backend, scenario;                  ///< Engine and optional offline paths.
     std::string boundaries = EARTHFORGE_BOUNDARIES; ///< Directory of attributed GeoJSON files.
     std::string earth_scene;
-    double terrain_exaggeration = 1.0; ///< Visual elevation multiplier.
-    bool relative_terrain = false; ///< Explicit approximate visual relief.
-    bool enable_terrain = false; ///< Enable strict installed elevation.
+    double terrain_exaggeration = 1.0;            ///< Visual elevation multiplier.
+    bool relative_terrain = false;                ///< Explicit approximate visual relief.
+    bool enable_terrain = false;                  ///< Enable strict installed elevation.
     std::string memory_profile_name = "balanced"; ///< Stream resource policy.
-    std::string asset_root; ///< Installed imagery catalog root.
+    std::string asset_root;                       ///< Installed imagery catalog root.
     bool explore = false;
     double latitude = 42.8, longitude = -83.0, zoom = 2;
     bool initial_camera = false;
@@ -147,8 +147,7 @@ Options parse(int argc, char** argv) {
                 options.terrain_exaggeration < 1 || options.terrain_exaggeration > 10)
                 throw std::invalid_argument("Terrain exaggeration must be between 1 and 10");
             options.enable_terrain = true;
-        }
-        else if (key == "--scenario")
+        } else if (key == "--scenario")
             options.scenario = argv[i];
         else if (key == "--latitude" || key == "--longitude" || key == "--zoom") {
             std::size_t used = 0;
@@ -206,8 +205,8 @@ Options parse(int argc, char** argv) {
     (void)earthforge::memory_profile(options.memory_profile_name);
     if (options.memory_profile_name != "balanced" && options.asset_root.empty())
         throw std::invalid_argument("--memory-profile requires --asset-root");
-    if (!options.asset_root.empty() && (options.backend != "osgearth" ||
-                                       !options.earth_scene.empty()))
+    if (!options.asset_root.empty() &&
+        (options.backend != "osgearth" || !options.earth_scene.empty()))
         throw std::invalid_argument("--asset-root requires osgearth without --earth-scene");
     if (!options.earth_scene.empty() && options.backend != "osgearth")
         throw std::invalid_argument("--earth-scene requires osgearth");
@@ -273,8 +272,7 @@ void require_sdl(bool success) {
 
 std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::string& style,
                                          CreditSink credit, ImageSink image,
-                                         std::optional<MapWindow> window,
-                                         const Options& options) {
+                                         std::optional<MapWindow> window, const Options& options) {
     const auto& earth_scene = options.earth_scene;
 #ifdef EARTHFORGE_MAPLIBRE
     if (name == "maplibre")
@@ -283,9 +281,10 @@ std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::str
 #endif
 #ifdef EARTHFORGE_OSGEARTH
     if (name == "osgearth" && !options.asset_root.empty())
-        return make_osgearth_assets(credit, options.asset_root, options.latitude,
-                                    options.longitude, options.zoom, true,
-                                    earthforge::memory_profile(options.memory_profile_name), options.enable_terrain, {}, options.terrain_exaggeration, options.relative_terrain);
+        return make_osgearth_assets(
+            credit, options.asset_root, options.latitude, options.longitude, options.zoom, true,
+            earthforge::memory_profile(options.memory_profile_name), options.enable_terrain, {},
+            options.terrain_exaggeration, options.relative_terrain);
     if (name == "osgearth")
         return earth_scene.empty() ? make_osgearth(credit, true)
                                    : make_osgearth_scene(credit, earth_scene, true);
@@ -437,8 +436,8 @@ void paint_gpu(Viewport size, bool controls, const LayerPanel* panel, bool explo
             fill(SDL_Rect{0, y, width, height}, 18, 28, 40);
             paint_panel_text(readout[0], 8, y + 10, 380, fill);
             paint_panel_text(readout[1], 380, y + 10, 740, fill);
-            paint_panel_text(readout[2], compact ? 8 : 740, y + (compact ? 38 : 10),
-                             width - 4, fill);
+            paint_panel_text(readout[2], compact ? 8 : 740, y + (compact ? 38 : 10), width - 4,
+                             fill);
         }
     }
     color(old_color[0], old_color[1], old_color[2], old_color[3]);
@@ -467,7 +466,7 @@ struct Controls {
     std::optional<decltype(camera.view())> initial_view;
     RendererIf* renderer = nullptr; ///< Borrowed presentation contract.
     int window_width = 0, window_height = 0;
-    LayerPanel* panel = nullptr;    ///< Borrowed frontend panel.
+    LayerPanel* panel = nullptr; ///< Borrowed frontend panel.
 
     void choose_layer() {
         if (!renderer || !panel)
@@ -1154,9 +1153,8 @@ void run(Options options) {
             char zoom[48];
             std::snprintf(zoom, sizeof(zoom), "Zoom %.2f  Alt ", view.zoom_level);
             const auto surface = renderer->surface_readout();
-            const auto altitude = surface
-                ? std::to_string(std::lround(surface->altitude_m)) + " m"
-                : std::string("--");
+            const auto altitude = surface ? std::to_string(std::lround(surface->altitude_m)) + " m"
+                                          : std::string("--");
             std::string imagery = "unavailable";
             for (const auto& layer : renderer->native_layers()) {
                 constexpr std::string_view prefix = "Satellite / ";

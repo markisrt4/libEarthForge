@@ -7,9 +7,9 @@ namespace earthforge {
 /** @brief Resource policy for streamed geographic presentation. */
 struct MemoryProfile {
     std::uint64_t imagery_bytes = 256ULL * 1024 * 1024; ///< Estimated decoded imagery budget.
-    unsigned terrain_workers = 2; ///< Terrain loading concurrency.
-    unsigned node_workers = 2; ///< Node paging concurrency.
-    unsigned merges_per_frame = 2; ///< Maximum tile merges per frame.
+    unsigned terrain_workers = 2;                       ///< Terrain loading concurrency.
+    unsigned node_workers = 2;                          ///< Node paging concurrency.
+    unsigned merges_per_frame = 2;                      ///< Maximum tile merges per frame.
 };
 /** @brief Resolve a named startup resource policy.
  * @param name Low, balanced or performance (lowercase).

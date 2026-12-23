@@ -1,5 +1,5 @@
-#include "../fixtures/boundary.hpp"
 #include "../failure.hpp"
+#include "../fixtures/boundary.hpp"
 #include "earthforge/datasets/geojson_boundary_provider.hpp"
 #include "earthforge/layers/boundary_layer.hpp"
 #include <fstream>

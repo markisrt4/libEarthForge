@@ -44,8 +44,8 @@ int main() {
         return ScreenPoint{height_m, 0};
     };
     auto hit = scene.pick({100, 0}, project);
-    if (!hit || hit->id != a.id || hit->layer != Layer::entities ||
-        scene.pick({101, 0}, project) || !scene.pick({101, 0}, project, 0.5))
+    if (!hit || hit->id != a.id || hit->layer != Layer::entities || scene.pick({101, 0}, project) ||
+        !scene.pick({101, 0}, project, 0.5))
         return test_failure(16);
     inventory.show_layer(a.layer, false);
     auto behind = scene.pick({100, 0}, project);

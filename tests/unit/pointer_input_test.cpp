@@ -37,5 +37,6 @@ int main() {
     input = {};
     assert(input.release(50, 4, 1.9, false) == Release::ignored);
     assert(earthforge::wheel_zoom(0) == 0);
-    assert(earthforge::wheel_zoom(1) > 0 && earthforge::wheel_zoom(1) == -earthforge::wheel_zoom(-1));
+    assert(earthforge::wheel_zoom(1) > 0 &&
+           earthforge::wheel_zoom(1) == -earthforge::wheel_zoom(-1));
 }

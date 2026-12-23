@@ -18,9 +18,9 @@
 #include <osg/Shader>
 #include <osg/Texture2D>
 #include <osg/Uniform>
-#include <osgViewer/Viewer>
 #include <osgDB/DatabasePager>
 #include <osgDB/ImagePager>
+#include <osgViewer/Viewer>
 #include <stdexcept>
 #include <utility>
 
@@ -132,9 +132,7 @@ class Globe final : public RendererIf, public CameraIf {
         credit_ = {};
     }
 
-    std::optional<GlobeStatistics> globe_statistics() const noexcept override {
-        return timings_;
-    }
+    std::optional<GlobeStatistics> globe_statistics() const noexcept override { return timings_; }
 
     RendererCapabilities capabilities() const noexcept override {
         return {.styled_boundaries = true,
@@ -202,8 +200,8 @@ class Globe final : public RendererIf, public CameraIf {
         previous_floor_ = ground.floor(previous_floor_);
         const double lift = Surface::lift(previous_floor_, altitude, margin);
         readout_ = elevation_.sample
-            ? SurfaceReadout{altitude + lift, ground.mesh, ground.source, ground.scale}
-            : SurfaceReadout{altitude + lift, {}, {}, 1.0};
+                       ? SurfaceReadout{altitude + lift, ground.mesh, ground.source, ground.scale}
+                       : SurfaceReadout{altitude + lift, {}, {}, 1.0};
         return lift;
     }
 
@@ -241,8 +239,8 @@ class Globe final : public RendererIf, public CameraIf {
             height = *target.source * target.scale;
         // Do not drop the camera on a transient cache miss.
         if (height)
-            terrain_height_ = *height > terrain_height_ ? *height :
-                std::max(*height, terrain_height_ - 50.0);
+            terrain_height_ =
+                *height > terrain_height_ ? *height : std::max(*height, terrain_height_ - 50.0);
         else if (!elevation_.sample)
             terrain_height_ = 0.0;
         const auto center = project_(pose_.center, terrain_height_);
@@ -621,6 +619,7 @@ std::unique_ptr<RendererIf> globe(CreditSink credit, osg::ref_ptr<osg::Node> sur
                                   std::function<void(const MapCamera&, Viewport)> update,
                                   TerrainHooks elevation) {
     return std::make_unique<Globe>(std::move(credit), surface, project, embedded, modern_gl,
-                                   std::move(toggle), std::move(layers), std::move(update), std::move(elevation));
+                                   std::move(toggle), std::move(layers), std::move(update),
+                                   std::move(elevation));
 }
 } // namespace earthforge::detail

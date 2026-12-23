@@ -18,8 +18,8 @@ class ResidencyCoordinator {
      * @param request Current geographic view and selection limits.
      * @return Owned backend commands, with reservations already updated.
      */
-    ResidencyPlan reconcile(Residency& residency, const Catalog& catalog,
-                            DatasetKind kind, AssetSelection request) {
+    ResidencyPlan reconcile(Residency& residency, const Catalog& catalog, DatasetKind kind,
+                            AssetSelection request) {
         request.budget_bytes = std::min(request.budget_bytes, residency.budget_bytes());
         const auto desired = catalog.select(kind, request);
         ResidencyPlan plan;
@@ -31,8 +31,8 @@ class ResidencyCoordinator {
         for (const auto* asset : desired) {
             const auto phase = residency.phase(asset->id);
             waiting |= phase != ResidencyPhase::resident;
-            progress |= phase == ResidencyPhase::loading ||
-                        (!phase && asset->decoded_bytes <= free_bytes);
+            progress |=
+                phase == ResidencyPhase::loading || (!phase && asset->decoded_bytes <= free_bytes);
         }
         std::vector<std::string> retained;
         // Only release resources previously admitted by this coordinator.

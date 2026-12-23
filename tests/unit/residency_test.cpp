@@ -1,6 +1,6 @@
 #include "earthforge/datasets/residency.hpp"
-#include "earthforge/datasets/resource_executor.hpp"
 #include "earthforge/datasets/residency_coordinator.hpp"
+#include "earthforge/datasets/resource_executor.hpp"
 #include <atomic>
 #include <chrono>
 #include <stdexcept>
@@ -34,23 +34,22 @@ void transitions() {
     Catalog bounded(source.parent_path(), {large});
     check(!bounded.geographic_overview({*large.coverage, 1, 8ULL << 20, 1}));
     const auto* reduced = bounded.geographic_overview({*large.coverage, 1, 64ULL << 20, 1});
-    check(reduced && reduced->overview_pixels == 2048 &&
-          reduced->decoded_bytes == (16ULL << 20));
+    check(reduced && reduced->overview_pixels == 2048 && reduced->decoded_bytes == (16ULL << 20));
     check(reduced->id != large.id && &bounded.at(reduced->id) == reduced);
     check(bounded.at(large.id).decoded_bytes == large.decoded_bytes &&
           bounded.at(large.id).degrees_per_pixel == large.degrees_per_pixel &&
           !bounded.at(large.id).overview_pixels);
     const auto pair = bounded.select(DatasetKind::imagery,
-        {{-85, 43, -84, 44}, 0.001, 272ULL << 20, 2, reduced->id});
+                                     {{-85, 43, -84, 44}, 0.001, 272ULL << 20, 2, reduced->id});
     check(pair.size() == 2 && pair.front() == reduced && pair.back()->id == large.id);
     auto adjacent = fine;
     adjacent.id = "adjacent";
     adjacent.coverage = AssetCoverage{-83, 42, -81, 45};
     Catalog neighbors(source.parent_path(), {overview, coarse, fine, adjacent});
-    const auto selected = neighbors.select(DatasetKind::imagery,
-        {{-85, 43, -82, 44}, 0.01, 100, 5, "overview"});
-    check(selected.size() == 3 && selected[0]->id == "overview" &&
-          selected[1]->id == "fine" && selected[2]->id == "adjacent");
+    const auto selected =
+        neighbors.select(DatasetKind::imagery, {{-85, 43, -82, 44}, 0.01, 100, 5, "overview"});
+    check(selected.size() == 3 && selected[0]->id == "overview" && selected[1]->id == "fine" &&
+          selected[2]->id == "adjacent");
     for (auto budget : {60u, 100u}) {
         Residency residency(budget);
         ResidencyCoordinator coordinator;
@@ -143,7 +142,8 @@ void geographic_transitions() {
     view.visible = {-50, -10, -40, 0};
     check(!catalog.geographic_overview(view));
     plan = step();
-    check(plan.load.empty() && view.fallback_id.empty() && plan.release == std::vector<std::string>{finer.id});
+    check(plan.load.empty() && view.fallback_id.empty() &&
+          plan.release == std::vector<std::string>{finer.id});
     residency.retired(finer.id);
     check(residency.used_bytes() == 0);
 }
@@ -151,12 +151,14 @@ void geographic_transitions() {
 void concurrent_preparation() {
     std::atomic<int> started{0};
     std::atomic<bool> finish{false};
-    ResourceExecutor pool([&](const Dataset&, std::stop_token stop) -> PreparedResource {
-        ++started;
-        while (!finish && !stop.stop_requested())
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        return std::make_shared<int>(42);
-    }, 2);
+    ResourceExecutor pool(
+        [&](const Dataset&, std::stop_token stop) -> PreparedResource {
+            ++started;
+            while (!finish && !stop.stop_requested())
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            return std::make_shared<int>(42);
+        },
+        2);
     Dataset first{"first", "credit", DatasetKind::imagery, "first"};
     Dataset second{"second", "credit", DatasetKind::imagery, "second"};
     check(pool.submit(first) && !pool.submit(first) && pool.submit(second));
@@ -217,7 +219,8 @@ int main() {
     ResourceExecutor executor(
         [](const Dataset&, std::stop_token) -> PreparedResource {
             return std::make_shared<int>(42);
-        }, 1);
+        },
+        1);
     check(executor.submit(a));
     check(!executor.submit(b));
     executor.cancel("a");

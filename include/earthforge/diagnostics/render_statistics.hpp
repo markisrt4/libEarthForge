@@ -19,7 +19,7 @@ struct RenderStatistics {
 /** @brief Lifetime window counters and latencies on the renderer thread. */
 struct PresentationStatistics {
     std::uint64_t render_requests = 0;       ///< All host attempts, including failures.
-    std::size_t presented_frames = 0;         ///< Successfully completed host swaps.
+    std::size_t presented_frames = 0;        ///< Successfully completed host swaps.
     std::uint64_t skipped_presentations = 0; ///< Accepted requests with no swap.
     double last_render_s = 0;                ///< Last host attempt including preparation and swaps.
     double last_swap_s = 0;                  ///< Last successful swap, retained across skips.
@@ -35,16 +35,20 @@ struct PresentationStatistics {
      */
     static PresentationStatistics snapshot(RenderStatistics host, std::size_t drawn,
                                            std::size_t swaps, double last_s, double total_s) {
-        return {host.submitted + host.rejected + host.failed, swaps, host.submitted - drawn,
-                host.last_frame_s, last_s, total_s};
+        return {host.submitted + host.rejected + host.failed,
+                swaps,
+                host.submitted - drawn,
+                host.last_frame_s,
+                last_s,
+                total_s};
     }
 };
 /** @brief Cumulative native globe timings, including initial scene construction. */
 struct GlobeStatistics {
-    std::uint64_t frames = 0;             ///< Completed native frames.
-    std::uint64_t boundary_hits = 0;      ///< Reused nonempty boundary snapshots.
-    std::uint64_t boundary_rebuilds = 0;  ///< Nonempty boundary geometry publications.
-    std::uint64_t dash_updates = 0;       ///< Camera-dependent dash refreshes.
+    std::uint64_t frames = 0;            ///< Completed native frames.
+    std::uint64_t boundary_hits = 0;     ///< Reused nonempty boundary snapshots.
+    std::uint64_t boundary_rebuilds = 0; ///< Nonempty boundary geometry publications.
+    std::uint64_t dash_updates = 0;      ///< Camera-dependent dash refreshes.
     double camera_s = 0;                 ///< Camera matrix preparation time.
     double geography_s = 0;              ///< Static geographic update time.
     double boundary_s = 0;               ///< Boundary rebuild and dash update time.

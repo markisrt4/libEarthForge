@@ -24,19 +24,19 @@ struct AssetResolver {
 };
 
 void check_header(const fs::path& file) {
-        std::ifstream stream(file, std::ios::binary);
-        char header[16]{};
-        if (!stream.read(header, sizeof header) ||
-            std::string_view(header, 16) != std::string_view("SQLite format 3\0", 16))
-            throw std::invalid_argument("Invalid MBTiles database header");
+    std::ifstream stream(file, std::ios::binary);
+    char header[16]{};
+    if (!stream.read(header, sizeof header) ||
+        std::string_view(header, 16) != std::string_view("SQLite format 3\0", 16))
+        throw std::invalid_argument("Invalid MBTiles database header");
 }
 
 // Resolve only explicitly inventoried local files, never a URL supplied by a style.
 fs::path declared_asset(const AssetResolver& asset, const Json& artifacts,
                         const std::string& name) {
     const fs::path relative(name);
-    if (relative.empty() || relative.is_absolute() || name.find_first_of(":\\") != std::string::npos ||
-        name.find('\0') != std::string::npos)
+    if (relative.empty() || relative.is_absolute() ||
+        name.find_first_of(":\\") != std::string::npos || name.find('\0') != std::string::npos)
         throw std::invalid_argument("Expected relative offline asset");
     for (const auto& part : relative)
         if (part == "..")
@@ -48,13 +48,13 @@ fs::path declared_asset(const AssetResolver& asset, const Json& artifacts,
     return path;
 }
 
-void resolve_standalone_style(const AssetResolver& asset, const Json& artifacts,
-                              const Json& config, MapPack& result) {
+void resolve_standalone_style(const AssetResolver& asset, const Json& artifacts, const Json& config,
+                              MapPack& result) {
     const auto path = declared_asset(asset, artifacts, config.at("style").get<std::string>());
     auto style = Json::parse(std::ifstream(path));
     if (style.at("version") != 8 || !style.at("sources").is_object() ||
-        !style.at("layers").is_array() || style.contains("sprite") ||
-        style.contains("imports") || style.contains("glyphs"))
+        !style.at("layers").is_array() || style.contains("sprite") || style.contains("imports") ||
+        style.contains("glyphs"))
         throw std::invalid_argument("Unsupported standalone offline style");
     Json sources = Json::object();
     for (const auto& [id, source] : style.at("sources").items()) {
@@ -80,11 +80,10 @@ void resolve_standalone_style(const AssetResolver& asset, const Json& artifacts,
         }
     }
     for (const auto& layer : style.at("layers"))
-        if (layer.value("type", "") != "background" &&
-            !sources.contains(layer.value("source", "")))
+        if (layer.value("type", "") != "background" && !sources.contains(layer.value("source", "")))
             throw std::invalid_argument("Unknown standalone style layer source");
-    result.style = Json{{"version", 8}, {"sources", sources},
-                        {"layers", style.at("layers")}}.dump();
+    result.style =
+        Json{{"version", 8}, {"sources", sources}, {"layers", style.at("layers")}}.dump();
 }
 
 MapPack open_standalone_pack(const AssetResolver& asset) {
@@ -203,12 +202,12 @@ MapPack open_legacy_orc_pack(const AssetResolver& asset, bool shared) {
             layers.push_back(std::move(copy));
         }
     MapPack result{boundaries,
-            Json{{"version", 8},
-                 {"glyphs", style.at("glyphs")},
-                 {"sources", sources},
-                 {"layers", layers}}
-                .dump(),
-            regional, national};
+                   Json{{"version", 8},
+                        {"glyphs", style.at("glyphs")},
+                        {"sources", sources},
+                        {"layers", layers}}
+                       .dump(),
+                   regional, national};
     auto add_vector = [&](const char* id, const fs::path& path) {
         if (path.empty())
             return;
@@ -227,7 +226,8 @@ MapPack open_legacy_orc_pack(const AssetResolver& asset, bool shared) {
 
 MapPack open_map_pack(const fs::path& root, bool shared) {
     const AssetResolver asset{fs::canonical(root)};
-    if (!fs::exists(asset.base / "build-manifest.json") && fs::exists(asset.base / "earthforge.json"))
+    if (!fs::exists(asset.base / "build-manifest.json") &&
+        fs::exists(asset.base / "earthforge.json"))
         return open_standalone_pack(asset);
     return open_legacy_orc_pack(asset, shared);
 }

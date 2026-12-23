@@ -8,8 +8,8 @@
 #include <list>
 #include <nlohmann/json.hpp>
 #include <numbers>
-#include <stdexcept>
 #include <set>
+#include <stdexcept>
 
 namespace earthforge {
 namespace {
@@ -154,12 +154,14 @@ class TerrainPack final : public TerrainPackProviderIf {
             if (entry.minimum > level || !entry.coverage.contains(point))
                 continue;
             const auto found = std::find_if(cache_.begin(), cache_.end(),
-                [&](const Grid& g) { return g.path == entry.path; });
+                                            [&](const Grid& g) { return g.path == entry.path; });
             if (found == cache_.end())
                 continue;
             const double value = found->sample(entry.coverage, point);
-            const auto height = found->datum == "WGS84 ellipsoid" ? std::optional<double>(value) :
-                (convert_ ? convert_(found->datum, point, value) : std::nullopt);
+            const auto height =
+                found->datum == "WGS84 ellipsoid"
+                    ? std::optional<double>(value)
+                    : (convert_ ? convert_(found->datum, point, value) : std::nullopt);
             if (height && std::isfinite(*height))
                 return height;
         }
@@ -187,8 +189,8 @@ class TerrainPack final : public TerrainPackProviderIf {
     std::optional<Tile<TerrainGrid>> load(TileKey key, std::stop_token stop) override {
         return load_extent(tile_extent(key), key.level, stop);
     }
-    std::optional<Tile<TerrainGrid>> load_extent(
-        GeographicExtent mesh, unsigned level, std::stop_token stop) override {
+    std::optional<Tile<TerrainGrid>> load_extent(GeographicExtent mesh, unsigned level,
+                                                 std::stop_token stop) override {
         if (stop.stop_requested())
             return {};
         if (!valid_point(mesh.southwest) || !valid_point(mesh.northeast) ||
@@ -256,11 +258,11 @@ std::vector<GeographicExtent> terrain_pack_coverage(const TerrainPackProviderIf&
     return {};
 }
 std::unique_ptr<TerrainPackProviderIf> open_terrain_pack(const std::filesystem::path& root,
-                                                     std::string id, HeightConversion convert) {
+                                                         std::string id, HeightConversion convert) {
     return std::make_unique<TerrainPack>(root, std::move(id), std::move(convert));
 }
-std::unique_ptr<TerrainPackProviderIf> discover_terrain(
-    const std::filesystem::path& root, HeightConversion convert) {
+std::unique_ptr<TerrainPackProviderIf> discover_terrain(const std::filesystem::path& root,
+                                                        HeightConversion convert) {
     return std::make_unique<TerrainPack>(root, std::move(convert));
 }
 FeatureLease load_building_tile(const std::filesystem::path& directory, std::string id,

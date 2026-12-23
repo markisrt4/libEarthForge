@@ -92,9 +92,9 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
             for (const auto& area : terrain_pack_coverage(*source_)) {
                 const auto [west, south] = area.southwest;
                 const auto [east, north] = area.northeast;
-                extents.emplace_back(osgEarth::GeoExtent(
-                    getProfile()->getSRS(), west * degrees, south * degrees,
-                    east * degrees, north * degrees));
+                extents.emplace_back(osgEarth::GeoExtent(getProfile()->getSRS(), west * degrees,
+                                                         south * degrees, east * degrees,
+                                                         north * degrees));
             }
         }
         setDataExtents(extents);

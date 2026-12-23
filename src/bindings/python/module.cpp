@@ -1,14 +1,14 @@
-#include "earthforge/interfaces/camera_types.hpp"
 #include "earthforge/input/gesture_recognizer.hpp"
 #include "earthforge/input/pointer_input.hpp"
+#include "earthforge/interfaces/camera_types.hpp"
 #include "earthforge/interfaces/renderer_types.hpp"
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 #ifdef EARTHFORGE_PY_XINPUT2
 #include "earthforge/input/xinput2_touch_source.hpp"
 #endif
-#include "renderer_bridge.hpp"
 #include "entities.hpp"
+#include "renderer_bridge.hpp"
 
 namespace py = pybind11;
 using namespace earthforge;
@@ -35,8 +35,8 @@ PYBIND11_MODULE(_native, module) {
         .value("UP", PointerPhase::up)
         .value("CANCEL", PointerPhase::cancel);
     py::class_<PointerEvent>(module, "PointerEvent")
-        .def(py::init<std::int64_t, PointerPhase, double, double>(),
-             py::arg("id"), py::arg("phase"), py::arg("x"), py::arg("y"))
+        .def(py::init<std::int64_t, PointerPhase, double, double>(), py::arg("id"),
+             py::arg("phase"), py::arg("x"), py::arg("y"))
         .def_readonly("id", &PointerEvent::id)
         .def_readonly("phase", &PointerEvent::phase)
         .def_readonly("x", &PointerEvent::x)
@@ -68,11 +68,11 @@ PYBIND11_MODULE(_native, module) {
     py::class_<PointerInput>(module, "PointerInput")
         .def(py::init<>())
         .def("press", &PointerInput::press)
-        .def("move", [](PointerInput& input, double x, double y, py::function pan) {
-            return input.move(x, y, [&](double right, double up) {
-                return pan(right, up).cast<bool>();
-            });
-        })
+        .def("move",
+             [](PointerInput& input, double x, double y, py::function pan) {
+                 return input.move(
+                     x, y, [&](double right, double up) { return pan(right, up).cast<bool>(); });
+             })
         .def("release", &PointerInput::release)
         .def("reset", [](PointerInput& input) { input = {}; });
     module.def("wheel_zoom", &wheel_zoom);

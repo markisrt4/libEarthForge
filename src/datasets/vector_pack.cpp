@@ -1,10 +1,10 @@
 #include "mvt.hpp"
 #include <array>
-#include <sstream>
+#include <chrono>
 #include <locale>
 #include <numbers>
-#include <chrono>
 #include <sqlite3.h>
+#include <sstream>
 #include <stdexcept>
 #include <zlib.h>
 
@@ -202,26 +202,27 @@ class VectorPack final : public VectorTileProviderIf {
 std::optional<std::pair<GeographicPoint, GeographicPoint>>
 vector_pack_bounds(const std::filesystem::path& archive) {
     sqlite3* raw = nullptr;
-    const int status = sqlite3_open_v2(archive.string().c_str(), &raw,
-                                       SQLITE_OPEN_READONLY, nullptr);
+    const int status =
+        sqlite3_open_v2(archive.string().c_str(), &raw, SQLITE_OPEN_READONLY, nullptr);
     std::unique_ptr<sqlite3, decltype(&sqlite3_close)> db(raw, sqlite3_close);
-    if (status != SQLITE_OK) return {};
+    if (status != SQLITE_OK)
+        return {};
     sqlite3_stmt* stmt = nullptr;
-    const int prepared = sqlite3_prepare_v2(raw,
-        "SELECT value FROM metadata WHERE name='bounds' LIMIT 2", -1, &stmt, nullptr);
+    const int prepared = sqlite3_prepare_v2(
+        raw, "SELECT value FROM metadata WHERE name='bounds' LIMIT 2", -1, &stmt, nullptr);
     std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> query(stmt, sqlite3_finalize);
     if (prepared != SQLITE_OK || sqlite3_step(stmt) != SQLITE_ROW ||
         sqlite3_column_type(stmt, 0) != SQLITE_TEXT || sqlite3_column_bytes(stmt, 0) > 256)
         return {};
     const auto* value = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
-    if (!value) return {};
+    if (!value)
+        return {};
     std::istringstream input(std::string(value, sqlite3_column_bytes(stmt, 0)));
     input.imbue(std::locale::classic());
     double west, south, east, north;
     char a, b, c;
-    if (!(input >> west >> a >> south >> b >> east >> c >> north) ||
-        a != ',' || b != ',' || c != ',' || !(input >> std::ws).eof() ||
-        sqlite3_step(stmt) != SQLITE_DONE)
+    if (!(input >> west >> a >> south >> b >> east >> c >> north) || a != ',' || b != ',' ||
+        c != ',' || !(input >> std::ws).eof() || sqlite3_step(stmt) != SQLITE_DONE)
         return {};
     constexpr double radians = std::numbers::pi / 180;
     GeographicPoint sw{west * radians, south * radians}, ne{east * radians, north * radians};

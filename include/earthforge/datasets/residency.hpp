@@ -24,8 +24,8 @@ class Residency {
      * @return True if a new reservation was made.
      */
     bool admit(const Dataset& asset) {
-        if (asset.id.empty() || asset.decoded_bytes == 0 ||
-            asset.decoded_bytes > budget_ - used_ || entries_.contains(asset.id))
+        if (asset.id.empty() || asset.decoded_bytes == 0 || asset.decoded_bytes > budget_ - used_ ||
+            entries_.contains(asset.id))
             return false;
         entries_.emplace(asset.id, Entry{asset.decoded_bytes, ResidencyPhase::loading});
         used_ += asset.decoded_bytes;

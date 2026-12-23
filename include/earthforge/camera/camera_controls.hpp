@@ -44,8 +44,8 @@ class CameraControls {
      * @param padding Inset on each edge in pixels.
      * @return Whether a fitting view was accepted.
      */
-    bool fit_bounds(GeographicPoint southwest, GeographicPoint northeast,
-                    double width, double height, double padding);
+    bool fit_bounds(GeographicPoint southwest, GeographicPoint northeast, double width,
+                    double height, double padding);
     /** @brief Align to true north while retaining target, zoom and tilt.
      * @return Whether accepted.
      */

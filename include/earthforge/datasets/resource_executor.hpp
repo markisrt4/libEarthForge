@@ -1,5 +1,6 @@
 #pragma once
 #include "earthforge/datasets/catalog.hpp"
+#include <algorithm>
 #include <condition_variable>
 #include <deque>
 #include <functional>
@@ -7,7 +8,6 @@
 #include <mutex>
 #include <stop_token>
 #include <thread>
-#include <algorithm>
 #include <vector>
 
 namespace earthforge {

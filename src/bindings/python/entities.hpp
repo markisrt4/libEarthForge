@@ -32,20 +32,18 @@ inline void bind_entities(pybind11::module_& module) {
         .def_readwrite("history_limit", &Entity::history_limit);
     py::class_<Entities>(module, "Entities")
         .def(py::init<>())
-        .def("update", [](Entities& entities, const std::vector<Entity>& reports) {
-            entities.update(reports);
-        })
+        .def("update", [](Entities& entities,
+                          const std::vector<Entity>& reports) { entities.update(reports); })
         .def("sample", &Entities::sample)
-        .def("set_history", [](Entities& entities, const std::string& id,
-                               const Polyline& path, std::size_t limit) {
-            entities.set_history(id, path, limit);
-        })
-        .def("register_icon", [](Entities& entities, std::string key, unsigned width,
-                                 unsigned height, py::bytes rgba) {
-            const auto pixels = static_cast<std::string>(rgba);
-            entities.register_icon(std::move(key),
-                EntityIcon{width, height, {pixels.begin(), pixels.end()}});
-        })
+        .def("set_history", [](Entities& entities, const std::string& id, const Polyline& path,
+                               std::size_t limit) { entities.set_history(id, path, limit); })
+        .def("register_icon",
+             [](Entities& entities, std::string key, unsigned width, unsigned height,
+                py::bytes rgba) {
+                 const auto pixels = static_cast<std::string>(rgba);
+                 entities.register_icon(std::move(key),
+                                        EntityIcon{width, height, {pixels.begin(), pixels.end()}});
+             })
         .def("due", &Entities::due)
         .def("remove", &Entities::remove)
         .def("clear", &Entities::clear)
@@ -53,9 +51,8 @@ inline void bind_entities(pybind11::module_& module) {
         .def("show", &Entities::show)
         .def("show_layer", &Entities::show_layer)
         .def("visible", &Entities::visible)
-        .def("latest", [](const Entities& entities, const std::string& id) {
-            return entities.tracks().at(id).latest;
-        })
+        .def("latest", [](const Entities& entities,
+                          const std::string& id) { return entities.tracks().at(id).latest; })
         .def("display", [](const Entities& entities, const std::string& id) {
             return entities.tracks().at(id).display;
         });

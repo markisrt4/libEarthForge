@@ -3,12 +3,12 @@
 #ifdef EARTHFORGE_PY_STREAM
 #include "earthforge/geography/feature_stream.hpp"
 #endif
+#include <cstdio>
+#include <mutex>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
-#include <mutex>
-#include <cstdio>
-#include <vector>
 #include <thread>
+#include <vector>
 
 namespace earthforge::python {
 namespace py = pybind11;
@@ -47,9 +47,11 @@ class Renderer {
                 std::lock_guard lock(out->mutex);
                 out->frame = std::move(frame);
             };
-            if (root.empty()) renderer_ = make_maplibre(credit, image);
+            if (root.empty())
+                renderer_ = make_maplibre(credit, image);
 #if defined(EARTHFORGE_PY_ASSETS)
-            else renderer_ = make_maplibre_assets(options, credit, image);
+            else
+                renderer_ = make_maplibre_assets(options, credit, image);
 #endif
             break;
         }
@@ -58,12 +60,15 @@ class Renderer {
 #endif
         case Backend::osgearth:
 #if defined(EARTHFORGE_PY_OSGEARTH)
-            if (root.empty()) renderer_ = make_osgearth(credit);
-            else renderer_ = make_globe_assets(options, credit);
+            if (root.empty())
+                renderer_ = make_osgearth(credit);
+            else
+                renderer_ = make_globe_assets(options, credit);
 #endif
             break;
         }
-        if (!renderer_) throw std::runtime_error("Requested backend or asset support unavailable");
+        if (!renderer_)
+            throw std::runtime_error("Requested backend or asset support unavailable");
         if (!renderer_->camera() || !renderer_->camera()->set_view(view))
             throw std::runtime_error("Initial camera rejected");
     }
@@ -71,15 +76,17 @@ class Renderer {
         // Never destroy a graphics backend on a foreign thread.
         // Explicit close on the owner is required before transferring ownership.
         if (renderer_ && owner_ != std::this_thread::get_id()) {
-            std::fputs("EarthForge: renderer abandoned on foreign thread; native resources retained\n", stderr);
+            std::fputs(
+                "EarthForge: renderer abandoned on foreign thread; native resources retained\n",
+                stderr);
             (void)renderer_.release();
         }
     }
     void close() {
         check_thread();
- #ifdef EARTHFORGE_PY_STREAM
+#ifdef EARTHFORGE_PY_STREAM
         stream_.reset();
- #endif
+#endif
         renderer_.reset();
     }
     bool set_view(const MapCamera& view) { return active().camera()->set_view(view); }
@@ -123,9 +130,9 @@ class Renderer {
     }
     py::bytes image() {
         auto value = frame();
-        if (!value) return py::bytes();
-        return py::bytes(reinterpret_cast<const char*>(value->pixels.data()),
-                         value->pixels.size());
+        if (!value)
+            return py::bytes();
+        return py::bytes(reinterpret_cast<const char*>(value->pixels.data()), value->pixels.size());
     }
     RendererCapabilities capabilities() { return active().capabilities(); }
     std::string credit() {
@@ -133,10 +140,12 @@ class Renderer {
         std::lock_guard lock(output_->mutex);
         return output_->credit;
     }
+
   private:
     void advance_geography(RendererIf& renderer) {
 #ifdef EARTHFORGE_PY_STREAM
-        if (stream_) stream_->advance(renderer, renderer.camera()->view());
+        if (stream_)
+            stream_->advance(renderer, renderer.camera()->view());
 #else
         (void)renderer;
 #endif
@@ -150,7 +159,8 @@ class Renderer {
     }
     RendererIf& active() {
         check_thread();
-        if (!renderer_) throw std::runtime_error("Renderer is closed");
+        if (!renderer_)
+            throw std::runtime_error("Renderer is closed");
         return *renderer_;
     }
     std::thread::id owner_;
@@ -171,8 +181,8 @@ inline void bind_renderer(pybind11::module_& module) {
         .def_property_readonly("viewport", [](const Frame& frame) { return frame.viewport; })
         .def_buffer([](Frame& frame) {
             return py::buffer_info(frame.pixels.data(), 1,
-                py::format_descriptor<unsigned char>::format(), 1,
-                {static_cast<py::ssize_t>(frame.pixels.size())}, {1}, true);
+                                   py::format_descriptor<unsigned char>::format(), 1,
+                                   {static_cast<py::ssize_t>(frame.pixels.size())}, {1}, true);
         });
     using earthforge::RendererCapabilities;
     py::class_<RendererCapabilities>(module, "RendererCapabilities")
@@ -199,7 +209,10 @@ inline void bind_renderer(pybind11::module_& module) {
         .def("image", &Renderer::image)
         .def("frame", &Renderer::frame)
         .def("capabilities", &Renderer::capabilities)
-        .def("__enter__", [](Renderer& renderer) -> Renderer& { return renderer; }, py::return_value_policy::reference_internal)
-        .def("__exit__", [](Renderer& renderer, py::object, py::object, py::object) { renderer.close(); })
+        .def(
+            "__enter__", [](Renderer& renderer) -> Renderer& { return renderer; },
+            py::return_value_policy::reference_internal)
+        .def("__exit__",
+             [](Renderer& renderer, py::object, py::object, py::object) { renderer.close(); })
         .def("credit", &Renderer::credit);
 }

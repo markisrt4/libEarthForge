@@ -79,7 +79,8 @@ int main() {
     // The live root mesh must intersect even before the regional LOD pages in.
     double root_hae = 0;
     if (!map->getTerrain()->getHeight(key.getProfile()->getSRS(), 0.087890625, 0.10986328125,
-                                      nullptr, &root_hae) || !std::isfinite(root_hae))
+                                      nullptr, &root_hae) ||
+        !std::isfinite(root_hae))
         return test_failure(12);
     auto* engine = map->getTerrainEngine();
     osg::ref_ptr<osgEarth::TerrainTileModel> model =
@@ -89,20 +90,21 @@ int main() {
     osg::ref_ptr<osg::Node> mesh = engine->createStandaloneTile(
         model.get(), osgEarth::TerrainEngineNode::CREATE_TILE_INCLUDE_ALL, key.getLOD(), key);
     double hae = 0;
-    const bool hit = mesh && map->getTerrain()->getHeight(
-        mesh.get(), key.getProfile()->getSRS(), 0.087890625, 0.10986328125, nullptr, &hae);
+    const bool hit =
+        mesh && map->getTerrain()->getHeight(mesh.get(), key.getProfile()->getSRS(), 0.087890625,
+                                             0.10986328125, nullptr, &hae);
     const auto* hf = static_cast<const osg::HeightField*>(model->elevation.heightField);
     std::cerr << "REX model texture=" << bool(model->elevation.texture)
               << " grid=" << hf->getNumColumns() << 'x' << hf->getNumRows()
-              << " root_hae=" << root_hae << " mesh=" << mesh.valid()
-              << " hit=" << hit << " hae=" << hae << " expected=2400\n";
+              << " root_hae=" << root_hae << " mesh=" << mesh.valid() << " hit=" << hit
+              << " hae=" << hae << " expected=2400\n";
     if (mesh) {
         osg::ComputeBoundsVisitor bounds;
         mesh->accept(bounds);
         const auto box = bounds.getBoundingBox();
-        std::cerr << "REX bounds valid=" << box.valid()
-                  << " min=" << box.xMin() << ',' << box.yMin() << ',' << box.zMin()
-                  << " max=" << box.xMax() << ',' << box.yMax() << ',' << box.zMax() << '\n';
+        std::cerr << "REX bounds valid=" << box.valid() << " min=" << box.xMin() << ','
+                  << box.yMin() << ',' << box.zMin() << " max=" << box.xMax() << ',' << box.yMax()
+                  << ',' << box.zMax() << '\n';
     }
     if (!hit || !std::isfinite(hae) || std::abs(hae - 2400) > 5)
         return test_failure(11);

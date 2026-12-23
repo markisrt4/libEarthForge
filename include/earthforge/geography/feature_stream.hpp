@@ -18,14 +18,14 @@ class FeatureStream {
     std::optional<TileKey> last_;                 ///< Center tile of the most recent request.
     std::future<std::shared_ptr<const Geography>> pending_; ///< Outstanding visible snapshot.
     using Clock = std::chrono::steady_clock;
-    Clock::time_point started_ = Clock::now(); ///< Stream construction.
-    Clock::time_point retry_at_{};             ///< Earliest retry of a failed view.
-    unsigned retries_ = 0;                     ///< Delayed retries at this center.
-    unsigned requests_ = 0;                    ///< Visible requests submitted.
-    unsigned cancelled_ = 0;                   ///< Pending requests superseded.
-    double first_s_ = -1;                      ///< Seconds to first accepted snapshot.
+    Clock::time_point started_ = Clock::now();  ///< Stream construction.
+    Clock::time_point retry_at_{};              ///< Earliest retry of a failed view.
+    unsigned retries_ = 0;                      ///< Delayed retries at this center.
+    unsigned requests_ = 0;                     ///< Visible requests submitted.
+    unsigned cancelled_ = 0;                    ///< Pending requests superseded.
+    double first_s_ = -1;                       ///< Seconds to first accepted snapshot.
     std::shared_ptr<const Geography> snapshot_; ///< Latest accepted geographic snapshot.
-    std::stop_source stop_;                    ///< Cancellation source for the current view.
+    std::stop_source stop_;                     ///< Cancellation source for the current view.
   public:
     /** @brief Open the regional and optional national providers.
      * @param pack Archive paths borrowed during construction.

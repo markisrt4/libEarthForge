@@ -1,9 +1,9 @@
 #pragma once
-#include "imagery_layers.hpp"
-#include "imagery_prepare.hpp"
 #include "earthforge/datasets/residency_coordinator.hpp"
 #include "earthforge/interfaces/camera_types.hpp"
 #include "earthforge/interfaces/renderer_types.hpp"
+#include "imagery_layers.hpp"
+#include "imagery_prepare.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -73,17 +73,18 @@ class ImageryStream {
         const double c = std::abs(std::cos(pose.bearing_rad));
         const double s = std::abs(std::sin(pose.bearing_rad));
         const double dx = half_width * c + half_height * s / tilt;
-        const double dy = (half_width * s + half_height * c / tilt) *
-                          std::cos(pose.center.latitude_rad);
+        const double dy =
+            (half_width * s + half_height * c / tilt) * std::cos(pose.center.latitude_rad);
         // A non-wrapping catalog cannot represent a split antimeridian view.
         // Use a conservative full-longitude extent rather than dropping one side.
         const bool wraps = lon - dx < -180 || lon + dx > 180;
-        AssetSelection request{
-            {wraps ? -180.0 : lon - dx, std::max(-90.0, lat - dy),
-             wraps ? 180.0 : lon + dx, std::min(90.0, lat + dy)},
-            dpp, residency_.budget_bytes(), working_set};
-        if (const auto* overview = catalog_.geographic_overview(
-                {request.visible, dpp, request.budget_bytes / 4, 1}))
+        AssetSelection request{{wraps ? -180.0 : lon - dx, std::max(-90.0, lat - dy),
+                                wraps ? 180.0 : lon + dx, std::min(90.0, lat + dy)},
+                               dpp,
+                               residency_.budget_bytes(),
+                               working_set};
+        if (const auto* overview =
+                catalog_.geographic_overview({request.visible, dpp, request.budget_bytes / 4, 1}))
             request.fallback_id = overview->id;
         auto plan = coordinator_.reconcile(residency_, catalog_, DatasetKind::imagery, request);
         for (const auto& id : plan.release) {

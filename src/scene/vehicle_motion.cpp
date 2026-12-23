@@ -15,31 +15,31 @@ double positive(double angle) {
 } // namespace
 MotionMath native_motion_math() noexcept {
     constexpr double radius = 6378137.0;
-    return {
-        [](GeographicPoint a, GeographicPoint b) {
-            if (!valid_point(a) || !valid_point(b))
-                throw std::invalid_argument("Invalid distance coordinates");
-            const double lat = std::sin((b.latitude_rad - a.latitude_rad) / 2);
-            const double lon = std::sin((b.longitude_rad - a.longitude_rad) / 2);
-            const double h = std::clamp(lat * lat + std::cos(a.latitude_rad) *
-                std::cos(b.latitude_rad) * lon * lon, 0.0, 1.0);
-            return 2 * radius * std::atan2(std::sqrt(h), std::sqrt(1 - h));
-        },
-        [](GeographicPoint a, double bearing, double distance) {
-            if (!valid_point(a) || !std::isfinite(bearing) ||
-                !std::isfinite(distance) || distance < 0)
-                throw std::invalid_argument("Invalid destination request");
-            const double angle = std::remainder(distance / radius, turn);
-            const double lat = std::asin(std::clamp(
-                std::sin(a.latitude_rad) * std::cos(angle) +
-                std::cos(a.latitude_rad) * std::sin(angle) * std::cos(bearing),
-                -1.0, 1.0));
-            const double lon = a.longitude_rad + std::atan2(
-                std::sin(bearing) * std::sin(angle) * std::cos(a.latitude_rad),
-                std::cos(angle) - std::sin(a.latitude_rad) * std::sin(lat));
-            return GeographicPoint{std::remainder(lon, turn), lat};
-        }
-    };
+    return {[](GeographicPoint a, GeographicPoint b) {
+                if (!valid_point(a) || !valid_point(b))
+                    throw std::invalid_argument("Invalid distance coordinates");
+                const double lat = std::sin((b.latitude_rad - a.latitude_rad) / 2);
+                const double lon = std::sin((b.longitude_rad - a.longitude_rad) / 2);
+                const double h = std::clamp(lat * lat + std::cos(a.latitude_rad) *
+                                                            std::cos(b.latitude_rad) * lon * lon,
+                                            0.0, 1.0);
+                return 2 * radius * std::atan2(std::sqrt(h), std::sqrt(1 - h));
+            },
+            [](GeographicPoint a, double bearing, double distance) {
+                if (!valid_point(a) || !std::isfinite(bearing) || !std::isfinite(distance) ||
+                    distance < 0)
+                    throw std::invalid_argument("Invalid destination request");
+                const double angle = std::remainder(distance / radius, turn);
+                const double lat = std::asin(
+                    std::clamp(std::sin(a.latitude_rad) * std::cos(angle) +
+                                   std::cos(a.latitude_rad) * std::sin(angle) * std::cos(bearing),
+                               -1.0, 1.0));
+                const double lon =
+                    a.longitude_rad +
+                    std::atan2(std::sin(bearing) * std::sin(angle) * std::cos(a.latitude_rad),
+                               std::cos(angle) - std::sin(a.latitude_rad) * std::sin(lat));
+                return GeographicPoint{std::remainder(lon, turn), lat};
+            }};
 }
 
 VehicleMotion::VehicleMotion(MotionMath math) : math_(math) {

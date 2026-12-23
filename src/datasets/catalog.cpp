@@ -1,7 +1,7 @@
 #include "earthforge/datasets/catalog.hpp"
-#include <stdexcept>
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include <string_view>
 #include <tuple>
 #include <utility>
@@ -10,8 +10,8 @@ namespace earthforge {
 namespace fs = std::filesystem;
 namespace {
 bool valid(const AssetCoverage& b) {
-    return b.west >= -180 && b.east <= 180 && b.west < b.east &&
-           b.south >= -90 && b.north <= 90 && b.south < b.north;
+    return b.west >= -180 && b.east <= 180 && b.west < b.east && b.south >= -90 && b.north <= 90 &&
+           b.south < b.north;
 }
 void validate_view(const AssetSelection& request) {
     if (!valid(request.visible) || !std::isfinite(request.degrees_per_pixel) ||
@@ -31,8 +31,8 @@ Catalog::Catalog(const fs::path& root, std::vector<Dataset> files) {
             file.attribution.find_first_not_of(" \t\r\n") == std::string::npos ||
             file.path.is_absolute() || files_.contains(file.id))
             throw std::invalid_argument("Invalid dataset metadata");
-        if ((file.coverage && !valid(*file.coverage)) ||
-            !std::isfinite(file.degrees_per_pixel) || file.degrees_per_pixel < 0)
+        if ((file.coverage && !valid(*file.coverage)) || !std::isfinite(file.degrees_per_pixel) ||
+            file.degrees_per_pixel < 0)
             throw std::invalid_argument("Invalid spatial metadata");
         file.path = fs::canonical(base / file.path);
         const auto relative = file.path.lexically_relative(base);
@@ -89,15 +89,18 @@ const Dataset* Catalog::geographic_overview(const AssetSelection& request) const
     const auto rank = [&](const Dataset& file) {
         const auto& b = *file.coverage;
         const double width = std::max(0.0, std::min(b.east, v.east) - std::max(b.west, v.west));
-        const double height = std::max(0.0, std::min(b.north, v.north) - std::max(b.south, v.south));
-        return std::tuple{-width * height,
-                          std::abs(std::log(file.degrees_per_pixel) - std::log(request.degrees_per_pixel)),
-                          file.decoded_bytes, std::string_view(file.id)};
+        const double height =
+            std::max(0.0, std::min(b.north, v.north) - std::max(b.south, v.south));
+        return std::tuple{
+            -width * height,
+            std::abs(std::log(file.degrees_per_pixel) - std::log(request.degrees_per_pixel)),
+            file.decoded_bytes, std::string_view(file.id)};
     };
     for (const auto* index : {&files_, &overviews_}) {
         for (const auto& [id, file] : *index) {
             if (file.kind != DatasetKind::imagery || !file.coverage || world(*file.coverage) ||
-                !file.degrees_per_pixel || !file.decoded_bytes || file.decoded_bytes > request.budget_bytes)
+                !file.degrees_per_pixel || !file.decoded_bytes ||
+                file.decoded_bytes > request.budget_bytes)
                 continue;
             const auto score = rank(file);
             if (std::get<0>(score) < 0 && (!best || score < rank(*best)))
@@ -107,8 +110,7 @@ const Dataset* Catalog::geographic_overview(const AssetSelection& request) const
     return best;
 }
 
-std::vector<const Dataset*> Catalog::select(DatasetKind kind,
-                                            const AssetSelection& request) const {
+std::vector<const Dataset*> Catalog::select(DatasetKind kind, const AssetSelection& request) const {
     validate_view(request);
     std::vector<const Dataset*> candidates;
     std::vector<const Dataset*> result;
@@ -131,10 +133,9 @@ std::vector<const Dataset*> Catalog::select(DatasetKind kind,
     }
     const auto score = [&](const Dataset* d) {
         const auto& b = *d->coverage;
-        const double fraction =
-            (std::min(b.east, v.east) - std::max(b.west, v.west)) *
-            (std::min(b.north, v.north) - std::max(b.south, v.south)) /
-            ((v.east - v.west) * (v.north - v.south));
+        const double fraction = (std::min(b.east, v.east) - std::max(b.west, v.west)) *
+                                (std::min(b.north, v.north) - std::max(b.south, v.south)) /
+                                ((v.east - v.west) * (v.north - v.south));
         const double resolution =
             std::abs(std::log(d->degrees_per_pixel) - std::log(request.degrees_per_pixel));
         if (request.max_assets == 1)
@@ -157,16 +158,17 @@ std::vector<const Dataset*> Catalog::select(DatasetKind kind,
         if (result.size() == request.max_assets)
             break;
         // Avoid spending detail slots on multiple resolutions of the same view.
-        if (kind == DatasetKind::imagery && std::any_of(result.begin(), result.end(),
-                [&](const Dataset* selected) {
-                    if (!selected->coverage || (selected->id == request.fallback_id &&
-                        file->degrees_per_pixel < selected->degrees_per_pixel))
-                        return false;
-                    const auto& a = *selected->coverage;
-                    const auto& b = *file->coverage;
-                    return a.west <= std::max(v.west, b.west) && a.east >= std::min(v.east, b.east) &&
-                           a.south <= std::max(v.south, b.south) && a.north >= std::min(v.north, b.north);
-                }))
+        if (kind == DatasetKind::imagery &&
+            std::any_of(result.begin(), result.end(), [&](const Dataset* selected) {
+                if (!selected->coverage || (selected->id == request.fallback_id &&
+                                            file->degrees_per_pixel < selected->degrees_per_pixel))
+                    return false;
+                const auto& a = *selected->coverage;
+                const auto& b = *file->coverage;
+                return a.west <= std::max(v.west, b.west) && a.east >= std::min(v.east, b.east) &&
+                       a.south <= std::max(v.south, b.south) &&
+                       a.north >= std::min(v.north, b.north);
+            }))
             continue;
         if (file->decoded_bytes <= remaining) {
             result.push_back(file);

@@ -11,7 +11,8 @@ int main() {
 
     host.submitted = 1;
     const auto skipped = PresentationStatistics::snapshot(host, 0, 0, 0, 0);
-    if (skipped.render_requests != 1 || skipped.presented_frames || skipped.skipped_presentations != 1)
+    if (skipped.render_requests != 1 || skipped.presented_frames ||
+        skipped.skipped_presentations != 1)
         return earthforge::test_failure(2);
 
     // One request swaps twice, another skips. Errors count only as attempts.
