@@ -131,6 +131,15 @@ def plan(path):
     }
     if kind in ("vector", "search", "roads"):
         inputs["output"]["artifact_layout"] = 2
+    if kind == "vector" and "style" in spec:
+        if not isinstance(spec["style"], str) or not spec["style"].endswith(".json"):
+            raise ValueError("Expected a JSON style")
+        if Path(spec["style"]).parent != Path("maps/styles"):
+            raise ValueError("Expected style under maps/styles")
+        files = catalog.style_files(path.parent, spec["style"], "maps/vector/vector.mbtiles")
+        if any(Path(n).parent != Path("maps/boundaries") for n in files if n != spec["style"]):
+            raise ValueError("Expected GeoJSON under maps/boundaries")
+        inputs["style_files"] = {name: validate.sha256(p) for name, p in files.items()}
     return inputs, sources
 
 
@@ -224,6 +233,12 @@ def generate(path, output, jobs=1, force=False, dry_run=False):
     stage.mkdir(exist_ok=True)
     if stage.is_symlink() or any(p.is_symlink() for p in stage.rglob("*")):
         raise ValueError("Unexpected staging link")
+    for name, digest in inputs.get("style_files", {}).items():
+        target = stage / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path.parent / name, target)
+        if validate.sha256(target) != digest:
+            raise ValueError("Style input changed during generation")
     process(stage, inputs["config"], sources, jobs)
     catalog.write(
         stage / "earthforge.json",

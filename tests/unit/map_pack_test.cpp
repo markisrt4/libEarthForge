@@ -4,7 +4,20 @@
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc == 2) {
+        const auto pack = earthforge::open_map_pack(argv[1]);
+        const auto style = nlohmann::json::parse(pack.style);
+        if (pack.assets.size() != 2 || pack.regional_credit != "Test" ||
+            pack.assets[1].attribution != pack.regional_credit || pack.assets[1].license != "CC0" ||
+            pack.assets[0].sha256.size() != 64 || pack.assets[1].sha256.size() != 64 ||
+            style.at("sources").at("base").at("url") != "mbtiles://" + pack.regional.string() ||
+            style.at("sources").at("edge").at("data") != "file://" + pack.assets[1].path.string() ||
+            style.at("layers") != nlohmann::json::parse(
+                std::ifstream(std::filesystem::path(argv[1]) / "maps/styles/local.json")).at("layers"))
+            return earthforge::test_failure(23);
+        return 0;
+    }
     namespace fs = std::filesystem;
     const fs::path root(EARTHFORGE_PACK_FIXTURE);
     const auto maps = root / "maps";
@@ -162,7 +175,7 @@ int main() {
     write_style();
     const auto styled = earthforge::open_map_pack(root, true);
     const auto resolved = Json::parse(styled.style);
-    if (styled.assets.size() != 2 ||
+    if (styled.assets.size() != 2 || styled.assets[1].license != generic.assets[0].license ||
         resolved.at("sources").at("arbitrary-base").at("url") !=
             "mbtiles://" + generic.regional.string() ||
         resolved.at("sources").at("reference").at("data") !=

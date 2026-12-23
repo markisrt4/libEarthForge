@@ -24,7 +24,7 @@ struct TestCamera final : CameraIf {
 struct Fixture final : BoundaryProviderIf {
     std::string credit = "Synthetic attribution"; ///< Test attribution.
     BoundarySnapshot load() override {
-        return {{{"Line", BoundaryKind::state, false, {{{0, 0}, {1, 1}}}}}, credit};
+        return {{{"Line", BoundaryKind::state, false, {{{3, 0}, {-3, 0}}}}}, credit};
     }
 };
 } // namespace
@@ -40,6 +40,12 @@ int main() {
     }
     if (scene.boundaries().snapshot().attribution != "Synthetic attribution")
         return earthforge::test_failure(2);
+    auto project = [](GeographicPoint point, double) -> std::optional<ScreenPoint> {
+        return ScreenPoint{100 * point.longitude_rad, 100 * point.latitude_rad};
+    };
+    if (scene.pick({0, 0}, project) || !scene.pick({310, 0}, project) ||
+        !scene.pick({-310, 0}, project))
+        return earthforge::test_failure(13);
     scene.clear_boundaries();
     if (!scene.boundaries().snapshot().regions.empty() ||
         !scene.boundaries().snapshot().attribution.empty())

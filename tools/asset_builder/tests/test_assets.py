@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -477,3 +478,62 @@ def test_standalone_artifact_layout(tmp_path, monkeypatch, kind, relative):
     )
     generate.process(root, inputs["config"], sources, 1)
     assert set(catalog.artifacts(root)) == {relative}
+
+
+# Adapted from ORC tools/map_builder/tests/test_style.py, see docs/OpenRoadCode-LICENSE.
+def test_generated_style(tmp_path, monkeypatch):
+    import sqlite3
+
+    def tiles(pbf, output, *args):
+        with sqlite3.connect(output) as db:
+            db.executescript(
+                "CREATE TABLE metadata(name,value);"
+                "CREATE TABLE tiles(zoom_level,tile_column,tile_row,tile_data);"
+                "INSERT INTO tiles VALUES(0,0,0,X'');"
+            )
+            layers = [{"id": name} for name in ("transportation", "transportation_name")]
+            db.execute("INSERT INTO metadata VALUES('json',?)", (json.dumps({"vector_layers": layers}),))
+
+    source = tmp_path / "source.tif"
+    source.write_bytes(b"synthetic")
+    monkeypatch.setattr(generate.build, "_merge_for_build", lambda *args: (source, None))
+    monkeypatch.setattr(generate.build, "_build_vector_tiles", tiles)
+    style = "maps/styles/local.json"
+    edge = "maps/boundaries/edge.geojson"
+    for name in (style, edge):
+        (tmp_path / name).parent.mkdir(parents=True)
+    feature = {"type": "Feature", "properties": {}, "geometry": {
+        "type": "LineString", "coordinates": [[0, 0], [1, 1]]
+    }}
+    catalog.write(tmp_path / edge, {"type": "FeatureCollection", "features": [feature]})
+    document = {
+        "version": 8,
+        "sources": {
+            "base": {"type": "vector", "url": "maps/vector/vector.mbtiles"},
+            "edge": {"type": "geojson", "data": edge},
+        },
+        "layers": [
+            {"id": "blocks", "source": "base", "source-layer": "building",
+             "type": "fill-extrusion", "paint": {
+                 "fill-extrusion-height": ["get", "render_height"],
+                 "fill-extrusion-base": ["get", "render_min_height"],
+             }},
+            {"id": "border", "source": "edge", "type": "line"},
+        ],
+    }
+    catalog.write(tmp_path / style, document)
+    path = spec(tmp_path, "vector", style=style)
+    output = tmp_path / "pack"
+    generate.generate(path, output)
+    assert catalog.read(output / style) == document
+    assert cli("validate", output)[edge] == "boundaries"
+    if reader := os.getenv("EARTHFORGE_MAP_PACK_TEST"):
+        subprocess.run([reader, output], check=True)
+    document["layers"].reverse()
+    catalog.write(tmp_path / style, document)
+    with pytest.raises(ValueError, match="new output"):
+        generate.generate(path, output)
+    document["sources"]["base"]["url"] = "https://example.org"
+    catalog.write(tmp_path / style, document)
+    with pytest.raises(ValueError, match="offline source"):
+        generate.plan(path)

@@ -105,6 +105,7 @@ int main() {
         std::get<BuildingFeature>(high.back().feature->data).height_m != 45 ||
         geographic_draws(scene, {}, 13).back().extrude)
         return test_failure(6);
+    // Paint visibility must not remove retained geometry or its attribution.
     Theme style;
     style.set(MapFeature::buildings, {.visible = false});
     style.set(MapFeature::freeway, {.rgb = 0x121212, .width_px = 5}, 8);
@@ -112,6 +113,9 @@ int main() {
     if (styled.size() != 2 || styled.front().width_px != 5 || styled.front().rgb != 0x121212 ||
         high.front().rgb == styled.front().rgb)
         return test_failure(7);
+    if (scene.containing({0.08, 0.02}, 15).size() != 1 ||
+        scene.credit() != "Source · City" || scene.nearby({-pi, 0}, 100, 10).size() != 1)
+        return test_failure(25);
     auto provider = std::make_unique<Source>();
     auto* counter = provider.get();
     FeatureRepository repository(std::move(provider));

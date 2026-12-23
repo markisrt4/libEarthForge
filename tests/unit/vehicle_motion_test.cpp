@@ -3,12 +3,12 @@
 #include "../fixtures/motion.hpp"
 #include "earthforge/scene/vehicle_motion.hpp"
 #include <cmath>
+#include <iostream>
 #include <limits>
 #include <numbers>
 #include <stdexcept>
 #ifdef EARTHFORGE_NAVIGATION
 #include "earthforge/camera/navigation_runtime.hpp"
-#include <iostream>
 #endif
 
 using namespace earthforge;
@@ -58,6 +58,12 @@ int main() {
             std::cerr << row.id << '\n';
             return test_failure(22);
         }
+        Camera tracking;
+        VehicleFollow active;
+        active.set_enabled(true);
+        if (!active.apply(tracking, *frame) || tracking.pose.center != frame->position ||
+            tracking.pose.pitch_rad != 0.5 || tracking.pose.bearing_rad != 1)
+            return earthforge::test_failure(24);
     }
     VehicleMotion turning(native);
     turning.update({{}, 2 * pi - 0.1}, {}, {}, true, 0);

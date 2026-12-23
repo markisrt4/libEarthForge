@@ -107,3 +107,21 @@ A partial move preserves the source path as a fallback.
 | tools/map_builder/tests, apps/launchers/unit_test, frontends/web/cesium/unit_test | Ported selection, MVT, search, source retry, imagery, building and mesh tests. Added native coverage equivalence and offline integration tests. Browser, release, full catalog, deployment and hardware tests remain upstream |
 
 See [asset builder usage and adoption](../tools/asset_builder/README.md) for the replacement interfaces.
+
+## MAR-122 · EF-05 and EF-08 ownership
+
+Review of ORC `feature/earthforge-integration` against EarthForge EF-03/04.
+The following ORC paths and tests remain upstream for consumer verification.
+
+| ORC reference | EarthForge mechanism and regression | Remaining consumer work |
+|---|---|---|
+| tools/map_builder/tests/test_build.py and test_style.py | asset_builder generate, catalog and validate own staged packs. map_pack_test and test_generated_style exercise source resolution, reference data, layer order and extrusion expressions | Supply a licensed style and real source-layer mappings. ORC retains regional release selection, vehicle paint and label policy |
+| apps/map_renderer/src/map_view.cpp | Geography owns retained geometry, containment and bounded nearby queries. geographic_draws resolves zoom and theme. geography_test covers seam queries and hidden paint | ORC maps search categories and rendered IDs to application actions. Native basemap feature queries remain backend-specific |
+| apps/map_renderer/src/vehicle_motion.hpp and component_test/vehicle_motion_cli.cpp | Entities, entity_primitives and Scene::pick share sampled poses, projected heights and visibility. entities_test covers overlapping icons. vehicle_motion_test covers seam prediction and camera follow. vehicle_marker_test retains chevron pixel checks | Use generic tracks and caller icons for new products. Keep legacy follow thresholds and glyphs isolated to compatibility callers |
+| apps/map_renderer/src/map_view.cpp gesture and click handlers | CameraIf, CameraControls and Scene own pose, projection callbacks and draw-order picking. scene_test and flight_scene_test cover camera rejection, clipping at the seam and layer priority | ORC owns windows, event dispatch, aircraft versus weather priority, transport, service startup and UI state |
+
+For the generated-pack bridge set `EARTHFORGE_MAP_PACK_TEST` to the built
+map_pack_test executable when running test_generated_style. It uses the
+shared specification helper and synthetic SQLite tiles in place of the
+external PBF compiler. Real tile production, GPU rendering and consumer
+cutover still require separate acceptance. No ORC deletion is implied.

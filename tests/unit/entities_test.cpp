@@ -39,6 +39,19 @@ int main() {
     inventory.update(std::array{a, b});
     if (inventory.due(a.id, 1.49) || !inventory.due(a.id, 1.5) || inventory.due(b.id, 1.5))
         return test_failure(2);
+    // Select the frontmost rendered identity, independent of product marker types.
+    auto project = [](GeographicPoint, double height_m) -> std::optional<ScreenPoint> {
+        return ScreenPoint{height_m, 0};
+    };
+    auto hit = scene.pick({100, 0}, project);
+    if (!hit || hit->id != a.id || hit->layer != Layer::entities ||
+        scene.pick({101, 0}, project) || !scene.pick({101, 0}, project, 0.5))
+        return test_failure(16);
+    inventory.show_layer(a.layer, false);
+    auto behind = scene.pick({100, 0}, project);
+    if (!behind || behind->id != b.id || hit->id != a.id)
+        return test_failure(17);
+    inventory.show_layer(a.layer, true);
     auto bad = b;
     bad.icon = "missing";
     auto next = a;

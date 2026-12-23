@@ -35,7 +35,8 @@ void check_header(const fs::path& file) {
 fs::path declared_asset(const AssetResolver& asset, const Json& artifacts,
                         const std::string& name) {
     const fs::path relative(name);
-    if (relative.empty() || relative.is_absolute() || name.find(':') != std::string::npos)
+    if (relative.empty() || relative.is_absolute() || name.find_first_of(":\\") != std::string::npos ||
+        name.find('\0') != std::string::npos)
         throw std::invalid_argument("Expected relative offline asset");
     for (const auto& part : relative)
         if (part == "..")
@@ -72,6 +73,7 @@ void resolve_standalone_style(const AssetResolver& asset, const Json& artifacts,
             sources[id] = {{"type", type}, {"data", "file://" + file.string()}};
             Dataset descriptor{id, result.regional_credit, DatasetKind::boundaries, file};
             descriptor.format = "geojson";
+            descriptor.license = result.assets.front().license;
             descriptor.stored_bytes = fs::file_size(file);
             descriptor.sha256 = artifacts.at(name).value("sha256", "");
             result.assets.push_back(std::move(descriptor));
@@ -103,13 +105,8 @@ MapPack open_standalone_pack(const AssetResolver& asset) {
             continue;
         if (relative.is_absolute() || !result.regional.empty())
             throw std::invalid_argument("Expected one relative vector archive");
-        for (const auto& part : relative)
-            if (part == "..")
-                throw std::invalid_argument("Invalid vector archive path");
-        result.regional = asset(relative);
+        result.regional = declared_asset(asset, artifacts, name);
         const auto size = fs::file_size(result.regional);
-        if (metadata.at("size") != size)
-            throw std::invalid_argument("Vector archive size mismatch");
         Dataset descriptor{config.value("dataset", name), result.regional_credit,
                            DatasetKind::vector, result.regional};
         descriptor.format = "mvt-mbtiles";
@@ -230,7 +227,7 @@ MapPack open_legacy_orc_pack(const AssetResolver& asset, bool shared) {
 
 MapPack open_map_pack(const fs::path& root, bool shared) {
     const AssetResolver asset{fs::canonical(root)};
-    if (shared && !fs::exists(asset.base / "build-manifest.json"))
+    if (!fs::exists(asset.base / "build-manifest.json") && fs::exists(asset.base / "earthforge.json"))
         return open_standalone_pack(asset);
     return open_legacy_orc_pack(asset, shared);
 }

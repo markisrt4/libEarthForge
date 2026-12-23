@@ -42,8 +42,9 @@ std::optional<FeatureHit> Scene::pick(ScreenPoint cursor, const ProjectPoint& pr
     if (layout_.visible(Layer::boundaries)) {
         for (const auto& region : boundaries_.snapshot().regions)
             for (const auto& path : region.paths)
-                consider(Layer::boundaries, region.name, path,
-                         boundary_style(region.kind, region.emphasized).width_px, 0);
+                for (const auto& line : split_antimeridian(path))
+                    consider(Layer::boundaries, region.name, line,
+                             boundary_style(region.kind, region.emphasized).width_px, 0);
     }
     for (const auto& p : overlay_primitives(overlays_, layout_)) {
         if (p.vertices.size() == 1)

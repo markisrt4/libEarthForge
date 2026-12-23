@@ -55,6 +55,45 @@ def artifacts(root):
     }
 
 
+def style_files(root, name, archive):
+    """Resolve local style inputs relative to the pack or specification directory."""
+    def local(value):
+        if not isinstance(value, str) or any(c in value for c in (":", "\\", "\0")):
+            raise ValueError("Expected a local style path")
+        path = Path(value)
+        if path.is_absolute() or ".." in path.parts or path.as_posix() != value:
+            raise ValueError("Expected a normalized style path")
+        source = (root / path).resolve(strict=True)
+        if not source.is_relative_to(root.resolve()) or not source.is_file():
+            raise ValueError("Style asset outside dataset")
+        return source
+
+    files = {name: local(name)}
+    style = read(files[name])
+    sources = style.get("sources")
+    if (
+        style.get("version") != 8
+        or not isinstance(sources, dict)
+        or not isinstance(style.get("layers"), list)
+        or {"sprite", "imports", "glyphs"}.intersection(style)
+    ):
+        raise ValueError("Unsupported offline style")
+    for key, source in sources.items():
+        if not key or not isinstance(source, dict) or len(source) != 2:
+            raise ValueError("Invalid style source")
+        if source.get("type") == "vector" and source.get("url") == archive:
+            continue
+        data = source.get("data")
+        if source.get("type") != "geojson" or not isinstance(data, str) or not data.endswith(".geojson"):
+            raise ValueError("Unsupported offline source")
+        files[data] = local(data)
+        validate.validate_reference_maps(files[data].parent, [files[data].name])
+    for layer in style["layers"]:
+        if layer.get("type") != "background" and layer.get("source") not in sources:
+            raise ValueError("Unknown layer source")
+    return files
+
+
 def inventory(root, check=False):
     root = root.resolve(strict=True)
     found = {}
@@ -88,6 +127,11 @@ def inventory(root, check=False):
         ):
             if not isinstance(config[key], str) or not config[key].strip():
                 raise ValueError(f"Missing {key}")
+        if check and config["type"] == "vector" and "style" in config:
+            archives = [p for p in m["artifacts"] if p.endswith(".mbtiles")]
+            if len(archives) != 1:
+                raise ValueError("Expected one vector archive")
+            style_files(root, config["style"], archives[0])
         if check and artifacts(root) != m["artifacts"]:
             raise ValueError("Dataset contents differ from manifest")
     national = root / "active/catalog.json"

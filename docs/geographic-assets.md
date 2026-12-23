@@ -44,6 +44,47 @@ the revision to distinguish acquisitions. Tool versions outside the pinned
 image are not automatically fingerprinted. Checksums detect corruption and do
 not authenticate a publisher.
 
+### Standalone vector styles
+
+For a vector specification, optionally set `"style": "maps/styles/local.json"`.
+Place this file and its GeoJSON alongside the specification using the same
+relative paths as in the pack. Keep only PBFs in `sources`. For example,
+
+```json
+{
+  "version": 8,
+  "sources": {
+    "base": {"type": "vector", "url": "maps/vector/vector.mbtiles"},
+    "edge": {"type": "geojson", "data": "maps/boundaries/edge.geojson"}
+  },
+  "layers": [
+    {"id": "streets", "type": "line", "source": "base", "source-layer": "transportation"},
+    {"id": "border", "type": "line", "source": "edge"}
+  ]
+}
+```
+
+The builder copies one JSON file under `maps/styles` and nonempty GeoJSON
+FeatureCollections under `maps/boundaries`. Use normalized pack-relative
+paths with forward slashes. Each source has exactly the two fields shown.
+Only background layers may omit a source. Sprites, glyphs, imports and
+remote URLs are unsupported. Layer order, filters and paint expressions pass
+through to MapLibre. The offline checks do not validate backend expressions.
+
+Layout 2 writes one TMS archive at `maps/vector/vector.mbtiles`.
+The manifest records the style path in `inputs.config.style` and SHA-256
+values by relative path in `inputs.style_files`. Changing either the style
+or its data requires a new output directory. Supply attribution and license
+covering all inputs. Display the returned credit with the map.
+
+Run `earthforge-assets validate ROOT` before mounting immutable data.
+It checks identity, file hashes and asset contents. Native
+`open_map_pack(ROOT)` checks declared paths, sizes and the SQLite header,
+resolves local URLs and returns dataset metadata. It accepts other declared
+archive paths and returns empty style text for unstyled standalone packs.
+A legacy `build-manifest.json` takes precedence and retains ORC source
+names and shared-layer filtering. Keep legacy and standalone roots separate.
+
 A distributable ZIP has an adjacent `.zip.json` descriptor with schema,
 kind, coverage, archive basename, bytes, sha256 and build_fingerprint.
 A legacy ORC schema-1 ZIP descriptor can identify a standalone pack. Its
