@@ -129,6 +129,8 @@ def plan(path):
         "config": spec,
         "sources": [{"name": p.name, "sha256": validate.sha256(p)} for p in sources],
     }
+    if kind in ("vector", "search", "roads"):
+        inputs["output"]["artifact_layout"] = 2
     return inputs, sources
 
 
@@ -176,14 +178,17 @@ def process(root, spec, sources, jobs):
             (maps / "vector").mkdir(parents=True, exist_ok=True)
             if kind == "roads":
                 build._build_national_freeways(root, scratch, sources[0])
+                (maps / "vector/us-freeways.mbtiles").rename(
+                    maps / "vector/major-roads.mbtiles"
+                )
                 return
             pbf, bbox = build._merge_for_build(sources, scratch)
             if kind == "vector":
-                output = maps / "vector/openroadcode.mbtiles"
+                output = maps / "vector/vector.mbtiles"
                 build._build_vector_tiles(pbf, output, "store", scratch, bbox)
                 validate.validate_mbtiles(output)
             else:
-                output = maps / "search/openroadcode-search.sqlite"
+                output = maps / "search/search.sqlite"
                 output.parent.mkdir(exist_ok=True)
                 output.unlink(missing_ok=True)
                 poi_index.build_search_index(pbf, output)
