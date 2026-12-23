@@ -35,3 +35,16 @@ test('marker follows live fixes, retains view range and hides on fix loss',()=>{
   assert.equal(anchor,null);
   assert.equal(renders,3);
 });
+
+test('follow preserves shared seam, polar and tile-edge coordinates',async()=>{
+  const {locations}=await import('../../../tests/fixtures/locations.mjs');
+  const marker={};
+  const viewer={entities:{add:()=>marker},scene:{requestRender(){}}};
+  const C={Color:{},Cartesian2:class {},
+    Cartesian3:{fromRadians:(longitude_rad,latitude_rad,height_m)=>({longitude_rad,latitude_rad,height_m})}};
+  const update=context.window.EarthForgeFollow(viewer,{offset_m:5},C,()=>10);
+  for (const {id,longitude_rad,latitude_rad} of locations()) {
+    assert.equal(update({longitude_rad,latitude_rad},false),true,id);
+    assert.deepEqual(marker.position,{longitude_rad,latitude_rad,height_m:15},id);
+  }
+});
