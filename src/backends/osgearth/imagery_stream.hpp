@@ -151,9 +151,13 @@ class ImageryStream {
         }
     }
 
+    /** @brief Inspect catalog availability. @return True if imagery is cataloged. */
     bool available() const { return catalog_.preferred(DatasetKind::imagery) != nullptr; }
+    /** @brief Inspect detail layer visibility. @return Requested visibility. */
     bool enabled() const { return layers_.visible(); }
+    /// Toggle detail imagery visibility without changing the base layer.
     void toggle() { layers_.set_visible(!enabled()); }
+    /** @brief Inspect imagery presentation. @return Visibility and loading status text. */
     std::string status() const {
         if (!enabled())
             return "off";
@@ -162,7 +166,9 @@ class ImageryStream {
         return covered_ ? "visible" : "unavailable here";
     }
 
-    /** @brief Current imagery attribution. */
+    /** @brief Inspect current imagery attribution.
+     * @return Combined base and detail source credits.
+     */
     std::string attribution() const {
         if (base_credit_.empty())
             return attribution_;
