@@ -79,6 +79,13 @@ target_include_directories(earthforge PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 include(CTest)
+option(EARTHFORGE_ENABLE_XINPUT2 "Build optional X11 multitouch source" OFF)
+if(EARTHFORGE_ENABLE_XINPUT2)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(EARTHFORGE_XINPUT2 REQUIRED IMPORTED_TARGET x11 xi>=1.6)
+  add_library(earthforge_xinput2 STATIC src/input/xinput2_touch_source.cpp)
+  target_link_libraries(earthforge_xinput2 PUBLIC earthforge PRIVATE PkgConfig::EARTHFORGE_XINPUT2)
+endif()
 target_sources(earthforge PRIVATE src/layers/theme.cpp)
 target_sources(earthforge PRIVATE src/layers/geographic_style.cpp)
 if(TARGET nlohmann_json::nlohmann_json)
