@@ -25,6 +25,7 @@ struct GestureDelta {
     double up = 0;
     double zoom = 0;
     double rotation = 0;
+    double pitch = 0; ///< Relative pitch in radians; upward swipe increases pitch.
 };
 
 /// Recognize translation, pinch and twist without a renderer or window system.
@@ -50,8 +51,12 @@ class GestureRecognizer {
         const auto before = sample();
         it->second = {event.x, event.y};
         const auto after = sample();
-        if (contacts_.size() > 2) return {};
+        if (contacts_.size() > 3) return {};
         GestureDelta result;
+        if (contacts_.size() == 3) {
+            result.pitch = (before.y - after.y) * std::numbers::pi / 360;
+            return result;
+        }
         result.right = before.x - after.x;
         result.up = after.y - before.y;
         if (contacts_.size() == 2 && before.distance >= 1 && after.distance >= 1) {
@@ -72,6 +77,14 @@ class GestureRecognizer {
 
     Sample sample() const {
         const auto first = contacts_.begin()->second;
+        if (contacts_.size() == 3) {
+            double x = 0, y = 0;
+            for (const auto& entry : contacts_) {
+                x += entry.second.x / 3;
+                y += entry.second.y / 3;
+            }
+            return {x, y, 0, 0};
+        }
         if (contacts_.size() != 2) return {first.x, first.y, 0, 0};
         const auto second = std::next(contacts_.begin())->second;
         const double dx = second.x - first.x;
