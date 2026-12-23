@@ -437,3 +437,43 @@ def test_descriptor_directory(tmp_path):
     package.write_bytes(b"bad")
     with pytest.raises(ValueError):
         catalog.inventory(tmp_path, True)
+
+
+@pytest.mark.parametrize(
+    ("kind", "relative"),
+    [
+        ("vector", "maps/vector/vector.mbtiles"),
+        ("search", "maps/search/search.sqlite"),
+        ("roads", "maps/vector/major-roads.mbtiles"),
+    ],
+)
+def test_standalone_artifact_layout(tmp_path, monkeypatch, kind, relative):
+    source = tmp_path / "source.tif"
+    source.write_bytes(b"synthetic")
+    inputs, sources = generate.plan(spec(tmp_path, kind))
+    assert inputs["output"]["artifact_layout"] == 2
+    root = tmp_path / "output"
+    root.mkdir()
+    monkeypatch.setattr(
+        generate.build, "_merge_for_build", lambda *args: (source, None)
+    )
+    monkeypatch.setattr(
+        generate.build,
+        "_build_vector_tiles",
+        lambda pbf, output, *args: output.write_bytes(b"vector"),
+    )
+    monkeypatch.setattr(generate.validate, "validate_mbtiles", lambda *args: None)
+    monkeypatch.setattr(
+        generate.poi_index,
+        "build_search_index",
+        lambda pbf, output: output.write_bytes(b"search"),
+    )
+    monkeypatch.setattr(
+        generate.build,
+        "_build_national_freeways",
+        lambda root, *args: (root / "maps/vector/us-freeways.mbtiles").write_bytes(
+            b"roads"
+        ),
+    )
+    generate.process(root, inputs["config"], sources, 1)
+    assert set(catalog.artifacts(root)) == {relative}
