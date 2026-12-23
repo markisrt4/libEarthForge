@@ -78,6 +78,11 @@ target_compile_features(earthforge PUBLIC cxx_std_20)
 target_include_directories(earthforge PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+# BUILD_TESTS is an optional alias; CTest's BUILD_TESTING remains the default.
+if(DEFINED BUILD_TESTS)
+  set(BUILD_TESTS "${BUILD_TESTS}" CACHE BOOL "Build EarthForge tests")
+  set(BUILD_TESTING "${BUILD_TESTS}")
+endif()
 include(CTest)
 if(BUILD_TESTING)
   include(cmake/EarthForgeTests.cmake)
