@@ -14,19 +14,28 @@ namespace earthforge::python {
 namespace py = pybind11;
 enum class Backend { maplibre, osgearth };
 
+/// Captured image with independently retained pixel storage.
 struct Frame {
-    Viewport viewport{};
-    std::vector<unsigned char> pixels;
+    Viewport viewport{}; ///< Dimensions of the captured image.
+    std::vector<unsigned char> pixels; ///< Captured pixel bytes.
 };
 
+/// Shared callback output retained independently of the renderer.
 struct Output {
-    std::mutex mutex;
-    std::shared_ptr<Frame> frame;
-    std::string credit;
+    std::mutex mutex; ///< Protects frame and attribution updates.
+    std::shared_ptr<Frame> frame; ///< Latest captured image, if available.
+    std::string credit; ///< Latest source attribution.
 };
 
+/// Python-facing native renderer restricted to its construction thread.
 class Renderer {
   public:
+    /** @brief Construct a native renderer and initialize its camera.
+     * @param backend Requested native backend.
+     * @param root Asset directory, empty for an asset-free renderer.
+     * @param view Initial camera state.
+     * @throws std::runtime_error Backend unavailable or initial camera rejected.
+     */
     Renderer(Backend backend, const std::string& root, const MapCamera& view)
         : owner_(std::this_thread::get_id()), output_(std::make_shared<Output>()) {
         auto credit = [out = output_](std::string_view value) {
@@ -82,6 +91,7 @@ class Renderer {
             (void)renderer_.release();
         }
     }
+    /// Release streaming and rendering resources on the owning thread.
     void close() {
         check_thread();
 #ifdef EARTHFORGE_PY_STREAM
@@ -89,8 +99,16 @@ class Renderer {
 #endif
         renderer_.reset();
     }
+    /** @brief Request a camera state.
+     * @param view Requested camera state.
+     * @return Whether the camera accepted the request.
+     */
     bool set_view(const MapCamera& view) { return active().camera()->set_view(view); }
+    /** @brief Inspect the camera. @return Current camera state. */
     MapCamera view() { return active().camera()->view(); }
+    /** @brief Enable shared geographic streaming when supported.
+     * @param root Geographic asset directory.
+     */
     void enable_geography(const std::string& root) {
         auto& renderer = active();
 #ifdef EARTHFORGE_PY_STREAM
@@ -104,6 +122,7 @@ class Renderer {
         throw std::runtime_error("Native vector streaming was not built");
 #endif
     }
+    /** @brief Inspect stream readiness. @return True when the stream is ready. */
     bool geography_ready() {
         active();
 #ifdef EARTHFORGE_PY_STREAM
@@ -112,29 +131,47 @@ class Renderer {
         return false;
 #endif
     }
+    /** @brief Advance geography and render a frame.
+     * @param viewport Requested render dimensions.
+     * @return Backend rendering result.
+     */
     bool render(Viewport viewport) {
         auto& renderer = active();
         advance_geography(renderer);
         return renderer.render(viewport);
     }
+    /** @brief Advance geography and render entities.
+     * @param viewport Requested render dimensions.
+     * @param entities Entities to present.
+     * @return Backend rendering result.
+     */
     bool render_entities(Viewport viewport, const Entities& entities) {
         auto& renderer = active();
         advance_geography(renderer);
         return renderer.render_entities(viewport, entities);
     }
+    /** @brief Inspect submission statistics. @return Submitted frame count. */
     std::uint64_t submitted() { return active().statistics().submitted; }
+    /** @brief Retain the latest captured frame.
+     * @return Shared frame ownership, or null before capture.
+     */
     std::shared_ptr<Frame> frame() {
         active();
         std::lock_guard lock(output_->mutex);
         return output_->frame;
     }
+    /** @brief Copy the latest captured image into Python bytes.
+     * @return Pixel bytes, empty before capture.
+     */
     py::bytes image() {
         auto value = frame();
         if (!value)
             return py::bytes();
         return py::bytes(reinterpret_cast<const char*>(value->pixels.data()), value->pixels.size());
     }
+    /** @brief Inspect backend support. @return Renderer capabilities. */
     RendererCapabilities capabilities() { return active().capabilities(); }
+    /** @brief Inspect source credits. @return Latest attribution string. */
     std::string credit() {
         active();
         std::lock_guard lock(output_->mutex);
