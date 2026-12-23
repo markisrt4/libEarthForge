@@ -4,7 +4,43 @@ Native, offline-first geospatial rendering for embedded Linux and desktop system
 
 ## Status
 
-**Foundation only.** No C++ renderer, benchmark executable, Python bindings, build targets, or backend integration is implemented yet. The existing OpenRoadCode renderers are under audit; nothing has been moved.
+[Offline CesiumJS](docs/browser.md) covers the independent browser runtime, local asset server and standalone example.
+
+[Geographic assets](docs/geographic-assets.md) covers standalone generation, the dataset manifest and read-only ORC adoption. See the [builder guide](tools/asset_builder/README.md) and [migration inventory](docs/geographic-migration.md).
+
+[Shared geographic features](docs/shared-geography.md) cover retained roads, political boundaries, building geometry, spatial queries and optional offline MVT streaming.
+Enable `EARTHFORGE_ENABLE_VECTOR_PACK` for the native SQLite and zlib provider.
+The [qualification guide](docs/shared-geography.md#maintainer-validation) covers the read-only
+`vector_probe`, incremental viewer builds and optional GDAL comparisons.
+
+See [generic entities, themes and maintainer validation](docs/entities-and-styling.md) for the new SDK APIs, backend support and migration requirements.
+
+The C++20 static core provides scene management, orbit, tilt, screen-relative ground pan, vehicle and aircraft tracking, heading-aware marker geometry, WGS84 polylines, boundary topology, validated layers and common styling. `RendererIf` and `CameraIf` define frame submission and map camera control. An optional offline GeoJSON adapter reads the OpenRoadCode boundary schema. Optional native boundary prototypes await maintainer validation. Python bindings remain planned.
+
+## SDK provisioning
+
+See [native Linux and Termux setup](docs/native-qualification.md) for local
+builds, workspace adoption, offline qualification and physical-device commands.
+
+See the [native SDK workflow](docs/native-infrastructure.md) for pinned Linux
+builders, importing verified SDKs, lifecycle commands and viewer packaging.
+System package installation always requires explicit approval.
+
+## Standalone viewer
+
+The [native viewer guide](docs/viewer.md) covers SDK setup, launch commands, keyboard and touch controls, and deterministic replay. The viewer uses SDL2 and the bundled [offline boundary datasets](data/boundaries/README.md). The three backends await maintainer build and display validation.
+
+The osgEarth imagery stream selects [regional overviews](docs/architecture.md#regional-imagery) from visible coverage, resolution and decoded size. Existing ORC imagery packs need no conversion.
+
+## Build requirements
+
+For routine local checks, use `bash scripts/validate_local.sh` after explicitly
+preparing the navigation environment. This runs one incremental portable suite;
+full configuration certification belongs to hosted CI.
+
+See [maintainer validation](docs/validation.md) for the core, extended and navigation presets, optional dependencies, Doxygen and Forge CI.
+
+The default `earthforge` target requires CMake 3.20+ and a C++20 compiler. For `earthforge_geojson`, provide the nlohmann_json 3.10+ CMake package (Debian or Ubuntu package `nlohmann-json3-dev`) and configure with `-DEARTHFORGE_ENABLE_GEOJSON=ON`. CMake downloads nothing. Provision the [GoogleTest archive](docs/googletest.md) before configuring tests. With `BUILD_TESTING=ON`, this adds `geojson_boundary` alongside `boundary_geometry` and `renderer_contract`. See [boundary migration](docs/component-migration.md) for the input contract.
 
 ## Purpose
 
@@ -16,7 +52,7 @@ libEarthForge provides a reusable, renderer-independent geographic scene and opt
 
 Cesium Native is **not** a drop-in OpenGL renderer. Each candidate will be assessed for build feasibility, platform support, license obligations, and measured performance before adoption.
 
-The common core should own dataset metadata, geographic geometry, scene features, boundary/route/aircraft layers, camera presentation, styling policy, and diagnostics. Backends translate common scene data into engine-specific resources; they retain engine-specific graphics ownership where required.
+The common core owns dataset metadata, independent geographic queries, application overlays, camera interfaces and diagnostics. Native backends own base-map rendering, tile scheduling, native caches, geometry processing, styling and GPU resources. MapLibre's native tile and theme pipeline is the production baseline. Shared geographic snapshots are opt-in experiments or application-supplied overlays, not a replacement for native base maps. See [ownership and migration policy](docs/shared-geography.md#ownership-and-migration-policy).
 
 ## SI units, without exceptions in the domain API
 
@@ -39,11 +75,11 @@ The initial migration must preserve ORC's existing MapLibre executable/protocol 
 include/earthforge/    Public contracts (interfaces, geometry, scene, layers, ...)
 src/                   Core and optional backend implementations
 src/backends/          maplibre/, osgearth/, cesium_native/
-apps/                  Viewer, isolated renderer, benchmark (planned)
+apps/                  Standalone viewer and benchmark
 bindings/python/       Optional bindings (planned)
 tests/                 Unit, integration, backend conformance, hardware
 benchmarks/            Reproducible comparison scenarios
-scripts/installers/    Explicit host dependency installers (planned)
+scripts/               Host, environment and native SDK installers
 development/           Developer-only tooling
 docs/                  Architecture, SI policy, ORC extraction audit
 ```
@@ -59,4 +95,35 @@ See [architecture](docs/architecture.md), [SI policy](docs/units.md), [ORC sourc
 5. Run equivalent workloads on Ubuntu software rendering and Raspberry Pi 5 hardware.
 6. Integrate common routes, vehicles, aircraft, terrain, imagery and buildings incrementally.
 
-C++20 and CMake are the planned baseline. No backend dependencies are installed by this foundation commit. The library has an MIT license; upstream libraries and redistributed map data retain their own licenses and attribution requirements.
+The library has an MIT license; upstream libraries and redistributed map data retain their own licenses and attribution requirements.
+
+## Vehicle presentation
+
+`VehicleMotion` and `VehicleFollow` are part of the core. Pass navigation
+operations from the host or enable `EARTHFORGE_ENABLE_NAVIGATION` and link
+`earthforge_navigation` for `navigation_math()`. This requires pybind11,
+Python 3.12+ development headers and an initialized interpreter with
+`navigationforge.geospatial` importable. See [motion details](docs/component-migration.md).
+
+The core also provides `Overlays` for aircraft, routes and POI hit state and
+`Catalog` for offline dataset selection. Neither requires additional packages.
+
+See [native backend setup and limitations](docs/native-backends.md) for the
+optional offline boundary and overlay prototypes and host graphics requirements.
+
+The optional `EARTHFORGE_ENABLE_ORC` JSON adapter accepts camera, vehicle and GeoJSON overlay
+commands without a broker. `EARTHFORGE_BUILD_BENCHMARKS` adds a Linux
+measurement executable per enabled backend. See the [measurement protocol](docs/native-backends.md#linux-measurement-protocol).
+
+## Host dependencies
+
+Run `scripts/setup_host.sh` on Ubuntu before building. See [host setup](docs/host-setup.md) for optional profiles and SDK requirements.
+
+## Optional flight and scene services
+
+The navigation target adds a checked embedded Python runtime and NavigationForge
+chase, cockpit and orbit poses for the globe viewers. The common scene supports
+ordered, independently visible layers, incremental track updates, projection-based
+picking, attributed tile contracts and renderer statistics. See the
+[architecture](docs/architecture.md#flight-and-scene-extensions) and
+[host setup](docs/host-setup.md) for dependencies and unsupported operations.

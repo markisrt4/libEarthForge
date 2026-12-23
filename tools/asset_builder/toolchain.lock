@@ -1,0 +1,3 @@
+TILEMAKER_VERSION=v3.1.0
+TILEMAKER_COMMIT=bf89810199519d3e89bd4ace323aec4d41d2d8a6
+# Base and archive snapshot are pinned in dependencies.env.

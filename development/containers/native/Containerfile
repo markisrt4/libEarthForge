@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+ARG NATIVE_BASE=ubuntu@sha256:6015f66923d7afbc53558d7ccffd325d43b4e249f41a6e93eef074c9505d2233
+FROM ${NATIVE_BASE} AS trust-bootstrap
+RUN apt-get -o APT::Update::Error-Mode=any update && \
+    apt-get install -y --no-install-recommends ca-certificates
+FROM ${NATIVE_BASE}
+COPY --from=trust-bootstrap /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+ARG NATIVE_SNAPSHOT
+ARG NATIVE_GCC
+ARG PROFILE
+ENV DEBIAN_FRONTEND=noninteractive CC=gcc-${NATIVE_GCC} CXX=g++-${NATIVE_GCC}
+COPY dependencies.env /opt/forge/
+COPY scripts/setup_host.sh scripts/setup_venv.sh scripts/install_forge_ci.sh /opt/forge/scripts/
+# A fixed Ubuntu archive snapshot also fixes the versions of transitive build tools.
+RUN sed -i -E "s|^URIs: .*|URIs: https://snapshot.ubuntu.com/ubuntu/${NATIVE_SNAPSHOT}/|" /etc/apt/sources.list.d/ubuntu.sources && \
+    FORGE_CONTAINER_PROFILE="${PROFILE}" /opt/forge/scripts/setup_host.sh --install --quality --navigation --"${PROFILE}" && \
+    . /opt/forge/dependencies.env && test "$("${CXX}" -dumpfullversion)" = "$NATIVE_GCC_VERSION" && \
+    /opt/forge/scripts/setup_venv.sh && /opt/forge/scripts/install_forge_ci.sh && \
+    chmod -R a+rX /opt/forge && git config --system --add safe.directory /workspace
+ENV EARTHFORGE_VENV=/opt/forge/.venv PATH=/opt/forge/.venv-quality/bin:${PATH}
+WORKDIR /workspace

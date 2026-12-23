@@ -1,0 +1,11 @@
+<map name="EarthForge local world" type="geocentric">
+    <GDALImage name="Satellite imagery">
+        <url>world-imagery.tif</url>
+    </GDALImage>
+    <GDALElevation name="Terrain">
+        <url>world-elevation.tif</url>
+    </GDALElevation>
+    <ThreeDTiles name="Buildings">
+        <url>tileset.json</url>
+    </ThreeDTiles>
+</map>

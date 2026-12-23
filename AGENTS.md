@@ -55,7 +55,11 @@ Adapted from mature OpenRoadCode, libSDRForge, libMusicForge and libNetworkForge
 
 ## Build, documentation, quality
 
-- C++20 + CMake are proposed. Keep per-backend dependencies optional and pinned; record third-party and data attribution. Provide host dependency installers once build targets exist.
+- Container-first provisioning is mandatory. Always audit existing ORC and Forge infrastructure before adding tooling. Use scripts/setup_native.sh and the shared image for SDKs. Never install system packages without explicit maintainer approval. scripts/setup_host.sh is plan-only unless --install is supplied. Do not provision a host venv as a side effect of SDK selection.
+- Keep dependencies.env authoritative for source revisions, OCI base digest, archive snapshot and toolchain. Update recipes, ABI checks, notices, regression cases and docs together. Reuse verified artifacts across repositories. Reject missing pins, mismatched targets, ABI changes and checksum failures. Never fall back to an arbitrary host SDK or compile another MapLibre copy for a consumer.
+- Use the existing ORC tools/map_builder outputs read-only. Keep runtime packages independent of development checkouts and container engines. Restrict cleanup to one explicitly selected SDK after confirmation. Preserve documentation, sanitizer, nomenclature and quality gates.
+- Use C++20 and CMake. Keep backend dependencies optional and preserve third-party and data attribution.
+- Routine local validation uses one incremental navigation preset (extended or core only when explicitly selected). Do not repeat the full preset matrix locally. Use ccache when available, preserve explicit compiler launchers, and reserve fresh configuration for recovery or certification. Never implicitly select an unrelated active Python environment. Hosted certification retains separate dependency, release and sanitizer configurations; run ORC parity only once in its dedicated job.
 - Add deterministic, offline core tests and common backend-conformance tests with explicit capability expectations.
 - Keep physical hardware tests separate from portable tests; prefer GitHub Actions Ubuntu runners for automated quality validation.
 - Benchmark identical datasets, quality, trajectories and resolutions. Report GPU/driver, frame-time percentiles, first frame, CPU, memory and stability; do not invent results.
@@ -74,3 +78,7 @@ Do not execute tests, builds, lint, formatting checks, benchmarks, validation sc
 - Show actual stdout and stderr, keep temporary diagnostics in `$TMPDIR` (Termux `$PREFIX/tmp` fallback), not `$HOME` or a hardcoded `/tmp`.
 - Prefer `forge-clipboard` or fallback `termux-clipboard-set`; copy output not command text, preserve the original exit status, and never use a live clipboard pipeline for USB-sensitive operations.
 - Do not expose credentials, identifying machine paths, or precise location in diagnostics.
+
+Native SDK production must retain incremental workspaces isolated by recipe and
+builder image. Keep mutable build state separate from verified SDK payloads;
+failed packaging or probes must not publish incomplete artifacts.

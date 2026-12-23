@@ -1,0 +1,151 @@
+name: Forge native quality
+on:
+  workflow_dispatch:
+    inputs:
+      parity:
+        description: Compare vehicle motion with the pinned ORC reference
+        type: boolean
+        default: false
+      globe:
+        description: Approve native globe dependencies and offline SDK qualification on both Linux runners
+        type: boolean
+        default: false
+      native:
+        description: Provision and check native SDKs and viewers
+        required: false
+        type: boolean
+        default: false
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Read ORC motion reference
+        if: inputs.parity
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: markisrt4/OpenRoadCode
+          ref: 122937cd44fd3a5790bb4cb313849ae3f0bcd5c8
+          path: build/orc-reference
+          sparse-checkout: apps/map_renderer/src
+          persist-credentials: false
+      - run: python3 -IB tests/sdk_lifecycle.py
+      - run: python3 -I scripts/native_job.py quality
+      - name: Exercise dedicated ORC motion parity
+        if: inputs.parity && (success() || failure())
+        run: python3 -I scripts/native_job.py parity
+  geographic-assets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install small fixture dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-pytest python3-pil gdal-bin osmium-tool
+      - name: Check offline asset builder
+        run: |
+          export PATH="/usr/bin:$PATH"
+          python3 -m pytest -q tools/asset_builder/tests
+  portable:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [core, extended, release]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -I scripts/native_job.py ${{ matrix.preset }}
+  sanitizer:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [asan, ubsan]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -I scripts/native_job.py ${{ matrix.preset }}
+  native:
+    if: github.event_name == 'workflow_dispatch' && inputs.native
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [maplibre, osgearth, cesium]
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -I scripts/native_job.py quality --backend ${{ matrix.backend }}
+      - run: python3 -I scripts/native_job.py package --backend ${{ matrix.backend }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: viewer-${{ matrix.backend }}-${{ matrix.runner }}
+          path: build/*-viewer.tar.gz*
+          if-no-files-found: error
+      - name: Archive verified SDK with relative links
+        run: |
+          scripts/setup_native.sh --${{ matrix.backend }} --export build/sdk
+          tar -C build/sdk -czf build/sdk.tar.gz .
+          sha256sum build/sdk/manifest.json > build/manifest.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sdk-${{ matrix.backend }}-${{ matrix.runner }}
+          path: |
+            build/sdk.tar.gz
+            build/manifest.sha256
+          if-no-files-found: error
+  globe:
+    if: github.event_name == 'workflow_dispatch' && inputs.globe
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    env:
+      EARTHFORGE_NATIVE: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Provision explicitly selected runner
+        run: scripts/setup_host.sh --osgearth --install
+      - name: Verify native globe lifecycle and relocated consumers
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/usr/bin:$PATH"
+          scripts/setup_native.sh --doctor
+          python3 -IB tests/sdk_lifecycle.py
+          for backend in openscenegraph osgearth; do
+            scripts/setup_native.sh --"$backend" 2>&1 | tee "$RUNNER_TEMP/$backend.log"
+            scripts/setup_native.sh --"$backend" --verify
+          done
+          export EARTHFORGE_SDK_ROOT="$RUNNER_TEMP/relocated"
+          mkdir -p "$EARTHFORGE_SDK_ROOT"
+          mv .sdk/forge-v1-* "$EARTHFORGE_SDK_ROOT/"
+          for backend in openscenegraph osgearth; do
+            scripts/setup_native.sh --"$backend" --qualify 2>&1 | tee "$RUNNER_TEMP/$backend-relocated.log"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: globe-qualification-${{ matrix.runner }}
+          path: |
+            ${{ runner.temp }}/openscenegraph*.log
+            ${{ runner.temp }}/osgearth*.log

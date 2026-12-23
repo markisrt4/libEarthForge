@@ -1,0 +1,10 @@
+{
+  "dataset": "synthetic-boundaries",
+  "type": "boundaries",
+  "provider": "synthetic",
+  "revision": "1",
+  "bounds_deg": [0, 0, 1, 1],
+  "sources": ["square.geojson"],
+  "license": "CC0-1.0",
+  "attribution": "EarthForge test fixture"
+}

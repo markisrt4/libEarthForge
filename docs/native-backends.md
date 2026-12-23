@@ -1,0 +1,86 @@
+# Offline native boundary prototypes
+
+Each backend is opt-in. Provide the dependencies locally. These source references
+identify the API revisions reviewed, without fetching packages or asserting
+binary compatibility. Use a separate process for each graphics stack.
+
+| Option | Target and factory | Host requirements |
+|---|---|---|
+| EARTHFORGE_ENABLE_MAPLIBRE | earthforge_maplibre, make_maplibre | MapLibre Native 10453c1ec49199931c3860dd35e8da858ba2a7b4, nlohmann_json 3.10+, desktop GL headless backend |
+| EARTHFORGE_ENABLE_OSGEARTH | earthforge_osgearth, make_osgearth | osgEarth 161f3b30e690822daa54d381bb4b2d7fd6adbc25 with osgEarth::osgEarth, OpenSceneGraph 3.6+, window system |
+| EARTHFORGE_ENABLE_CESIUM | earthforge_cesium, make_cesium_native | cesium-native c7d37dbf6f058e601f2a771df0afaac8e305e858 with CesiumGeospatial, OpenSceneGraph 3.6+, window system |
+
+Use `earthforge/backends/native.hpp`. Supply a credit callback that displays the
+current attribution and clears it for an empty string. Copy borrowed image and
+credit data before returning. Native construction and drawing may throw. Release
+the renderer on its owning thread while host resources remain available.
+
+## MapLibre
+
+The [SDK driver](native-infrastructure.md) supplies the verified mbgl-core
+target, matching headers, platform definitions and link dependencies.
+The headless factory owns its run loop. Use a dedicated thread without another
+loop. A platform GL context may still require a display server. Image output
+is premultiplied RGBA8. The offline style uses a plain background, GeoJSON
+lines and dash lengths in stroke widths. Zoom range is 0 through 20.
+
+The separate MapRendererFrontend extracted from ORC at
+122937cd44fd3a5790bb4cb313849ae3f0bcd5c8 retains its MIT notice and latest
+update scheduling. A window host supplies the borrowed backend and an
+invalidation callback, registers the frontend itself and calls render with
+the native context current. The headless path uses MapLibre's own frontend.
+No ORC startup, window or transport code has been replaced.
+
+## Globe limitations
+
+The viewers share desktop OpenGL compatibility-profile drawing, a fixed first
+viewport and a single-threaded event loop. Zoom range is 0 through 15. Both
+approximate local scale at the target. In map mode all three adapters limit pitch to
+pi/3 and latitude to the Web Mercator range. The osgEarth path opens an empty
+MapNode. CesiumGeospatial supplies WGS84 Cartesian coordinates for a coarse
+ellipsoid drawn by OSG. No terrain packs, imagery or 3D Tiles are loaded.
+Lines use a 5 m ellipsoid offset. The globe adapters use GLSL 1.30 compatibility
+shaders with screen-space arc length and the same dash lengths and duty cycles
+as MapLibre. Driver line-width support, antialiasing and terrain contact vary. High zoom needs mesh
+refinement and camera-relative vertices. Test GL profile and shader compatibility
+on the target machine. Styled boundaries here indicate semantic styling support,
+without a claim of pixel parity.
+
+## Shared dynamic primitives
+
+Pass an Overlays object as the third argument to RendererIf::render. The core
+resolves route casing, route color, destination and maneuver points, POI hover,
+aircraft trails, altitude-scaled aircraft markers and the sampled vehicle.
+Each renderer consumes these borrowed primitives in draw order. Vehicle headings use the shared ORC chevron raster with a two-tone dot for missing heading. Other markers use
+MapLibre circles or OpenGL points. They represent ground positions and omit
+aircraft icons, text labels and native hit queries. Globe markers use known
+ellipsoid heights. Tracks lacking a compatible datum and all map-mode MapLibre
+markers use surface placement. Trails are ground traces.
+MapLibre regenerates style JSON on scene changes. The globe path rebuilds
+geometry per frame. Both paths need profiling before production use.
+
+No third-party binaries or data are bundled. Preserve the selected distributions'
+notices, including MapLibre Native BSD, osgEarth LGPL, OpenSceneGraph Public
+License and Cesium Native Apache 2.0 obligations, before distribution.
+
+## Linux measurement protocol
+
+Enable EARTHFORGE_BUILD_BENCHMARKS and one or more native options. Each
+enabled backend produces a separate benchmark_maplibre, benchmark_osgearth
+or benchmark_cesium executable. Supply GPU and driver descriptions as two
+arguments. These labels are operator-provided. Record host, graphics profile,
+driver, swap interval, power mode and revision with each run.
+
+Every process draws the same synthetic grid at 1280×720. Startup includes
+backend construction and first frame. After 30 warmup frames, a deterministic
+360-frame movement varies position, zoom and bearing. Reported seconds cover
+camera update, submission and output callbacks. CPU time covers measured
+frames across process threads. Peak resident bytes cover the lifetime so far.
+Failed requests and missing credit abort the run. The fixture checks delivery,
+not image quality. The runs are manual, excluded from CTest.
+
+MapLibre includes pixel readback. Windowed OSG includes viewer traversal and
+swap behavior. Neither matches GPU timestamp queries. These measurements
+are useful for regressions within each mode. Before ranking engines, match
+output paths, base layers, visual quality, terrain and synchronization, inspect
+rendered frames and repeat stability runs on each target. There are no results yet.

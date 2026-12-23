@@ -1,0 +1,127 @@
+# Geographic migration inventory
+
+The source snapshot is markisrt4/OpenRoadCode master at ca120459. EarthForge started at b0903b7.
+Paths below are relative to ORC unless marked as destinations. Builder destinations live in
+`tools/asset_builder/builder`. ORC code is MIT licensed. See [the original license](OpenRoadCode-LICENSE).
+Provider rights apply separately. Keep all ORC implementations until consumer acceptance.
+
+## Branch reconciliation
+
+Remote heads were rediscovered before work. The comparison used branch-only history from
+master, changes from common ancestors and targeted source and regression review. A stale tip's
+missing newer code is not a deletion proposal. The rows without a geographic finding reflect
+screening of the relevant paths and history, not a line-by-line review of unrelated modules.
+
+| ORC head | Revision | Disposition |
+|---|---|---|
+| master | ca120459 | Baseline for Python generation and offline readers |
+| feature/earthforge-integration | ca120459 | Identical commit to master |
+| feature/flight-camera | fc93ea03 | Separate coverage, redraw, warmup, tracking and performance changes below |
+| feature/navigationforge-valhalla-build | b63a1954 | Use graph contract from f1b9b503, exclude routing dependencies |
+| feature/android-integration | 0cdf9e4f | Mid-zoom paint and opacity changes, saved places, timestamp comparison and camera tests stay with ORC |
+| feature/cpp-validation | 4bd36925 | Headless transport and POI/weather tests, renderer diagnostics and pinned renderer gate stay with ORC and Forge CI |
+| feature/noaa-rf-weather-provider | 06b4eee6 | Weather provider and overlays stay application-owned |
+| feature/responsive-display-layout | 74ad0445 | Navigation rail sizing is presentation |
+| orc-ui-polish | 366fb6e2 | Speed limits, radar and home map presentation. Multiple merge bases, no builder replacement identified |
+| orc-ui-refresh | eabb6bdb | UI composition |
+| bluetooth-integration | 3105856e | No separate geographic generator identified |
+| camera-perception | 7a34f15b | Vision camera lifecycle is independent of geographic camera poses |
+| camera-perception-refresh | db64dd70 | Vision integration |
+| diagnostics-screen | 21f5954c | Diagnostics presentation |
+| feature/libavforge-vision | 45dee3c9 | Vision providers |
+| feature/mar-34-can-discovery | 07fa80ec | Vehicle discovery |
+| feature/repository-onboarding | 4d4c11a8 | Ancestor of master |
+| feature/sms-messaging-gateway | 37e398d0 | Messaging |
+| vehicle-diagnostics-integration | 578f0522 | Vehicle diagnostics |
+
+The Python comparison also parsed changed modules, comparing function bodies
+without whitespace or line-number metadata against the first merge base. This
+isolated two builder changes on the routing branch, _build_valhalla and
+_prepare_output_dirs, plus rollback coverage. No changed builder function
+appeared on flight-camera. Its Python changes include catalog signatures,
+camera state and the HTTP handler. Android's map style changes are JSON,
+so the code comparison was supplemented with template and history review.
+This screen can miss shadowed names and module-level policy changes.
+
+### High-value differences
+
+* In `frontends/web/cesium/local_terrain.js` dbca11ad, a source touches the mesh
+  exactly when both axes have at least one eligible sample. EarthForge's
+  `GeographicExtent::covers_terrain_sample` tests the 33 coordinates on each axis
+  with the same interpolation order. It handles poles and wrapped coverage. Split
+  crossing meshes. The native test compares against 1,089-point traversal
+  (ORC d7f8ec2f and b3535e86). Callers must still filter minimum zoom. Renderer
+  scheduling of this helper is pending.
+* In `local_map_tiles.js` dd1f8375, the four nearest adaptive tiles are ranked
+  by ground focus before center. Compare wanted IDs as a set, avoid duplicate
+  readout changes and render requests, and discard an old completion even if
+  an ID was re-requested. Keep pumping the queue on unchanged selections.
+  Preserve 0566f9d5 and b3535e86 as browser-side reference tests. Existing
+  native FeatureStream suppresses requests at unchanged tile centers, cancels
+  superseded work and retries failures. It does not implement the browser's
+  building tile queue. Set equality, re-entry and redraw parity remain open.
+* In `apps/launchers/cesium_embedded_viewer.py` c975f029 and f0b41ef7,
+  retain catalogs across launches and invalidate on resolved manifest changes,
+  including atomic replacement. 2d1648f5 checks overlapping discovery and startup.
+  EarthForge CLI rereads catalogs. A retained native installation watcher is pending.
+  SDK-only HTTP caching in cesium_viewer_server.py, Chromium prewarm, fallback
+  and concealment remain ORC concerns.
+* In `apps/orcUi`, `apps/map_renderer` and `frontends/web/cesium/viewer.js`,
+  fcf0e823 adds tracked aircraft commands. Tests 526915fe, 941f6cb2, c44e6f19
+  and afd31b63 cover inactive cameras, adaptive resolution, picking and redraw.
+  Keep ADS-B selection and overlay controls in ORC. Preserve the native viewer's
+  frame-time and repository counters. Resolution adaptation and performance
+  equivalence have not been measured.
+* f1b9b503 stages NavigationForge's graph, rewrites mjolnir paths for activation,
+  retains a backup and restores on rename failure. The branch still builds
+  Valhalla and adds spatialite, unzip and a NavigationForge requirement. None
+  are needed by EarthForge. `libNavigationForge` at 9845d8e already provides
+  `navigationforge.valhalla_graph.build_graph`. ORC passes the same PBF to
+  both pipelines and owns vehicle activation. No NavigationForge edits needed.
+
+## Source and destination ledger
+
+Unless annotated, source revision is ca120459. Earlier commits identify relevant history.
+A partial move preserves the source path as a fallback.
+
+| Source group | Destination and disposition |
+|---|---|
+| tools/map_builder/builder/{geofabrik,selection,tui,cli}.py | Same module names and earthforge-assets. Region selection retained, fixture hierarchy corrected. ORC routing flags excluded |
+| build.py, Dockerfile, toolchain.lock, scripts/build-image.sh, templates/process-census-primary-roads.lua (4b29d9e2) | build.py, generate.py, asset-only image and Lua. PBF verification, history merge, Tilemaker and separate Census provider. Full combined vehicle release remains ORC |
+| validate.py, inspect_mvt.py, poi_index.py, web_urls.py | Corresponding Python modules. MVT wire diagnostics, search, GeoJSON. Native decoding stays in earthforge_vector |
+| style.py, openroadcode-style.json, fidelity_test.py, scripts/deploy-to-srv.sh | Vehicle styling, glyph deployment and application smoke checks stay in ORC. Boundary inputs from b93839bb and 6365ed14 can be registered in place |
+| map_3d.py, building_geometry.py, building_parts.py (e1cdfad6, 57b8607b), development/maps/build_regional_buildings.py | Configurable footprint extraction, relation holes, part ownership, adaptive subdivision and validation. Native load_building_tile produces FeatureLease snapshots. Regional dispatch and site audit remain ORC. Standard 3D Tiles export pending |
+| install_3d.py, map_3d_menu.py, map_pack_builds.py, map_pack_menu.py, map_pack_selection.py | Partial. inventory, import, install and TUI replace generic entry points. Checklist, selective staging, remote jobs and vehicle activation still use originals |
+| terrain.py, development/maps/download_detroit_terrain.py, regional_terrain.py, terrain_regions.py, build_metro_terrain_tile.py, build_terrain_row.py, assemble_regional_terrain.py (14bed184, b3647abc) | terrain.py and raster.py. Configured grids, tile-local recovery, parent/child checksums and schema-3 assembly. No regional defaults. EPQS fallback remains callable separately |
+| development/maps/{static_tile_trial,static_region_sources,static_region_build,build_terrain_detail,build_us_terrain}.py (73a50679, d2b42042) | source.py, static_region_sources.py and raster.py. Staged crops, endpoint alignment, spacing budget and paged coarse grids. Full state dispatch and remote certification pending |
+| development/maps/{download_us_terrain,install_us_terrain,install_terrain}.py (3d0c3aa6, 166f7e23) | local_us_terrain.py and archive.py read existing pages and checked ZIPs. GitHub job pagination, split-state reuse and fleet activation remain in ORC |
+| apps/launchers/{terrain_mesh_sampler,local_terrain_pack,local_us_terrain}.py (102189e4, f288db33) and ui/navigation/local_terrain_state.py | Same names. Radian grids, dyadic mesh lattice, seam blending, bounded caches and legacy paging. No ellipsoid conversion |
+| development/maps/{download_detroit_imagery,regional_imagery,imagery_regions,build_imagery_detail}.py (99b3a9db, ebf9670e) | naip.py, regional_imagery.py, static_region_sources.py, raster.py. 4×4 export mosaic, gap alpha, GDAL WebP pyramids. Explicit bounds replace pilot catalogs |
+| apps/launchers/{local_imagery_pack,local_imagery_pyramid,local_map_tiles_pack}.py and ui/navigation/local_*_state.py | Immutable types and imagery readers migrated. Building pack validation in map_3d.py. Independent browser mounts in browser/serve.py. ORC retains its launcher |
+| building_artifact.py, imagery_artifact.py, terrain_artifact.py, development/maps/{artifact_identity,prebuilt_imagery,install_buildings,install_imagery_detail}.py | catalog.py and archive.py. New fingerprint and descriptor. Legacy ZIP input with checksums. Release lookup, old profile approval and selective installation not replaced |
+| development/maps/{detail_coverages,state_map_catalog,statewide_detail_plan,build_statewide_detail,resume_statewide_detail,download_statewide_detail,summarize_statewide_detail}.py (ed3f7099, a91591b1) | Partial. Replace fixed catalogs with specs, retain source partitioning and keyed reuse. Distributed cell retry and summaries still pending |
+| development/maps/{download_detroit_map_tiles,download_detroit_buildings,build_reference_globe,audit_building_site,install_cesium}.py | Site diagnostics and web SDK installation remain in ORC. Standalone remote building and composite imagery tile import still pending |
+| development/termux/{install_terrain,pull_navigation_data,build_navigation_stack,start_map_renderer}.sh and scripts/runtime/{pull_navigation_data,install_navigation_style,start_map_renderer,start_navigation_service}.sh | Keep device paths, service lifecycle, rsync filters and application overlays in ORC |
+| scripts/runtime/{download_navigation_release.py,navigation-data-catalog.json} (90803242) | Preserve ORC split tar stream, checksums, producer termination and routing smoke routes there. EarthForge accepts geographic ZIPs only |
+| .github/workflows/{us-coarse-terrain,build-michigan-terrain,build-metro-detroit-imagery,build-state-map-data,michigan-statewide-detail,map-pack-menu}.yml | geographic-assets.yml provides manual single-spec generation, cache recovery and optional local packaging. No release publication or distributed fan-out |
+| tools/map_builder/tests, apps/launchers/unit_test, frontends/web/cesium/unit_test | Ported selection, MVT, search, source retry, imagery, building and mesh tests. Added native coverage equivalence and offline integration tests. Browser layer regressions migrated to browser/js/unit_test. Release, full catalog, deployment and hardware tests remain upstream |
+
+See [asset builder usage and adoption](../tools/asset_builder/README.md) for the replacement interfaces.
+
+## MAR-122 · EF-05 and EF-08 ownership
+
+Review of ORC `feature/earthforge-integration` against EarthForge EF-03/04.
+The following ORC paths and tests remain upstream for consumer verification.
+
+| ORC reference | EarthForge mechanism and regression | Remaining consumer work |
+|---|---|---|
+| tools/map_builder/tests/test_build.py and test_style.py | asset_builder generate, catalog and validate own staged packs. map_pack_test and test_generated_style exercise source resolution, reference data, layer order and extrusion expressions | Supply a licensed style and real source-layer mappings. ORC retains regional release selection, vehicle paint and label policy |
+| apps/map_renderer/src/map_view.cpp | Geography owns retained geometry, containment and bounded nearby queries. geographic_draws resolves zoom and theme. geography_test covers seam queries and hidden paint | ORC maps search categories and rendered IDs to application actions. Native basemap feature queries remain backend-specific |
+| apps/map_renderer/src/vehicle_motion.hpp and component_test/vehicle_motion_cli.cpp | Entities, entity_primitives and Scene::pick share sampled poses, projected heights and visibility. entities_test covers overlapping icons. vehicle_motion_test covers seam prediction and camera follow. vehicle_marker_test retains chevron pixel checks | Use generic tracks and caller icons for new products. Keep legacy follow thresholds and glyphs isolated to compatibility callers |
+| apps/map_renderer/src/map_view.cpp gesture and click handlers | CameraIf, CameraControls and Scene own pose, projection callbacks and draw-order picking. scene_test and flight_scene_test cover camera rejection, clipping at the seam and layer priority | ORC owns windows, event dispatch, aircraft versus weather priority, transport, service startup and UI state |
+
+For the generated-pack bridge set `EARTHFORGE_MAP_PACK_TEST` to the built
+map_pack_test executable when running test_generated_style. It uses the
+shared specification helper and synthetic SQLite tiles in place of the
+external PBF compiler. Real tile production, GPU rendering and consumer
+cutover still require separate acceptance. No ORC deletion is implied.

@@ -18,7 +18,7 @@ OpenRoadCode and other consumers
 
 The common core must not link against MapLibre, osgEarth, Cesium Native, GLFW, ZeroMQ, or application-specific frameworks. Optional backends may own graphics contexts and native resources according to their engine's requirements.
 
-The proposed first vertical slice is an attributed state/country boundary dataset provider, topology/path processing, validated SI-radian polyline geometry, common boundary style/layer, and a fake renderer for deterministic core tests. Do not make geographic borders dependent on CesiumJS.
+The optional `earthforge_geojson` adapter owns input documents and privately uses nlohmann/json. It normalizes WGS84 positions before shared topology processing. The adapter and `BoundaryLayer` call the same snapshot validator. Renderers will consume validated paths and resolve `boundary_style(kind, emphasized)` without parsing datasets. The offline renderer contract test uses a fake backend to exercise these paths.
 
 The existing ORC MapLibre executable is production-adjacent functionality: extract it incrementally while retaining its current host lifetime, message replay, event semantics, deployed styles and tile formats. ZeroMQ belongs in an optional transport adapter. Do not remove ORC's implementation before acceptance.
 
@@ -49,3 +49,171 @@ Each backend advertises supported geometry, layer types, camera modes, offscreen
 4. Adapt MapLibre without changing ORC protocol/behavior; obtain maintainer-run validation.
 5. Prototype osgEarth and Cesium Native, benchmark equivalent workloads.
 6. Migrate and de-duplicate only when maintainer accepts behavior and performance.
+
+## Frame and camera ownership
+
+A host creates a ready `RendererIf` on its rendering thread. The concrete backend
+owns its context-specific resources and drains pending work before destruction.
+A successful `render` acknowledges submission only. It gives no guarantee about
+GPU completion or delivery of a legacy ORC command. Frame inputs expire on
+return. A backend retaining data must copy it. Null and empty layers clear both
+geometry and attribution. Unsupported styled boundaries reject the whole request.
+
+`camera()` exposes an optional borrowed `CameraIf`. Its first supported mode is a
+surface-centered map view with a dimensionless zoom level referenced to a
+512-pixel Web Mercator world at level zero. Bearing is clockwise from local
+true north and pitch increases from nadir toward the horizon. Angles are radians.
+The common contract accepts finite bearings including negative values. Backends
+may reject unsupported zoom, center or pitch without changing the current view.
+Read the actual view after gestures. Reading never sends a new request.
+
+The host retains follow policy and transport scheduling. A future ORC adapter
+must preserve the explicit-command startup gate, latest-view replay, feedback
+interval of 0.05 s and suppression of feedback loops. Globe flight poses,
+interpolation and legacy degree conversion remain separate migration work.
+
+## Dynamic scene handoff
+
+A host combines the return value from OrcPresentation::advance with current
+aircraft, POIs and route state in an OverlaySnapshot. Overlays::replace checks
+the complete snapshot before committing. RendererIf::render borrows the
+validated layer and resolves it into ordered point and line primitives.
+A backend lacking overlay_primitives rejects nonempty overlay requests
+before submission. See [native capabilities](native-backends.md).
+
+## Scene and camera controls
+
+Scene owns validated boundaries and overlays. Load via BoundaryProviderIf.
+A failed load preserves the last geometry and credit. Clearing removes both.
+The host samples vehicle motion, publishes overlay state, calls
+CameraControls::advance with that snapshot and submits Scene::render.
+Use one follow controller per camera. Hosts using OrcPresentation can leave
+its follow mode disabled when CameraControls owns tracking.
+
+CameraControls adapts ORC camera_controls.js to a ground-target map camera.
+Orbit retains the surface target. Absolute tilt clamps to the host limit.
+The host converts gestures to ground metres before pan. The controller rotates
+screen-relative displacement by the bearing and uses the supplied NavigationForge
+destination operation. A successful pan suspends tracking. Aircraft tracking
+locks onto a WGS84 ground position by ICAO and holds the last view while the
+target is absent. This is a map view, without a free-flight altitude model.
+
+Use RendererIf::capabilities to discover layer support and output modes.
+A non-null camera exposes CameraIf::limits for inclusive zoom, absolute latitude
+and tilt ranges. Finite requests outside those ranges return false before
+the backend mutates its view. CameraControls clamps tilt to the lower of the
+host and camera limits. Orbit and pan preserve the remaining pose fields.
+
+## Flight and scene extensions
+
+The flight adapter follows OpenRoadCode controllers/adsb/aircraft_camera_controller.py
+and frontends/web/cesium/aircraft_camera.js at fc93ea03a60c7770a8c8eb09a824b3df26c3c83e.
+Use track_flight once per frame with elapsed seconds since mode entry and
+navigation_flight_view. NavigationForge computes chase, orbit and cockpit poses.
+Orbit retains ORC's 430 m horizontal offset, 315 m rise and 32 s period. Chase
+uses NavigationForge's 180 m default range. True course falls back to heading.
+Cockpit requires heading, roll and pitch. Missing attitude is reported explicitly.
+Only ellipsoid heights can drive an eye pose. Terrain, mean sea level and
+pressure conversions require an authoritative provider upstream. Flight is
+available on both globe adapters. MapLibre returns unsupported. Restore the
+retained map pose with set_view(view()) when leaving flight.
+
+LayerLayout orders boundaries, routes, POIs, aircraft and the vehicle. Hidden
+layers retain state. Single-layer updates preserve unrelated storage. Track
+updates retain at most 256 ground positions by default. The ORC adapter accepts
+explicit altitude_m and altitude_reference, plus heading, course, pitch and
+roll with _rad or _deg suffixes. Ambiguous dual representations are rejected.
+Paired longitude seam vertices keep paths and picks local at the antimeridian.
+
+Scene::pick and hover use the host's projection into top-left framebuffer pixels.
+The host returns null for clipped or occluded points. Hit tests use screen-space
+centerlines and circular marker bounds, including gaps in a dashed stroke.
+The frontmost visible feature wins. The host controls camera projection and
+occlusion. Rendering counters measure host submission time and source vertex
+storage, excluding GPU memory, driver work and asynchronous completion.
+
+TerrainProviderIf, ImageryProviderIf and BuildingProviderIf return independently
+owned attributed XYZ tiles with a shared WGS84 extent and cooperative cancellation.
+Coverage may cross the antimeridian. Format decoders, caching and engine-specific
+tile streaming remain outside these contracts.
+
+## Shared viewer and graphics ownership
+
+The ORC review found reusable controller behavior, MapLibre build settings and
+boundary data. Its GLFW application, command server and window lifetime belong
+to ORC. EarthForge uses a single SDL2 event thread and one backend per process.
+The host handles keyboard, mouse and touch input, advances a fixed-step scene
+and presents the current frame. A slow frame delays playback. It never skips a
+recorded sample. Continuous movement invalidates the view on every tick.
+
+| Existing owner | Viewer use and lifetime |
+|---|---|
+| Catalog, GeoJsonBoundaryProvider, BoundaryLayer | Resolve local data and credits, normalize once, retain split paths for the scene lifetime |
+| Scene and Overlays | Maintain a route, a bounded aircraft trail and a vehicle across ticks |
+| CameraControls and CameraIf | Apply screen-relative movement and tracking with one zoom scale and backend limits |
+| RendererIf and RenderStatistics | Cache one route by value across submissions, count both strokes and report submission health |
+| MapLibre | Own the offscreen context and run loop. The host copies borrowed RGBA into one reusable SDL texture |
+| Globe adapters | Use an OSG embedded graphics window in a current host GL context, or open their own window for benchmarks |
+
+Only CPU geometry crosses the shared interface. The viewer releases renderers
+and textures before their contexts, the window and SDL. The navigation runtime
+outlives the loop. GPU handles stay within one compatible context. Screen-space
+dash distances depend on the camera and are recomputed by the globe renderer.
+
+## Build and runtime boundary
+
+The [shared SDK lifecycle](native-infrastructure.md) separates the networked
+producer, immutable artifacts, offline consumers and viewer deployment.
+The [native globe path](native-qualification.md) records the verified OpenSceneGraph
+manifest in osgEarth's identity. Both use one locked Ninja lifecycle. CMake
+selects the same OSG prefix for EarthForge and the osgEarth consumer probe. Application
+configuration checks content and compiler compatibility before loading vendor
+configuration. A platform or recipe change selects another artifact directory.
+
+ORC tools/map_builder owns PBF processing, tile generation, glyph installation,
+reference assets and the deployment manifest. The EarthForge map-pack adapter
+reads the deployed schema, relocates the approved offline sources and keeps the
+builder's basemap layers. EarthForge supplies the common overlay geometry and
+credits. No navigation service, ORC checkout or container daemon participates
+in the viewer loop.
+
+## Generic scene and runtime map styles
+
+[Entity and style contracts](entities-and-styling.md) describe the independent
+track inventory, legacy adapters, zoom rules and native binding lifetime.
+Generic rendering shares the ordered primitive, picking and seam handling
+paths. Each backend advertises map support by feature and property. The
+application owns theme persistence and chooses when to sample a live feed.
+
+## Retained geographic features
+
+[Shared geography](shared-geography.md) separates attributed immutable
+feature tiles, asynchronous repository ownership and per-view native
+resources. Multiple renderers can retain one snapshot. Dynamic entities and
+the legacy boundary overlay retain their existing independent lifetimes.
+
+## Regional imagery
+
+osgEarth reserves one small world base separately. Each view update gives
+one quarter of the remaining decoded budget to a regional fallback. The
+catalog ranks intersecting regional images by visible overlap, then proximity
+to the requested sampling interval, decoded bytes and stable ID. A gap clears
+the fallback. Detail selection uses the remaining bytes and slots. Layers
+compose from coarse to fine regardless of preparation order.
+
+For images larger than 16 MiB decoded, the catalog also indexes a separate
+2048 × 2048 fallback identity. GDAL generates it only on admission. Source
+metadata stays unchanged even when both versions are resident. Reservations
+remain charged until cancellation or layer retirement completes.
+
+## Independent browser consumer
+
+The [CesiumJS runtime](browser.md) consumes geographic snapshots over
+same-origin HTTP. Its optional Python adapter uses the asset builder's
+read-only catalog, SI state and tile readers. The browser owns Cesium
+resources. Applications own interaction policy and messaging. Neither
+the adapter nor the JavaScript tests participate in native builds.
+
+## Test dependencies
+
+[GoogleTest and GoogleMock](googletest.md) are private to test executables. The production package exports no test framework targets.

@@ -1,0 +1,4 @@
+# vehicle_lon_rad vehicle_lat_rad heading_rad aircraft_lon_rad aircraft_lat_rad altitude_m yaw_rad pitch_rad roll_rad
+-1.8171000 0.8549 1.57 -1.8174000 0.855 1200 1.57 0 0
+-1.8170999 0.8549 1.57 -1.8173995 0.855 1200 1.57 0 0.01
+-1.8170998 0.8549 1.57 -1.8173990 0.855 1200 1.57 0 0.02

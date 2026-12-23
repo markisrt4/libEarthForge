@@ -1,0 +1,21 @@
+schema_version = 1
+language = "cpp"
+
+[native]
+source_roots = ["include", "src", "tests", "apps"]
+
+[native.build]
+source_directory = "."
+directory = "build/forge-ci"
+configuration = "Debug"
+compiler = "gcc"
+jobs = 2
+warnings_as_errors = true
+
+[native.documentation]
+config = "Doxyfile"
+
+[native.matrix]
+compilers = ["gcc", "clang"]
+configurations = ["Debug"]
+sanitizers = ["none"]

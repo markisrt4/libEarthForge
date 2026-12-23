@@ -1,0 +1,5 @@
+<map name="EarthForge online world" type="geocentric">
+    <GDALImage name="NASA Blue Marble">
+        <url>blue-marble.xml</url>
+    </GDALImage>
+</map>

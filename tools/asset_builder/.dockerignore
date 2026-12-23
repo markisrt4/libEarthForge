@@ -1,0 +1,7 @@
+*
+!builder
+!builder/*.py
+!templates
+!templates/*.lua
+!earthforge-assets
+**/__pycache__

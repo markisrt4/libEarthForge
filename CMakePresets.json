@@ -1,0 +1,357 @@
+{
+  "version": 2,
+  "configurePresets": [
+    {
+      "name": "core",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "BUILD_TESTING": "ON",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "EARTHFORGE_ENABLE_GEOJSON": "OFF",
+        "EARTHFORGE_ENABLE_ORC": "OFF",
+        "EARTHFORGE_ENABLE_NAVIGATION": "OFF",
+        "EARTHFORGE_ENABLE_MAPLIBRE": "OFF",
+        "EARTHFORGE_ENABLE_OSGEARTH": "OFF",
+        "EARTHFORGE_ENABLE_CESIUM": "OFF",
+        "EARTHFORGE_BUILD_BENCHMARKS": "OFF",
+        "EARTHFORGE_BUILD_VIEWER": "OFF",
+        "EARTHFORGE_SANITIZER": "none"
+      }
+    },
+    {
+      "name": "extended",
+      "inherits": "core",
+      "cacheVariables": {
+        "EARTHFORGE_ENABLE_GEOJSON": "ON",
+        "EARTHFORGE_ENABLE_ORC": "ON"
+      }
+    },
+    {
+      "name": "navigation",
+      "inherits": "extended",
+      "cacheVariables": {
+        "EARTHFORGE_ENABLE_NAVIGATION": "ON"
+      }
+    },
+    {
+      "name": "release",
+      "inherits": "core",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "geojson",
+      "inherits": "core",
+      "cacheVariables": {
+        "EARTHFORGE_ENABLE_GEOJSON": "ON"
+      }
+    },
+    {
+      "name": "orc",
+      "inherits": "core",
+      "cacheVariables": {
+        "EARTHFORGE_ENABLE_ORC": "ON"
+      }
+    },
+    {
+      "name": "maplibre",
+      "inherits": "release",
+      "cacheVariables": {
+        "EARTHFORGE_ENABLE_MAPLIBRE": "ON",
+        "EARTHFORGE_BUILD_BENCHMARKS": "ON"
+      }
+    },
+    {
+      "name": "osgearth",
+      "inherits": "release",
+      "cacheVariables": {
+        "EARTHFORGE_ENABLE_OSGEARTH": "ON",
+        "EARTHFORGE_BUILD_BENCHMARKS": "ON"
+      }
+    },
+    {
+      "name": "cesium",
+      "inherits": "release",
+      "cacheVariables": {
+        "EARTHFORGE_ENABLE_CESIUM": "ON",
+        "EARTHFORGE_BUILD_BENCHMARKS": "ON"
+      }
+    },
+    {
+      "name": "all",
+      "inherits": "navigation",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "EARTHFORGE_ENABLE_MAPLIBRE": "ON",
+        "EARTHFORGE_ENABLE_OSGEARTH": "ON",
+        "EARTHFORGE_ENABLE_CESIUM": "ON",
+        "EARTHFORGE_BUILD_BENCHMARKS": "ON"
+      }
+    },
+    {
+      "name": "asan",
+      "inherits": "extended",
+      "cacheVariables": {
+        "EARTHFORGE_SANITIZER": "address"
+      }
+    },
+    {
+      "name": "ubsan",
+      "inherits": "extended",
+      "cacheVariables": {
+        "EARTHFORGE_SANITIZER": "undefined"
+      }
+    },
+    {
+      "name": "viewer-maplibre",
+      "inherits": "maplibre",
+      "cacheVariables": {
+        "EARTHFORGE_BUILD_VIEWER": "ON",
+        "EARTHFORGE_ENABLE_NAVIGATION": "ON",
+        "EARTHFORGE_ENABLE_GEOJSON": "ON",
+        "EARTHFORGE_BUILD_BENCHMARKS": "OFF"
+      }
+    },
+    {
+      "name": "viewer-osgearth",
+      "inherits": "osgearth",
+      "cacheVariables": {
+        "EARTHFORGE_BUILD_VIEWER": "ON",
+        "EARTHFORGE_ENABLE_NAVIGATION": "ON",
+        "EARTHFORGE_ENABLE_GEOJSON": "ON",
+        "EARTHFORGE_BUILD_BENCHMARKS": "OFF"
+      }
+    },
+    {
+      "name": "viewer-cesium",
+      "inherits": "cesium",
+      "cacheVariables": {
+        "EARTHFORGE_BUILD_VIEWER": "ON",
+        "EARTHFORGE_ENABLE_NAVIGATION": "ON",
+        "EARTHFORGE_ENABLE_GEOJSON": "ON",
+        "EARTHFORGE_BUILD_BENCHMARKS": "OFF"
+      }
+    },
+    {
+      "name": "viewer-all",
+      "inherits": "all",
+      "cacheVariables": {
+        "EARTHFORGE_BUILD_VIEWER": "ON",
+        "EARTHFORGE_ENABLE_NAVIGATION": "ON",
+        "EARTHFORGE_ENABLE_GEOJSON": "ON",
+        "EARTHFORGE_BUILD_BENCHMARKS": "OFF"
+      }
+    },
+    {
+      "name": "viewer-termux",
+      "inherits": "viewer-maplibre",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "core",
+      "configurePreset": "core",
+      "jobs": 2
+    },
+    {
+      "name": "extended",
+      "configurePreset": "extended",
+      "jobs": 2
+    },
+    {
+      "name": "navigation",
+      "configurePreset": "navigation",
+      "jobs": 2
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "jobs": 2
+    },
+    {
+      "name": "geojson",
+      "configurePreset": "geojson",
+      "jobs": 2
+    },
+    {
+      "name": "orc",
+      "configurePreset": "orc",
+      "jobs": 2
+    },
+    {
+      "name": "maplibre",
+      "configurePreset": "maplibre",
+      "jobs": 2
+    },
+    {
+      "name": "osgearth",
+      "configurePreset": "osgearth",
+      "jobs": 2
+    },
+    {
+      "name": "cesium",
+      "configurePreset": "cesium",
+      "jobs": 2
+    },
+    {
+      "name": "all",
+      "configurePreset": "all",
+      "jobs": 2
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan"
+    },
+    {
+      "name": "ubsan",
+      "configurePreset": "ubsan"
+    },
+    {
+      "name": "viewer-maplibre",
+      "configurePreset": "viewer-maplibre"
+    },
+    {
+      "name": "viewer-osgearth",
+      "configurePreset": "viewer-osgearth"
+    },
+    {
+      "name": "viewer-cesium",
+      "configurePreset": "viewer-cesium"
+    },
+    {
+      "name": "viewer-all",
+      "configurePreset": "viewer-all"
+    },
+    {
+      "name": "viewer-termux",
+      "configurePreset": "viewer-termux"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "core",
+      "configurePreset": "core",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "extended",
+      "configurePreset": "extended",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "navigation",
+      "configurePreset": "navigation",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "geojson",
+      "configurePreset": "geojson",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "orc",
+      "configurePreset": "orc",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "maplibre",
+      "configurePreset": "maplibre",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "osgearth",
+      "configurePreset": "osgearth",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "cesium",
+      "configurePreset": "cesium",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "all",
+      "configurePreset": "all",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "ubsan",
+      "configurePreset": "ubsan",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "viewer-maplibre",
+      "configurePreset": "viewer-maplibre",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "viewer-osgearth",
+      "configurePreset": "viewer-osgearth",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "viewer-cesium",
+      "configurePreset": "viewer-cesium",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "viewer-all",
+      "configurePreset": "viewer-all",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "viewer-termux",
+      "configurePreset": "viewer-termux",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}
