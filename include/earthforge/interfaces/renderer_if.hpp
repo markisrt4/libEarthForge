@@ -2,14 +2,6 @@
 #include "earthforge/interfaces/renderer_types.hpp"
 
 namespace earthforge {
-/// Camera and terrain heights at the eye in WGS84 ellipsoid metres.
-struct SurfaceReadout {
-    double altitude_m;
-    std::optional<double> mesh_m;
-    std::optional<double> source_m;
-    double exaggeration;
-};
-
 /** @brief Synchronous frame submission on the renderer's owning thread.
  * Construct a ready backend with its native context. Destroy it on that
  * thread before releasing host resources. Implementations own and drain
