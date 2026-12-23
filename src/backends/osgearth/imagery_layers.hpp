@@ -28,12 +28,17 @@ class ImageryLayers {
             map_->removeLayer(entry.second.get());
     }
 
+    /** @brief Set visibility of all managed layers and future attachments.
+     * @param visible Requested visibility.
+     */
     void set_visible(bool visible) {
         visible_ = visible;
         for (auto& entry : layers_)
             entry.second->setVisible(visible);
     }
+    /** @brief Inspect requested visibility. @return Current visibility flag. */
     bool visible() const { return visible_; }
+    /** @brief Inspect layer ownership. @return True if any layer is attached. */
     bool attached() const { return !layers_.empty(); }
 
     /** @brief Attach a prepared imagery source.
