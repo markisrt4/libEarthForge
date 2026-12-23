@@ -20,4 +20,8 @@ from ._native import (
     PointerRelease as PointerRelease,
     PointerInput as PointerInput,
     wheel_zoom as wheel_zoom,
+    xinput2_available as xinput2_available,
 )
+
+if xinput2_available:
+    from ._native import XInput2TouchSource as XInput2TouchSource
