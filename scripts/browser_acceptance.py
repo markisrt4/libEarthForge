@@ -47,8 +47,11 @@ def probe(cesium, packs, timeout):
 
             for path in ("/", "/cesium/Cesium.js", "/js/runtime.js"):
                 with get(path) as response:
-                    if not response.read(1):
-                        raise ValueError("empty response: " + path)
+                    count = 0
+                    while chunk := response.read(65536):
+                        count += len(chunk)
+                    if count == 0 or count != int(response.headers["Content-Length"]):
+                        raise ValueError("incomplete response: " + path)
             with get("/scene.json") as response:
                 scene = json.load(response)
             for layer in scene["boundaries"]:
