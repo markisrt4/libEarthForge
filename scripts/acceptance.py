@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+import platform
 import re
 import shutil
 import subprocess
@@ -60,7 +61,7 @@ def offline(build, timeout):
         ("native", ["ctest", "--test-dir", str(build), "--output-on-failure",
                     "--no-tests=error"]),
         ("python", [sys.executable, "-m", "pytest", "-q", "-rs",
-                    "tools/asset_builder/tests", "browser"]),
+                    "tools/asset_builder/tests", "browser", "tests/test_acceptance.py"]),
     ]
     results = [run_step(name, command, timeout) for name, command in steps]
     if shutil.which("node"):
@@ -81,16 +82,28 @@ def benchmark_metrics(output):
     marker = "===== EarthForge benchmark ====="
     if marker not in output:
         return {}
-    lines = output.rsplit(marker, 1)[1].splitlines()
+    lines = output.splitlines()
     metrics = {}
+    in_report = False
     for line in lines:
-        if not line.startswith(("frames=", "process_cpu_s=", "warm_presentation_fps=")):
+        if line == marker:
+            in_report = True
             continue
-        for key, value in re.findall(r"([a-z_]+)=([^\s]+)", line):
+        prefix = ""
+        if line.startswith("EarthForge startup "):
+            prefix = "startup_"
+        elif in_report and line.startswith(("stage_mean_ms ", "warm_processing ",
+                                              "presentation_interval ")):
+            prefix = line.split()[0] + "_"
+        elif not in_report or not line.startswith(
+            ("frames=", "process_cpu_s=", "warm_presentation_fps=")
+        ):
+            continue
+        for key, value in re.findall(r"([a-z_0-9]+)=([^\s]+)", line):
             try:
                 number = float(value)
                 if math.isfinite(number):
-                    metrics[key] = number
+                    metrics[prefix + key] = number
             except ValueError:
                 continue
     return metrics
@@ -120,7 +133,62 @@ def rendering(args, build, configured):
         command.extend(["--scenario", str(args.scenario.resolve())])
     else:
         command.append("--explore")
-    return run_step("rendering", command, args.timeout, benchmark=True)
+    for option, value in (("--map-pack", args.map_pack),
+                          ("--asset-root", args.asset_root)):
+        if value:
+            command.extend([option, str(value.resolve())])
+    if args.shared_geography:
+        command.append("--shared-geography")
+    result = run_step("rendering", command, args.timeout, benchmark=True)
+    if result["status"] == "passed":
+        failures = threshold_failures(result["metrics"], args)
+        if failures:
+            result.update(status="failed", threshold_failures=failures)
+    return result
+
+
+def threshold_failures(metrics, args):
+    failures = []
+    for key, limit, minimum in (
+        ("warm_presentation_fps", args.min_fps, True),
+        ("warm_processing_p99_ms", args.max_p99_ms, False),
+        ("process_peak_rss_kib", None if args.max_rss_mib is None
+         else args.max_rss_mib * 1024, False),
+    ):
+        if limit is None:
+            continue
+        value = metrics.get(key)
+        if value is None or (value < limit if minimum else value > limit):
+            failures.append({"metric": key, "actual": value, "limit": limit,
+                             "comparison": "minimum" if minimum else "maximum"})
+    return failures
+
+
+def validate_assets(args):
+    sys.path.insert(0, str(ROOT / "tools/asset_builder"))
+    try:
+        from builder.catalog import inventory
+        assets = {}
+        for path in (args.map_pack, args.asset_root):
+            if path:
+                found = inventory(path.resolve(), check=args.full_asset_check)
+                if not found:
+                    raise ValueError("No recognized assets")
+                assets[str(path.resolve())] = found
+        return {"name": "assets", "status": "passed", "inventory": assets,
+                "full_check": args.full_asset_check}
+    except Exception as error:
+        return {"name": "assets", "status": "failed", "reason": str(error)}
+
+
+def revision():
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True,
+            stderr=subprocess.DEVNULL, timeout=5,
+        ).strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
 
 
 def main():
@@ -137,14 +205,28 @@ def main():
     parser.add_argument("--latitude", type=float, default=0)
     parser.add_argument("--zoom", type=float, default=2)
     parser.add_argument("--scenario", type=Path)
+    parser.add_argument("--map-pack", type=Path)
+    parser.add_argument("--asset-root", type=Path)
+    parser.add_argument("--shared-geography", action="store_true")
+    parser.add_argument("--full-asset-check", action="store_true")
+    parser.add_argument("--min-fps", type=float)
+    parser.add_argument("--max-p99-ms", type=float)
+    parser.add_argument("--max-rss-mib", type=float)
     args = parser.parse_args()
+    for limit in (args.min_fps, args.max_p99_ms, args.max_rss_mib):
+        if limit is not None and (not math.isfinite(limit) or limit <= 0):
+            parser.error("performance thresholds must be finite and positive")
+    if args.shared_geography and not args.map_pack:
+        parser.error("shared geography requires --map-pack")
+    if args.asset_root and args.backend != "osgearth":
+        parser.error("--asset-root requires osgearth")
     if args.profile == "rendering":
         if not args.backend:
             parser.error("rendering requires --backend")
-        if not (0 < args.seconds < args.timeout and
+        if not (0 < args.seconds <= 300 and args.seconds < args.timeout and
                 1 <= args.width <= 8192 and 1 <= args.height <= 8192 and
-                -180 <= args.longitude <= 180 and -90 <= args.latitude <= 90 and
-                0 <= args.zoom <= 24):
+                -180 <= args.longitude <= 180 and -85 <= args.latitude <= 85 and
+                0 <= args.zoom <= 22):
             parser.error("invalid rendering duration, dimensions or camera")
         if args.scenario and not args.scenario.is_file():
             parser.error("scenario file does not exist")
@@ -153,6 +235,9 @@ def main():
     build = args.build.resolve()
     report = {
         "schema": 1,
+        "revision": revision(),
+        "platform": {"system": platform.system(), "machine": platform.machine(),
+                     "python": platform.python_version()},
         "profile": args.profile,
         "build": str(build),
         "configured_backends": backends(build),
@@ -164,7 +249,10 @@ def main():
     elif args.profile == "offline":
         report["steps"] = offline(build, args.timeout)
     elif args.profile == "rendering":
-        report["steps"] = [rendering(args, build, report["configured_backends"])]
+        if args.map_pack or args.asset_root:
+            report["steps"].append(validate_assets(args))
+        if not any(step["status"] == "failed" for step in report["steps"]):
+            report["steps"].append(rendering(args, build, report["configured_backends"]))
     failed = any(
         step["status"] == "failed"
         or (args.require_all and step["status"] == "skipped")
