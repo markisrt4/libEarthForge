@@ -1,4 +1,6 @@
 #include "earthforge/interfaces/camera_types.hpp"
+#include "earthforge/input/gesture_recognizer.hpp"
+#include "earthforge/input/pointer_input.hpp"
 #include "earthforge/interfaces/renderer_types.hpp"
 #include <pybind11/pybind11.h>
 #include "renderer_bridge.hpp"
@@ -23,6 +25,41 @@ PYBIND11_MODULE(_native, module) {
         .def(py::init<std::uint32_t, std::uint32_t>(), py::arg("width_px"), py::arg("height_px"))
         .def_readwrite("width_px", &Viewport::width_px)
         .def_readwrite("height_px", &Viewport::height_px);
+    py::enum_<PointerPhase>(module, "PointerPhase")
+        .value("DOWN", PointerPhase::down)
+        .value("MOVE", PointerPhase::move)
+        .value("UP", PointerPhase::up)
+        .value("CANCEL", PointerPhase::cancel);
+    py::class_<PointerEvent>(module, "PointerEvent")
+        .def(py::init<std::int64_t, PointerPhase, double, double>(),
+             py::arg("id"), py::arg("phase"), py::arg("x"), py::arg("y"));
+    py::class_<GestureDelta>(module, "GestureDelta")
+        .def_readonly("right", &GestureDelta::right)
+        .def_readonly("up", &GestureDelta::up)
+        .def_readonly("zoom", &GestureDelta::zoom)
+        .def_readonly("rotation", &GestureDelta::rotation)
+        .def_readonly("pitch", &GestureDelta::pitch);
+    py::class_<GestureRecognizer>(module, "GestureRecognizer")
+        .def(py::init<>())
+        .def("update", &GestureRecognizer::update)
+        .def("reset", &GestureRecognizer::reset)
+        .def("contact_count", &GestureRecognizer::contact_count);
+    py::enum_<PointerInput::Release>(module, "PointerRelease")
+        .value("IGNORED", PointerInput::Release::ignored)
+        .value("CLICK", PointerInput::Release::click)
+        .value("ZOOM_IN", PointerInput::Release::zoom_in)
+        .value("ZOOM_OUT", PointerInput::Release::zoom_out);
+    py::class_<PointerInput>(module, "PointerInput")
+        .def(py::init<>())
+        .def("press", &PointerInput::press)
+        .def("move", [](PointerInput& input, double x, double y, py::function pan) {
+            return input.move(x, y, [&](double right, double up) {
+                return pan(right, up).cast<bool>();
+            });
+        })
+        .def("release", &PointerInput::release)
+        .def("reset", [](PointerInput& input) { input = {}; });
+    module.def("wheel_zoom", &wheel_zoom);
     bind_entities(module);
     bind_renderer(module);
     module.def("valid_point", &valid_point);
