@@ -1,5 +1,5 @@
 #include "../../src/backends/osgearth/terrain_layer.hpp"
-#include "../failure.hpp"
+#include <gtest/gtest.h>
 #include <fstream>
 #include <iostream>
 #include <osg/ComputeBoundsVisitor>
@@ -9,9 +9,8 @@
 #include <osgEarth/MapNode>
 #include <osgEarth/TerrainEngineNode>
 
-int main() {
+TEST(NativeRelief, BuildsElevationModel) {
     namespace fs = std::filesystem;
-    using earthforge::test_failure;
     osgEarth::initialize();
     const fs::path fixture = EARTHFORGE_RELIEF_FIXTURE;
     const fs::path root = fixture / "map-packs/peak-terrain-active";
@@ -33,36 +32,28 @@ int main() {
     osg::observer_ptr<earthforge::detail::TerrainLayer> observer(layer.get());
     layer->setCachePolicy(osgEarth::CachePolicy::NO_CACHE);
     layer->set_source(earthforge::open_terrain_pack(root, "peak"));
-    if (layer->open().isError())
-        return test_failure(1);
+    ASSERT_FALSE((layer->open().isError())) << "case 1";
     const osgEarth::TileKey key(10, 1024, 511, layer->getProfile());
     const osgEarth::TileKey outside(10, 1100, 511, layer->getProfile());
-    if (layer->getBestAvailableTileKey(outside).valid())
-        return test_failure(8);
+    ASSERT_FALSE((layer->getBestAvailableTileKey(outside).valid())) << "case 8";
     const auto original = layer->createHeightField(key);
-    if (!original.valid() || std::abs(original.getHeightField()->getHeight(16, 20) - 2400) > 0.01)
-        return test_failure(2);
+    ASSERT_FALSE((!original.valid() || std::abs(original.getHeightField()->getHeight(16, 20) - 2400) > 0.01)) << "case 2";
     const auto revision = layer->getRevision();
     layer->set_scale(5);
     const auto raised = layer->createHeightField(key);
-    if (layer->getRevision() == revision || !raised.valid() ||
+    ASSERT_FALSE((layer->getRevision() == revision || !raised.valid() ||
         std::abs(raised.getHeightField()->getHeight(16, 20) - 12000) > 0.1 ||
-        std::abs(original.getHeightField()->getHeight(16, 20) - 2400) > 0.01)
-        return test_failure(3);
+        std::abs(original.getHeightField()->getHeight(16, 20) - 2400) > 0.01)) << "case 3";
     layer->setVisible(false);
-    if (layer->isOpen())
-        return test_failure(4);
+    ASSERT_FALSE((layer->isOpen())) << "case 4";
     layer->setVisible(true);
-    if (!layer->isOpen())
-        return test_failure(5);
+    ASSERT_FALSE((!layer->isOpen())) << "case 5";
     layer->cancel();
     layer->dirty();
-    if (layer->createHeightField(key).valid())
-        return test_failure(6);
+    ASSERT_FALSE((layer->createHeightField(key).valid())) << "case 6";
     layer->close();
     layer = nullptr;
-    if (observer.valid())
-        return test_failure(7);
+    ASSERT_FALSE((observer.valid())) << "case 7";
 
     // Exercise the map's elevation pool and REX triangles without a window or asynchronous paging.
     osgEarth::MapNode::Options options;
@@ -74,18 +65,15 @@ int main() {
     layer->setCachePolicy(osgEarth::CachePolicy::NO_CACHE);
     layer->set_source(earthforge::discover_terrain(fixture));
     map->getMap()->addLayer(layer.get());
-    if (!map->open() || !map->getTerrain() || !layer->isOpen())
-        return test_failure(9);
+    ASSERT_FALSE((!map->open() || !map->getTerrain() || !layer->isOpen())) << "case 9";
     // The live root mesh must intersect even before the regional LOD pages in.
     double root_hae = 0;
-    if (!map->getTerrain()->getHeight(key.getProfile()->getSRS(), 0.087890625, 0.10986328125,
-                                      nullptr, &root_hae) || !std::isfinite(root_hae))
-        return test_failure(12);
+    ASSERT_FALSE((!map->getTerrain()->getHeight(key.getProfile()->getSRS(), 0.087890625, 0.10986328125,
+                                      nullptr, &root_hae) || !std::isfinite(root_hae))) << "case 12";
     auto* engine = map->getTerrainEngine();
     osg::ref_ptr<osgEarth::TerrainTileModel> model =
         engine->createTileModel(map->getMap(), key, osgEarth::CreateTileManifest{}, nullptr);
-    if (!model || !model->elevation.heightField)
-        return test_failure(10);
+    ASSERT_FALSE((!model || !model->elevation.heightField)) << "case 10";
     osg::ref_ptr<osg::Node> mesh = engine->createStandaloneTile(
         model.get(), osgEarth::TerrainEngineNode::CREATE_TILE_INCLUDE_ALL, key.getLOD(), key);
     double hae = 0;
@@ -104,6 +92,5 @@ int main() {
                   << " min=" << box.xMin() << ',' << box.yMin() << ',' << box.zMin()
                   << " max=" << box.xMax() << ',' << box.yMax() << ',' << box.zMax() << '\n';
     }
-    if (!hit || !std::isfinite(hae) || std::abs(hae - 2400) > 5)
-        return test_failure(11);
+    ASSERT_FALSE((!hit || !std::isfinite(hae) || std::abs(hae - 2400) > 5)) << "case 11";
 }

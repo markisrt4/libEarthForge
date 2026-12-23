@@ -1,3 +1,4 @@
+#include <gtest/gtest.h>
 #include "earthforge/datasets/tile.hpp"
 #include <numbers>
 #include <random>
@@ -12,7 +13,7 @@ static bool exhaustive(const GeographicExtent& coverage, const GeographicExtent&
                 return true;
     return false;
 }
-int main() {
+TEST(TerrainCoverage, MatchesExhaustiveGrid) {
     std::mt19937 engine(42);
     std::uniform_real_distribution<double> coord(-1, 1);
     for (const GeographicExtent mesh :
@@ -21,10 +22,9 @@ int main() {
         for (int i = 0; i < 1000; ++i) {
             double x = coord(engine), y = coord(engine);
             const GeographicExtent coverage{{x, y}, {x + 0.04, y + 0.05}};
-            if (coverage.covers_terrain_sample(mesh) != exhaustive(coverage, mesh))
-                return 1;
+            ASSERT_EQ(coverage.covers_terrain_sample(mesh), exhaustive(coverage, mesh)) << i;
         }
     }
     const GeographicExtent sample{{0, 0}, {0, 0}};
-    return sample.covers_terrain_sample({{-1, -1}, {1, 1}}) ? 0 : 1;
+    EXPECT_TRUE(sample.covers_terrain_sample({{-1, -1}, {1, 1}}));
 }

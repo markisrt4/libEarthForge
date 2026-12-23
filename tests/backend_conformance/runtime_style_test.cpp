@@ -1,7 +1,7 @@
-#include "../failure.hpp"
+#include <gtest/gtest.h>
 #include "runtime_style.hpp"
 
-int main() {
+TEST(RuntimeStyle, AppliesRoadStyle) {
     using namespace earthforge;
     using namespace mbgl::style;
     LineLayer road("primary-roads", "fixture");
@@ -11,21 +11,16 @@ int main() {
     runtime_style::Bindings bindings;
     bindings.bind({&road});
     const auto feature = MapFeature::primary;
-    if (!bindings.support(feature).width || bindings.support(MapFeature::terrain).color)
-        return test_failure(1);
+    ASSERT_FALSE((!bindings.support(feature).width || bindings.support(MapFeature::terrain).color)) << "case 1";
     Theme theme;
     theme.set(feature, {.rgb = 0x183640, .opacity = 0.5});
     theme.set(feature, {.width_px = 2, .visible = false}, 6);
     bindings.apply(theme, 5);
-    if (road.getLineWidth().asConstant() != 6.f || road.getLineOpacity().asConstant() != 0.5f)
-        return test_failure(2);
+    ASSERT_FALSE((road.getLineWidth().asConstant() != 6.f || road.getLineOpacity().asConstant() != 0.5f)) << "case 2";
     bindings.apply(theme, 6);
-    if (road.getLineWidth().asConstant() != 2.f || road.getVisibility() != VisibilityType::None)
-        return test_failure(3);
+    ASSERT_FALSE((road.getLineWidth().asConstant() != 2.f || road.getVisibility() != VisibilityType::None)) << "case 3";
     bindings.apply(theme, 5);
-    if (road.getLineWidth().asConstant() != 6.f || road.getVisibility() != VisibilityType::Visible)
-        return test_failure(4);
+    ASSERT_FALSE((road.getLineWidth().asConstant() != 6.f || road.getVisibility() != VisibilityType::Visible)) << "case 4";
     bindings.apply({}, 5);
-    if (road.getLineOpacity().asConstant() != 0.75f)
-        return test_failure(5);
+    ASSERT_FALSE((road.getLineOpacity().asConstant() != 0.75f)) << "case 5";
 }

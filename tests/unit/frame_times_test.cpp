@@ -1,26 +1,29 @@
-#include "../failure.hpp"
 #include "earthforge/benchmarks/frame_times.hpp"
+#include <gtest/gtest.h>
 #include <array>
 #include <limits>
 #include <stdexcept>
-using namespace earthforge;
-int main() {
+
+class FrameTimesTest : public testing::Test {
+protected:
     std::array<double, 100> samples{};
-    for (unsigned i = 0; i < samples.size(); ++i)
-        samples[i] = 100 - i;
-    auto stats = summarize(samples);
-    if (stats.median_s != 50 || stats.p95_s != 95 || stats.p99_s != 99 || stats.worst_s != 100 ||
-        samples.front() != 100)
-        return earthforge::test_failure(1);
+    void SetUp() override {
+        for (unsigned i = 0; i < samples.size(); ++i)
+            samples[i] = 100 - i;
+    }
+};
+
+TEST_F(FrameTimesTest, SummarizesDescendingSamples) {
+    const auto stats = earthforge::summarize(samples);
+    EXPECT_EQ(stats.median_s, 50);
+    EXPECT_EQ(stats.p95_s, 95);
+    EXPECT_EQ(stats.p99_s, 99);
+    EXPECT_EQ(stats.worst_s, 100);
+    EXPECT_EQ(samples.front(), 100);
+}
+
+TEST_F(FrameTimesTest, RejectsNonfiniteAndEmptySamples) {
     samples.front() = std::numeric_limits<double>::quiet_NaN();
-    try {
-        summarize(samples);
-        return earthforge::test_failure(2);
-    } catch (const std::invalid_argument&) {
-    }
-    try {
-        summarize({});
-        return earthforge::test_failure(3);
-    } catch (const std::invalid_argument&) {
-    }
+    EXPECT_THROW(earthforge::summarize(samples), std::invalid_argument);
+    EXPECT_THROW(earthforge::summarize({}), std::invalid_argument);
 }

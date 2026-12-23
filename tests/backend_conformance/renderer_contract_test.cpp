@@ -1,5 +1,5 @@
 #include "earthforge/geography/feature_model.hpp"
-#include "../failure.hpp"
+#include <gtest/gtest.h>
 #include "earthforge/interfaces/renderer_if.hpp"
 #include "earthforge/layers/boundary_style.hpp"
 #include <limits>
@@ -89,23 +89,19 @@ bool camera_contract(CameraIf& camera) {
 }
 } // namespace
 
-int main() {
+TEST(RendererContract, CapabilitiesAndFrameSubmission) {
     FakeRenderer backend(true);
     RendererIf& renderer = backend;
     auto* camera = renderer.camera();
-    if (!camera || !camera_contract(*camera))
-        return earthforge::test_failure(1);
+    ASSERT_FALSE((!camera || !camera_contract(*camera))) << "case 1";
     const auto before = camera->view();
-    if (camera->set_view({{}, 21, 0, 0}) || camera->view() != before)
-        return earthforge::test_failure(2);
-    if (!invalid([&] { renderer.render({0, 720}); }) ||
-        !invalid([&] { renderer.render({1280, 0}); }) || backend.frames)
-        return earthforge::test_failure(3);
+    ASSERT_FALSE((camera->set_view({{}, 21, 0, 0}) || camera->view() != before)) << "case 2";
+    ASSERT_FALSE((!invalid([&] { renderer.render({0, 720}); }) ||
+        !invalid([&] { renderer.render({1280, 0}); }) || backend.frames)) << "case 3";
 
     const auto limits = camera->limits();
-    if (limits.maximum_zoom_level != 20 || camera->set_view({{0, 1.49}, 8, 0, 0}) ||
-        camera->set_view({{}, 8, 0, 1.2}) || camera->view() != before)
-        return earthforge::test_failure(12);
+    ASSERT_FALSE((limits.maximum_zoom_level != 20 || camera->set_view({{0, 1.49}, 8, 0, 0}) ||
+        camera->set_view({{}, 8, 0, 1.2}) || camera->view() != before)) << "case 12";
     constexpr Viewport size{1280, 720};
     BoundaryLayer layer;
     layer.replace({{{"Outline", BoundaryKind::state, true, {{{0, 0}, {1, 1}}}}}, "Credit"});
@@ -113,73 +109,56 @@ int main() {
     auto shared = std::make_shared<const Geography>(
         std::vector<FeatureLease>{retain_boundaries(layer.snapshot())});
     FakeRenderer other(true);
-    if (limited.set_geography(shared) || !other.set_geography(shared) ||
+    ASSERT_FALSE((limited.set_geography(shared) || !other.set_geography(shared) ||
         !backend.set_geography(shared) || !other.style_support(MapFeature::boundaries).width ||
         !backend.set_geography(nullptr) || backend.style_support(MapFeature::boundaries).color ||
-        !other.style_support(MapFeature::boundaries).color)
-        return test_failure(92);
+        !other.style_support(MapFeature::boundaries).color)) << "case 92";
     Theme unsupported;
     unsupported.set(MapFeature::terrain, {.opacity = 0.2});
-    if (limited.set_theme(unsupported) || !limited.set_theme({}))
-        return test_failure(90);
+    ASSERT_FALSE((limited.set_theme(unsupported) || !limited.set_theme({}))) << "case 90";
     Entities inventory;
     Entity report;
     report.id = "test";
     inventory.update({&report, 1});
-    if (limited.render_entities({128, 128}, inventory))
-        return test_failure(91);
-    if (limited.camera() || limited.render(size, &layer) || limited.frames)
-        return earthforge::test_failure(4);
-    if (!limited.render(size) || limited.frames != 1)
-        return earthforge::test_failure(5);
-    if (!renderer.render(size, &layer) || backend.frames != 1 || backend.size.width_px != 1280 ||
+    ASSERT_FALSE((limited.render_entities({128, 128}, inventory))) << "case 91";
+    ASSERT_FALSE((limited.camera() || limited.render(size, &layer) || limited.frames)) << "case 4";
+    ASSERT_FALSE((!limited.render(size) || limited.frames != 1)) << "case 5";
+    ASSERT_FALSE((!renderer.render(size, &layer) || backend.frames != 1 || backend.size.width_px != 1280 ||
         backend.size.height_px != 720 || backend.credit != "Credit" ||
         backend.strokes.size() != 1 ||
-        backend.strokes.front() != boundary_style(BoundaryKind::state, true))
-        return earthforge::test_failure(6);
+        backend.strokes.front() != boundary_style(BoundaryKind::state, true))) << "case 6";
     BoundaryLayer empty;
-    if (!renderer.render(size, &empty) || !backend.credit.empty() || !backend.strokes.empty() ||
-        camera->view() != before)
-        return earthforge::test_failure(7);
-    if (!renderer.render(size, &layer) || !renderer.render(size) || !backend.credit.empty() ||
-        !backend.strokes.empty())
-        return earthforge::test_failure(8);
+    ASSERT_FALSE((!renderer.render(size, &empty) || !backend.credit.empty() || !backend.strokes.empty() ||
+        camera->view() != before)) << "case 7";
+    ASSERT_FALSE((!renderer.render(size, &layer) || !renderer.render(size) || !backend.credit.empty() ||
+        !backend.strokes.empty())) << "case 8";
     Overlays overlays;
     OverlaySnapshot scene;
     scene.route.points = {{0, 0}, {1, 1}};
     scene.vehicle = VehicleFrame{{0, 0}, 0.0};
     overlays.replace(scene);
-    if (limited.render(size, nullptr, &overlays) || limited.frames != 1)
-        return earthforge::test_failure(9);
-    if (!renderer.render(size, &layer, &overlays) || backend.primitive_count != 3)
-        return earthforge::test_failure(10);
-    if (!renderer.render(size) || backend.primitive_count)
-        return earthforge::test_failure(11);
+    ASSERT_FALSE((limited.render(size, nullptr, &overlays) || limited.frames != 1)) << "case 9";
+    ASSERT_FALSE((!renderer.render(size, &layer, &overlays) || backend.primitive_count != 3)) << "case 10";
+    ASSERT_FALSE((!renderer.render(size) || backend.primitive_count)) << "case 11";
     LayerLayout layout;
     layout.reorder({Layer::route, Layer::boundaries, Layer::vehicle, Layer::aircraft, Layer::pois});
-    if (!renderer.render(size, &layer, &overlays, layout) || backend.boundary_slot != 2)
-        return earthforge::test_failure(13);
+    ASSERT_FALSE((!renderer.render(size, &layer, &overlays, layout) || backend.boundary_slot != 2)) << "case 13";
     const auto stats = renderer.statistics();
-    if (stats.health != RenderHealth::submitted || stats.vertices != 7 ||
+    ASSERT_FALSE((stats.health != RenderHealth::submitted || stats.vertices != 7 ||
         stats.geometry_bytes != 7 * sizeof(GeographicPoint) || stats.failed != 2 ||
         stats.submitted != backend.frames || limited.statistics().rejected != 3 ||
-        stats.longest_frame_s < stats.last_frame_s)
-        return earthforge::test_failure(14);
+        stats.longest_frame_s < stats.last_frame_s)) << "case 14";
     layout.show(Layer::boundaries, false);
-    if (!renderer.render(size, &layer, &overlays, layout) || !backend.credit.empty())
-        return earthforge::test_failure(15);
+    ASSERT_FALSE((!renderer.render(size, &layer, &overlays, layout) || !backend.credit.empty())) << "case 15";
     scene.route.points = {{3, 0}, {-3, 0}};
     overlays.replace(scene);
     for (int repeat = 0; repeat < 2; ++repeat) {
-        if (!renderer.render(size, nullptr, &overlays) || backend.primitive_count != 5 ||
-            renderer.statistics().vertices != 9)
-            return earthforge::test_failure(16);
+        ASSERT_FALSE((!renderer.render(size, nullptr, &overlays) || backend.primitive_count != 5 ||
+            renderer.statistics().vertices != 9)) << "case 16";
     }
     scene.route.points = {{0, 0}, {1, 0}};
     overlays.replace(scene);
-    if (!renderer.render(size, nullptr, &overlays) || backend.primitive_count != 3 ||
-        renderer.statistics().vertices != 5)
-        return earthforge::test_failure(17);
-    if (ground_metres_per_pixel({{}, 1, 0, 0}) != ground_metres_per_pixel({{}, 0, 0, 0}) / 2)
-        return earthforge::test_failure(18);
+    ASSERT_FALSE((!renderer.render(size, nullptr, &overlays) || backend.primitive_count != 3 ||
+        renderer.statistics().vertices != 5)) << "case 17";
+    ASSERT_FALSE((ground_metres_per_pixel({{}, 1, 0, 0}) != ground_metres_per_pixel({{}, 0, 0, 0}) / 2)) << "case 18";
 }

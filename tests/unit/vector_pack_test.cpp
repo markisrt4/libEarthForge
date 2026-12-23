@@ -1,6 +1,6 @@
 #include "../fixtures/vector.hpp"
 #include "../../apps/earthforge-viewer/feature_stream.hpp"
-#include "../failure.hpp"
+#include <gtest/gtest.h>
 #include "earthforge/datasets/vector_pack.hpp"
 #include <algorithm>
 #include <atomic>
@@ -65,24 +65,21 @@ struct Children final : VectorTileProviderIf {
     }
 };
 } // namespace
-int main() {
+TEST(VectorPack, ReadsAndValidatesTiles) {
     namespace fs = std::filesystem;
     const fs::path dir(EARTHFORGE_VECTOR_FIXTURE);
     fs::create_directories(dir);
     const auto path = dir / "synthetic.mbtiles";
     sqlite3* db = nullptr;
-    if (sqlite3_open(path.string().c_str(), &db) != SQLITE_OK)
-        return test_failure(1);
+    ASSERT_FALSE((sqlite3_open(path.string().c_str(), &db) != SQLITE_OK)) << "case 1";
     std::unique_ptr<sqlite3, decltype(&sqlite3_close)> owner(db, sqlite3_close);
-    if (sqlite3_exec(db,
+    ASSERT_FALSE((sqlite3_exec(db,
                      "CREATE TABLE IF NOT EXISTS tiles(zoom_level,tile_column,tile_row,tile_data);"
                      "DELETE FROM tiles;",
-                     nullptr, nullptr, nullptr) != SQLITE_OK)
-        return test_failure(2);
+                     nullptr, nullptr, nullptr) != SQLITE_OK)) << "case 2";
     sqlite3_stmt* stmt = nullptr;
-    if (sqlite3_prepare_v2(db, "INSERT INTO tiles VALUES (2,1,3,?)", -1, &stmt, nullptr) !=
-        SQLITE_OK)
-        return test_failure(3);
+    ASSERT_FALSE((sqlite3_prepare_v2(db, "INSERT INTO tiles VALUES (2,1,3,?)", -1, &stmt, nullptr) !=
+        SQLITE_OK)) << "case 3";
     const auto bytes = motorway();
     sqlite3_bind_blob(stmt, 1, bytes.data(), static_cast<int>(bytes.size()), SQLITE_TRANSIENT);
     const auto status = sqlite3_step(stmt);
@@ -101,25 +98,21 @@ int main() {
                       field(18, std::string{24, 3} +
                                     field(34, std::string{9, 0, 0, 18, 0, 2, 2, 0, 15})))};
     for (std::size_t i = 0; i < samples.size(); ++i) {
-        if (sqlite3_prepare_v2(db, "INSERT INTO tiles VALUES (4,?,15,?)", -1, &stmt, nullptr) !=
-            SQLITE_OK)
-            return test_failure(8);
+        ASSERT_FALSE((sqlite3_prepare_v2(db, "INSERT INTO tiles VALUES (4,?,15,?)", -1, &stmt, nullptr) !=
+            SQLITE_OK)) << "case 8";
         sqlite3_bind_int(stmt, 1, static_cast<int>(i));
         sqlite3_bind_blob(stmt, 2, samples[i].data(), static_cast<int>(samples[i].size()),
                           SQLITE_TRANSIENT);
         const int inserted = sqlite3_step(stmt);
         sqlite3_finalize(stmt);
-        if (inserted != SQLITE_DONE)
-            return test_failure(9);
+        ASSERT_FALSE((inserted != SQLITE_DONE)) << "case 9";
     }
-    if (sqlite3_exec(db,
+    ASSERT_FALSE((sqlite3_exec(db,
                      "INSERT INTO tiles SELECT 4,15,15,tile_data FROM tiles "
                      "WHERE zoom_level=4 AND tile_column=5",
-                     nullptr, nullptr, nullptr) != SQLITE_OK)
-        return test_failure(19);
+                     nullptr, nullptr, nullptr) != SQLITE_OK)) << "case 19";
     owner.reset();
-    if (status != SQLITE_DONE)
-        return test_failure(4);
+    ASSERT_FALSE((status != SQLITE_DONE)) << "case 4";
     const auto modified = fs::last_write_time(path);
     // Instantiate the viewer revision path with the platform's actual file clock.
     {
@@ -131,77 +124,66 @@ int main() {
     auto source =
         open_vector_pack(path, "test", "1", "Credit", false, true, {timing, false, false});
     auto tile = source->load({2, 1, 0}, {});
-    if (!tile || tile->content.size() != 1 || tile->content[0].style() != MapFeature::freeway ||
+    ASSERT_FALSE((!tile || tile->content.size() != 1 || tile->content[0].style() != MapFeature::freeway ||
         !tile->extent.contains(tile->content[0].paths.front().front()) ||
         source->load({2, 1, 3}, {}) || timing->last.status != VectorStatus::missing ||
-        fs::last_write_time(path) != modified)
-        return test_failure(5);
+        fs::last_write_time(path) != modified)) << "case 5";
     std::stop_source stop;
     stop.request_stop();
-    if (source->load({4, 0, 0}, stop.get_token()) || timing->last.status != VectorStatus::cancelled)
-        return test_failure(10);
+    ASSERT_FALSE((source->load({4, 0, 0}, stop.get_token()) || timing->last.status != VectorStatus::cancelled)) << "case 10";
     for (unsigned x : {2U, 3U, 4U, 6U, 7U}) {
         try {
             source->load({4, x, 0}, {});
-            return test_failure(11);
+            FAIL() << "case 11";
         } catch (const std::runtime_error& error) {
             const auto expected = x == 6 ? VectorStatus::unsupported : VectorStatus::malformed;
-            if (!std::string_view(error.what()).starts_with("dataset=test/1/") ||
-                timing->last.status != expected || timing->last.reason.empty())
-                return test_failure(12);
+            ASSERT_FALSE((!std::string_view(error.what()).starts_with("dataset=test/1/") ||
+                timing->last.status != expected || timing->last.reason.empty())) << "case 12";
         }
     }
     auto compressed = source->load({4, 0, 0}, {});
     auto empty = source->load({4, 1, 0}, {});
-    if (!compressed || compressed->content.size() != 1 ||
+    ASSERT_FALSE((!compressed || compressed->content.size() != 1 ||
         compressed->content.front().attributes.at("class") != "motorway" || !empty ||
         !empty->content.empty() || timing->last.status != VectorStatus::empty ||
-        timing->last.compression != "gzip")
-        return test_failure(13);
+        timing->last.compression != "gzip")) << "case 13";
     auto seam = source->load({4, 15, 0}, {});
-    if (!seam || seam->content.size() != 4 ||
+    ASSERT_FALSE((!seam || seam->content.size() != 4 ||
         seam->content[2].paths[0].back().longitude_rad != std::numbers::pi ||
-        timing->last.status != VectorStatus::decoded)
-        return test_failure(18);
+        timing->last.status != VectorStatus::decoded)) << "case 18";
     auto points =
         open_vector_pack(path, "test", "1", "Credit", false, true, VectorOptions::for_queries());
     auto multi = points->load({4, 5, 0}, {});
-    if (!multi || multi->content.size() != 6)
-        return test_failure(14);
+    ASSERT_FALSE((!multi || multi->content.size() != 6)) << "case 14";
     const auto& rows = multi->content;
     const auto& building = std::get<BuildingFeature>(rows[0].data);
-    if (building.height_m != 20 || building.minimum_height_m != 3 || rows[0].paths.size() != 2 ||
+    ASSERT_FALSE((building.height_m != 20 || building.minimum_height_m != 3 || rows[0].paths.size() != 2 ||
         rows[1].paths.size() != 1 || rows[0].paths[0].front() != rows[0].paths[0].back() ||
         rows[2].paths[0].front().longitude_rad != multi->extent.southwest.longitude_rad ||
         rows[2].paths[0].back().longitude_rad != multi->extent.northeast.longitude_rad ||
         rows[4].paths[0].size() != 1 ||
         std::abs(rows[5].paths[0].front().latitude_rad -
-                 std::atan(std::sinh(std::numbers::pi * 0.9375))) > 1e-13)
-        return test_failure(15);
+                 std::atan(std::sinh(std::numbers::pi * 0.9375))) > 1e-13)) << "case 15";
     Geography scene({retain(*multi)});
     const auto pois = scene.nearby({rows[5].paths.front().front(), 2e7, 5, "cafe", "ONE"});
-    if (pois.size() != 1 || pois.front().distance_m != 0 ||
+    ASSERT_FALSE((pois.size() != 1 || pois.front().distance_m != 0 ||
         pois.front().feature().id != rows[5].id ||
         pois.front().feature().attributes.at("mvt_id") != "42" ||
-        pois.front().tile->attribution != "Credit")
-        return test_failure(30);
+        pois.front().tile->attribution != "Credit")) << "case 30";
     auto position = [](double x, double y) {
         return GeographicPoint{std::numbers::pi * (2 * (5 + x / 32) / 16 - 1),
                                std::atan(std::sinh(std::numbers::pi * (1 - 2 * y / 512)))};
     };
-    if (!scene.containing(position(6, 6), 15).empty() ||
-        scene.containing(position(12, 12), 15).size() != 1)
-        return test_failure(16);
-    if (!scene.nearby({position(6, 6), 1, 2, "buildings"}).empty() ||
-        scene.nearby({position(12, 12), 0, 2, "buildings"}).size() != 1)
-        return test_failure(31);
+    ASSERT_FALSE((!scene.containing(position(6, 6), 15).empty() ||
+        scene.containing(position(12, 12), 15).size() != 1)) << "case 16";
+    ASSERT_FALSE((!scene.nearby({position(6, 6), 1, 2, "buildings"}).empty() ||
+        scene.nearby({position(12, 12), 0, 2, "buildings"}).size() != 1)) << "case 31";
 #ifdef EARTHFORGE_GDAL_REFERENCE
     auto oracle = open_vector_pack(path, "test", "1", "Credit", false, true, {{}, false, true});
     for (TileKey key : {TileKey{2, 1, 0}, TileKey{4, 0, 0}, TileKey{4, 5, 0}}) {
         auto native = source->load(key, {});
         auto reference = oracle->load(key, {});
-        if (!native || !reference || !parity(*native, *reference))
-            return test_failure(17);
+        ASSERT_FALSE((!native || !reference || !parity(*native, *reference))) << "case 17";
     }
 #endif
     auto child = std::make_unique<Children>();
@@ -210,11 +192,9 @@ int main() {
     fs::remove(cache / "earthforge-corridor-3-2-1.json");
     auto corridors = generalized_corridors(std::move(child), cache);
     auto result = corridors->load({3, 2, 1}, {});
-    if (!result || result->content.size() != 4 ||
-        result->content.front().paths.front().size() != 2 || count->loads != 4)
-        return test_failure(6);
+    ASSERT_FALSE((!result || result->content.size() != 4 ||
+        result->content.front().paths.front().size() != 2 || count->loads != 4)) << "case 6";
     auto cached = corridors->load({3, 2, 1}, {});
-    if (!cached || cached->content.size() != 4 || count->loads != 4 ||
-        cached->content.front().paths != result->content.front().paths)
-        return test_failure(7);
+    ASSERT_FALSE((!cached || cached->content.size() != 4 || count->loads != 4 ||
+        cached->content.front().paths != result->content.front().paths)) << "case 7";
 }

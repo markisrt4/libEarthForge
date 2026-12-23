@@ -1,4 +1,4 @@
-#include "../failure.hpp"
+#include <gtest/gtest.h>
 #include "earthforge/camera/camera_controls.hpp"
 #include "earthforge/scene/scene.hpp"
 #include <cmath>
@@ -28,28 +28,21 @@ struct Fixture final : BoundaryProviderIf {
     }
 };
 } // namespace
-int main() {
+TEST(Scene, ControlsAndBoundaries) {
     Scene scene;
     Fixture fixture;
     scene.load_boundaries(fixture);
     fixture.credit.clear();
-    try {
-        scene.load_boundaries(fixture);
-        return earthforge::test_failure(1);
-    } catch (const std::invalid_argument&) {
-    }
-    if (scene.boundaries().snapshot().attribution != "Synthetic attribution")
-        return earthforge::test_failure(2);
+    ASSERT_THROW(scene.load_boundaries(fixture), std::invalid_argument) << "case 1";
+    ASSERT_FALSE((scene.boundaries().snapshot().attribution != "Synthetic attribution")) << "case 2";
     auto project = [](GeographicPoint point, double) -> std::optional<ScreenPoint> {
         return ScreenPoint{100 * point.longitude_rad, 100 * point.latitude_rad};
     };
-    if (scene.pick({0, 0}, project) || !scene.pick({310, 0}, project) ||
-        !scene.pick({-310, 0}, project))
-        return earthforge::test_failure(13);
+    ASSERT_FALSE((scene.pick({0, 0}, project) || !scene.pick({310, 0}, project) ||
+        !scene.pick({-310, 0}, project))) << "case 13";
     scene.clear_boundaries();
-    if (!scene.boundaries().snapshot().regions.empty() ||
-        !scene.boundaries().snapshot().attribution.empty())
-        return earthforge::test_failure(3);
+    ASSERT_FALSE((!scene.boundaries().snapshot().regions.empty() ||
+        !scene.boundaries().snapshot().attribution.empty())) << "case 3";
 
     constexpr double pi = std::numbers::pi;
     TestCamera camera;
@@ -67,11 +60,9 @@ int main() {
     target.position = {0.1, 0.2};
     scene.entities().update({&target, 1});
     controls.track_entity(target.id);
-    if (!controls.advance_entities(scene.entities()) || camera.pose.center != target.position)
-        return test_failure(13);
+    ASSERT_FALSE((!controls.advance_entities(scene.entities()) || camera.pose.center != target.position)) << "case 13";
     scene.entities().remove(target.id);
-    if (!controls.advance_entities(scene.entities()) || camera.pose.center != target.position)
-        return test_failure(14);
+    ASSERT_FALSE((!controls.advance_entities(scene.entities()) || camera.pose.center != target.position)) << "case 14";
     OverlaySnapshot state;
     state.vehicle = VehicleFrame{{0.2, 0.1}, {}};
     Aircraft plane{};
@@ -80,33 +71,21 @@ int main() {
     state.aircraft.push_back(plane);
     controls.track_aircraft(plane.icao);
     controls.camera_update(true);
-    if (!controls.advance(state) || camera.pose.center != plane.position)
-        return earthforge::test_failure(4);
-    if (!controls.orbit(pi / 2) || !controls.tilt(pi) || camera.pose.pitch_rad != pi / 3 ||
-        camera.pose.center != plane.position || camera.pose.zoom_level != 8)
-        return earthforge::test_failure(5);
+    ASSERT_FALSE((!controls.advance(state) || camera.pose.center != plane.position)) << "case 4";
+    ASSERT_FALSE((!controls.orbit(pi / 2) || !controls.tilt(pi) || camera.pose.pitch_rad != pi / 3 ||
+        camera.pose.center != plane.position || camera.pose.zoom_level != 8)) << "case 5";
     state.aircraft.clear();
-    if (!controls.advance(state) || camera.pose.center != plane.position)
-        return earthforge::test_failure(6);
+    ASSERT_FALSE((!controls.advance(state) || camera.pose.center != plane.position)) << "case 6";
     camera.reject = true;
-    if (controls.pan(0, 25))
-        return earthforge::test_failure(7);
+    ASSERT_FALSE((controls.pan(0, 25))) << "case 7";
     camera.reject = false;
     plane.position = {-1, 0};
     state.aircraft.push_back(plane);
-    if (!controls.advance(state) || camera.pose.center != plane.position)
-        return earthforge::test_failure(8);
-    if (!controls.pan(0, 25))
-        return earthforge::test_failure(9);
+    ASSERT_FALSE((!controls.advance(state) || camera.pose.center != plane.position)) << "case 8";
+    ASSERT_TRUE(controls.pan(0, 25)) << "case 9";
     controls.camera_update(true);
-    if (!controls.advance(state) || camera.pose.center != GeographicPoint{0.5, 0.5})
-        return earthforge::test_failure(10);
+    ASSERT_FALSE((!controls.advance(state) || camera.pose.center != GeographicPoint{0.5, 0.5})) << "case 10";
     controls.follow_vehicle();
-    if (!controls.advance(state) || camera.pose.center != state.vehicle->position)
-        return earthforge::test_failure(11);
-    try {
-        controls.tilt(std::numeric_limits<double>::infinity());
-        return earthforge::test_failure(12);
-    } catch (const std::invalid_argument&) {
-    }
+    ASSERT_FALSE((!controls.advance(state) || camera.pose.center != state.vehicle->position)) << "case 11";
+    ASSERT_THROW(controls.tilt(std::numeric_limits<double>::infinity()), std::invalid_argument) << "case 12";
 }

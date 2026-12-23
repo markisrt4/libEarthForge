@@ -1,11 +1,11 @@
-#include "../failure.hpp"
+#include <gtest/gtest.h>
 #include "earthforge/datasets/catalog.hpp"
 #include "earthforge/scene/overlay_primitives.hpp"
 #include "earthforge/scene/overlays.hpp"
 #include <limits>
 #include <stdexcept>
 using namespace earthforge;
-int main() {
+TEST(Overlays, SnapshotAndCatalog) {
     Overlays layer;
     OverlaySnapshot scene;
     scene.route.points = {{0, 0}, {1, 1}};
@@ -14,36 +14,26 @@ int main() {
     scene.pois.push_back({"A", "Station", "fuel", {}});
     scene.aircraft.push_back({"abc", "Flight", {}});
     layer.replace(scene);
-    if (layer.snapshot().route.maneuver || !layer.hover("A") || layer.hover("B"))
-        return earthforge::test_failure(1);
-    if (aircraft_scale(scene.aircraft.front()) != 0.583333 || poi_color("fuel") != 0xf15a16)
-        return earthforge::test_failure(2);
+    ASSERT_FALSE((layer.snapshot().route.maneuver || !layer.hover("A") || layer.hover("B"))) << "case 1";
+    ASSERT_FALSE((aircraft_scale(scene.aircraft.front()) != 0.583333 || poi_color("fuel") != 0xf15a16)) << "case 2";
     layer.hover("A");
     const auto primitives = overlay_primitives(layer);
-    if (primitives.size() != 4 || primitives[0].size_px != 9 || primitives[1].rgb != 0x35bfff ||
-        primitives[2].size_px != 25 || primitives[3].vertices.size() != 1)
-        return earthforge::test_failure(8);
+    ASSERT_FALSE((primitives.size() != 4 || primitives[0].size_px != 9 || primitives[1].rgb != 0x35bfff ||
+        primitives[2].size_px != 25 || primitives[3].vertices.size() != 1)) << "case 8";
     scene.aircraft.front().heading_rad = std::numeric_limits<double>::infinity();
-    try {
-        layer.replace(scene);
-        return earthforge::test_failure(3);
-    } catch (const std::invalid_argument&) {
-    }
-    if (layer.hovered() != "A")
-        return earthforge::test_failure(4);
+    ASSERT_THROW(layer.replace(scene), std::invalid_argument) << "case 3";
+    ASSERT_FALSE((layer.hovered() != "A")) << "case 4";
     layer.replace({});
-    if (!layer.hovered().empty())
-        return earthforge::test_failure(5);
+    ASSERT_FALSE((!layer.hovered().empty())) << "case 5";
     const std::filesystem::path file = __FILE__;
     Catalog catalog(file.parent_path(), {{"b", "fixture", DatasetKind::style, file.filename()},
                                          {"a", "fixture", DatasetKind::style, file.filename()}});
-    if (catalog.preferred(DatasetKind::terrain) ||
-        catalog.preferred(DatasetKind::style) != &catalog.at("a"))
-        return earthforge::test_failure(6);
+    ASSERT_FALSE((catalog.preferred(DatasetKind::terrain) ||
+        catalog.preferred(DatasetKind::style) != &catalog.at("a"))) << "case 6";
     try {
         Catalog rejected(file.parent_path(),
                          {{"escape", "fixture", DatasetKind::style, "../../CMakeLists.txt"}});
-        return earthforge::test_failure(7);
+        FAIL() << "case 7";
     } catch (const std::invalid_argument&) {
     }
 }
