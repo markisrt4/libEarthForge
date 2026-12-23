@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>EarthForge offline globe</title>
+<link rel="stylesheet" href="/cesium/Widgets/widgets.css">
+<style>
+  html,body,#map {width:100%;height:100%;margin:0;background:#101c25}
+  output {position:absolute;top:1rem;left:1rem;color:white;background:#152331df;padding:.6rem;font:14px system-ui}
+</style>
+<div id="map"></div>
+<output>Loading local globe…</output>
+<script>window.CESIUM_BASE_URL='/cesium/'</script>
+<script src="/cesium/Cesium.js"></script>
+<script src="/js/reference_globe_layer.js"></script>
+<script src="/js/local_imagery_layers.js"></script>
+<script src="/js/local_imagery_pyramids.js"></script>
+<script src="/js/local_terrain.js"></script>
+<script src="/js/camera_controls.js"></script>
+<script src="/js/local_buildings.js"></script>
+<script src="/js/local_map_tiles.js"></script>
+<script src="/js/road_overlay.js"></script>
+<script src="/js/boundary_overlay.js"></script>
+<script src="/js/follow.js"></script>
+<script src="/js/runtime.js"></script>
+<script type="module">
+  const status = document.querySelector('output');
+  const report = message => status.textContent = String(message);
+  try {
+    const scene = await (await fetch('/scene.json')).json();
+    const app = await EarthForge.create('map',Cesium,scene,{onStatus:report,onError:report});
+    const area = scene.map_tiles?.coverage ?? scene.imagery_layers[0] ?? scene.imagery_pyramids[0]
+      ?? scene.terrain?.tiles?.[0] ?? (scene.terrain?.west_rad != null ? scene.terrain : null);
+    if (area) {
+      app.viewer.camera.setView({destination:Cesium.Rectangle.fromRadians(
+        area.west_rad,area.south_rad,area.east_rad,area.north_rad)});
+      app.buildings?.update();
+    } else if (scene.boundaries[0]?.url==='/data/square.geojson') {
+      const centre = Math.PI/360;
+      app.viewer.camera.setView({destination:Cesium.Cartesian3.fromRadians(centre,centre,220000)});
+      app.follow({label:'Synthetic square'})({longitude_rad:centre,latitude_rad:centre},false);
+    }
+    if (status.textContent.startsWith('Loading')) report('EarthForge · Offline');
+    addEventListener('pagehide',event=>{if(!event.persisted)app.destroy();});
+  } catch (error) { report(error); }
+</script>
+</html>
