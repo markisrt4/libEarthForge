@@ -13,7 +13,8 @@ int main() {
     namespace fs = std::filesystem;
     using earthforge::test_failure;
     osgEarth::initialize();
-    const fs::path root = "fixtures/peak/map-packs/peak-terrain-active";
+    const fs::path fixture = EARTHFORGE_RELIEF_FIXTURE;
+    const fs::path root = fixture / "map-packs/peak-terrain-active";
     fs::create_directories(root);
     // Global-geodetic LOD 10, tile (1024,511). North-biased summit catches row inversion.
     std::ofstream(root / "manifest.json")
@@ -71,7 +72,7 @@ int main() {
     osg::ref_ptr<osgEarth::MapNode> map = new osgEarth::MapNode(options);
     layer = new earthforge::detail::TerrainLayer;
     layer->setCachePolicy(osgEarth::CachePolicy::NO_CACHE);
-    layer->set_source(earthforge::discover_terrain("fixtures/peak"));
+    layer->set_source(earthforge::discover_terrain(fixture));
     map->getMap()->addLayer(layer.get());
     if (!map->open() || !map->getTerrain() || !layer->isOpen())
         return test_failure(9);
