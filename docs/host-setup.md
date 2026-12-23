@@ -1,5 +1,7 @@
 # Host setup
 
+See [native test provisioning](googletest.md) for the test-only archive and offline cache.
+
 Use [container provisioning](native-infrastructure.md) by default. These optional
 host instructions require prior explicit approval for every system change.
 Ubuntu 24.04 is the baseline. The scripts support apt-based Debian and Ubuntu

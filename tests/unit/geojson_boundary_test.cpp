@@ -1,8 +1,8 @@
-#include "../failure.hpp"
 #include "../fixtures/boundary.hpp"
 #include "earthforge/datasets/geojson_boundary_provider.hpp"
 #include "earthforge/layers/boundary_layer.hpp"
 #include <fstream>
+#include <gtest/gtest.h>
 #include <numbers>
 #include <stdexcept>
 #include <utility>
@@ -22,7 +22,7 @@ bool rejected(BoundaryDocuments documents) {
 }
 } // namespace
 
-int main() {
+TEST(GeojsonBoundary, ImportsAndRejectsInvalidGeometry) {
     auto data = boundaries();
     GeoJsonBoundaryProvider provider(data);
     BoundaryLayer layer;
@@ -30,71 +30,62 @@ int main() {
     constexpr double pi = std::numbers::pi;
     Geography states({retain_states(data)});
     const auto first = states.containing({pi / 360, pi / 360}, 8);
-    if (first.size() != 1 || first.front().feature().attributes.at("GEOID") != "01" ||
-        states.containing({pi / 180, pi / 360}, 8).size() != 2 ||
-        !geographic_draws(states, {}, 8).empty())
-        return test_failure(50);
+    ASSERT_FALSE((first.size() != 1 || first.front().feature().attributes.at("GEOID") != "01" ||
+                  states.containing({pi / 180, pi / 360}, 8).size() != 2 ||
+                  !geographic_draws(states, {}, 8).empty()))
+        << "case 50";
     // Preserve the exact source coordinates at ingress. The display layer must
     // then draw one meridian between opposite poles, never a world-wide diagonal.
-    if (decoded.regions.at(0).paths != std::vector<Polyline>{{{-pi, pi / 2}, {pi, -pi / 2}}})
-        return earthforge::test_failure(19);
+    ASSERT_FALSE(
+        (decoded.regions.at(0).paths != std::vector<Polyline>{{{-pi, pi / 2}, {pi, -pi / 2}}}))
+        << "case 19";
     layer.replace(std::move(decoded));
     const auto& groups = layer.snapshot().regions;
-    if (groups.size() != 5 || layer.snapshot().attribution != data.attribution)
-        return earthforge::test_failure(1);
-    if (groups[0].kind != BoundaryKind::country ||
-        groups[0].paths != std::vector<Polyline>{{{-pi, pi / 2}, {-pi, -pi / 2}}})
-        return earthforge::test_failure(2);
-    if (groups[1].kind != BoundaryKind::disputed || groups[1].paths.size() != 2)
-        return earthforge::test_failure(3);
-    if (groups[2].kind != BoundaryKind::state || groups[2].paths.size() != 49)
-        return earthforge::test_failure(4);
-    if (!groups[3].emphasized || groups[3].name != "Michigan" || groups[3].paths.size() != 1 ||
-        groups[3].paths.front().size() != 5)
-        return earthforge::test_failure(5);
-    if (groups[4].name != "Canadian province and territory boundaries" ||
-        groups[4].paths.front().back().latitude_rad <= pi / 3)
-        return earthforge::test_failure(6);
+    ASSERT_FALSE((groups.size() != 5 || layer.snapshot().attribution != data.attribution))
+        << "case 1";
+    ASSERT_FALSE((groups[0].kind != BoundaryKind::country ||
+                  groups[0].paths != std::vector<Polyline>{{{-pi, pi / 2}, {-pi, -pi / 2}}}))
+        << "case 2";
+    ASSERT_FALSE((groups[1].kind != BoundaryKind::disputed || groups[1].paths.size() != 2))
+        << "case 3";
+    ASSERT_FALSE((groups[2].kind != BoundaryKind::state || groups[2].paths.size() != 49))
+        << "case 4";
+    ASSERT_FALSE((!groups[3].emphasized || groups[3].name != "Michigan" ||
+                  groups[3].paths.size() != 1 || groups[3].paths.front().size() != 5))
+        << "case 5";
+    ASSERT_FALSE((groups[4].name != "Canadian province and territory boundaries" ||
+                  groups[4].paths.front().back().latitude_rad <= pi / 3))
+        << "case 6";
     data.emphasis.reset();
-    if (GeoJsonBoundaryProvider(data).load().regions.size() != 4)
-        return earthforge::test_failure(7);
+    ASSERT_FALSE((GeoJsonBoundaryProvider(data).load().regions.size() != 4)) << "case 7";
     data.emphasis = StateEmphasis{"99", "Unknown"};
-    if (!rejected(data))
-        return earthforge::test_failure(8);
+    ASSERT_TRUE(rejected(data)) << "case 8";
     for (const auto* bad : {"91", "1e999", "true", "null", "NaN"}) {
         data = boundaries();
         data.countries.replace(data.countries.find("90"), 2, bad);
-        if (!rejected(data))
-            return earthforge::test_failure(9);
+        ASSERT_TRUE(rejected(data)) << "case 9";
     }
     data = boundaries();
     data.states.replace(data.states.find("\"01\""), 4, "\"02\"");
-    if (!rejected(data))
-        return earthforge::test_failure(10);
+    ASSERT_TRUE(rejected(data)) << "case 10";
     data = boundaries();
     data.provinces = R"({"type":"FeatureCollection","features":[]})";
-    if (!rejected(data))
-        return earthforge::test_failure(11);
+    ASSERT_TRUE(rejected(data)) << "case 11";
     data = boundaries();
     data.attribution.clear();
-    if (!rejected(data))
-        return earthforge::test_failure(12);
+    ASSERT_TRUE(rejected(data)) << "case 12";
     data = boundaries();
     data.states.replace(data.states.find("Polygon"), 7, "Point");
-    if (!rejected(data))
-        return earthforge::test_failure(13);
+    ASSERT_TRUE(rejected(data)) << "case 13";
     data = boundaries();
     data.countries.insert(1, R"("crs":{"properties":{"name":"EPSG:3857"}},)");
-    if (!rejected(data))
-        return earthforge::test_failure(14);
+    ASSERT_TRUE(rejected(data)) << "case 14";
     data = boundaries();
     data.states.replace(data.states.find("[0,0]]"), 6, "[0,1]]");
-    if (!rejected(data))
-        return earthforge::test_failure(15);
+    ASSERT_TRUE(rejected(data)) << "case 15";
     data = boundaries();
     data.attribution.assign(241, 'X');
-    if (!rejected(data))
-        return earthforge::test_failure(16);
+    ASSERT_TRUE(rejected(data)) << "case 16";
     data = boundaries();
     const auto root = std::filesystem::path(EARTHFORGE_FIXTURE_DIR);
     std::filesystem::create_directories(root);
@@ -108,13 +99,10 @@ int main() {
     GeoJsonBoundaryProvider local(
         read_boundary_documents(catalog, "us", "world", "ca", data.emphasis));
     const auto snapshot = local.load();
-    if (snapshot.attribution != "Census · Natural Earth" || snapshot.regions.size() != 5)
-        return earthforge::test_failure(17);
-    try {
-        read_boundary_documents(catalog, "style", "world", "ca");
-        return earthforge::test_failure(18);
-    } catch (const std::invalid_argument&) {
-    }
+    ASSERT_FALSE((snapshot.attribution != "Census · Natural Earth" || snapshot.regions.size() != 5))
+        << "case 17";
+    ASSERT_THROW(read_boundary_documents(catalog, "style", "world", "ca"), std::invalid_argument)
+        << "case 18";
     constexpr auto kind = DatasetKind::boundaries;
     Catalog bundled(EARTHFORGE_BOUNDARIES,
                     {{"states", "Census", kind, "us_state_boundaries.geojson"},
@@ -122,7 +110,7 @@ int main() {
                      {"ca", "Natural Earth", kind, "ca_province_territory_boundaries.geojson"}});
     GeoJsonBoundaryProvider offline(read_boundary_documents(bundled, "states", "world", "ca"));
     layer.replace(offline.load());
-    if (layer.snapshot().regions.size() != 4 ||
-        layer.snapshot().attribution != "Census · Natural Earth")
-        return earthforge::test_failure(20);
+    ASSERT_FALSE((layer.snapshot().regions.size() != 4 ||
+                  layer.snapshot().attribution != "Census · Natural Earth"))
+        << "case 20";
 }

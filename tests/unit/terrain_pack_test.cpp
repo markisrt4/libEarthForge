@@ -1,18 +1,17 @@
-#include "../failure.hpp"
 #include "../fixtures/locations.hpp"
 #include "../fixtures/terrain.hpp"
 #include "earthforge/datasets/terrain_pack.hpp"
 #include <cmath>
 #include <fstream>
+#include <gtest/gtest.h>
 #include <numbers>
 
-int main() {
+TEST(TerrainPack, DiscoversAndSamplesRelief) {
     namespace fs = std::filesystem;
-    const fs::path root = "fixtures/relief";
+    const fs::path root = EARTHFORGE_RELIEF_ROOT;
     earthforge::fixtures::write_terrain(root);
     auto unconverted = earthforge::open_terrain_pack(root, "sample");
-    if (unconverted->load({0, 0, 0}))
-        return earthforge::test_failure(1);
+    ASSERT_FALSE((unconverted->load({0, 0, 0}))) << "case 1";
     auto provider =
         earthforge::open_terrain_pack(root, "sample",
                                       [](std::string_view datum, earthforge::GeographicPoint,
@@ -22,33 +21,31 @@ int main() {
                                           return value + 2;
                                       });
     auto coarse = provider->load({0, 0, 0});
-    if (!coarse || coarse->attribution != "Test" ||
-        std::abs(coarse->content.elevations_m[544] - 17) > 1e-9)
-        return earthforge::test_failure(2);
+    ASSERT_FALSE((!coarse || coarse->attribution != "Test" ||
+                  std::abs(coarse->content.elevations_m[544] - 17) > 1e-9))
+        << "case 2";
     auto fine = provider->load({1, 0, 0});
-    if (!fine || fine->content.elevations_m.front() != 44)
-        return earthforge::test_failure(3);
+    ASSERT_FALSE((!fine || fine->content.elevations_m.front() != 44)) << "case 3";
     for (const auto& site : earthforge::fixtures::locations()) {
         const auto tile = provider->load(site.key);
         if (!tile || tile->content.elevations_m.size() != 33 * 33 ||
             std::abs(tile->content.elevations_m[544] - 44) > 1e-9) {
             std::cerr << site.id << '\n';
-            return earthforge::test_failure(12);
+            FAIL() << "case 12";
         }
     }
     std::stop_source cancelled;
     cancelled.request_stop();
-    if (provider->load({1, 0, 0}, cancelled.get_token()))
-        return earthforge::test_failure(4);
+    ASSERT_FALSE((provider->load({1, 0, 0}, cancelled.get_token()))) << "case 4";
 
     using earthforge::approximate_relief_height;
     constexpr std::string_view unresolved =
         "USGS 3DEP source datum unresolved; relative relief, not ellipsoid heights";
     constexpr std::string_view navd = "North American Vertical Datum of 1988 (NAVD 88)";
-    if (approximate_relief_height(unresolved, {}, 300) != 300 ||
-        approximate_relief_height(navd, {}, 120) != 120 ||
-        approximate_relief_height("unknown", {}, 120))
-        return earthforge::test_failure(9);
+    ASSERT_FALSE((approximate_relief_height(unresolved, {}, 300) != 300 ||
+                  approximate_relief_height(navd, {}, 120) != 120 ||
+                  approximate_relief_height("unknown", {}, 120)))
+        << "case 9";
 
     const auto regional = root / "regional";
     for (const auto* name : {"west-terrain-active", "east-terrain-active"}) {
@@ -66,18 +63,17 @@ int main() {
     auto mosaic = earthforge::discover_terrain(regional);
     const earthforge::GeographicExtent across{{-rad, 0}, {rad, 2 * rad}};
     auto merged = mosaic->load_extent(across, 8);
-    if (!merged || merged->attribution != "East | West" || merged->content.columns != 33 ||
-        merged->content.rows != 33)
-        return earthforge::test_failure(5);
+    ASSERT_FALSE((!merged || merged->attribution != "East | West" ||
+                  merged->content.columns != 33 || merged->content.rows != 33))
+        << "case 5";
     const auto& h = merged->content.elevations_m;
-    if (std::abs(h.front() - 110) > 1e-8 || std::abs(h[32] - 130) > 1e-8 ||
-        std::abs(h[544] - 100) > 1e-8 || std::abs(h.back() - 90) > 1e-8)
-        return earthforge::test_failure(6);
-    if (mosaic->load_extent({{-3 * rad, 0}, {rad, 2 * rad}}, 8) ||
-        mosaic->load_extent(across, 8, cancelled.get_token()))
-        return earthforge::test_failure(7);
-    if (mosaic->source_attribution() != "East | West")
-        return earthforge::test_failure(8);
+    ASSERT_FALSE((std::abs(h.front() - 110) > 1e-8 || std::abs(h[32] - 130) > 1e-8 ||
+                  std::abs(h[544] - 100) > 1e-8 || std::abs(h.back() - 90) > 1e-8))
+        << "case 6";
+    ASSERT_FALSE((mosaic->load_extent({{-3 * rad, 0}, {rad, 2 * rad}}, 8) ||
+                  mosaic->load_extent(across, 8, cancelled.get_token())))
+        << "case 7";
+    ASSERT_FALSE((mosaic->source_attribution() != "East | West")) << "case 8";
     // Different tile reference heights must not introduce an artificial seam.
     for (const auto* name : {"west-terrain-active", "east-terrain-active"}) {
         const bool west = std::string_view(name).starts_with("west");
@@ -87,10 +83,8 @@ int main() {
             << R"(,"heights_m":)" << (west ? "[100,120,60,80]" : "[120,140,80,100]") << "}";
     }
     auto strict = earthforge::discover_terrain(regional);
-    if (strict->load_extent(across, 8))
-        return earthforge::test_failure(10);
+    ASSERT_FALSE((strict->load_extent(across, 8))) << "case 10";
     auto visual = earthforge::discover_terrain(regional, approximate_relief_height);
     auto relief = visual->load_extent(across, 8);
-    if (!relief || relief->content.elevations_m != h)
-        return earthforge::test_failure(11);
+    ASSERT_FALSE((!relief || relief->content.elevations_m != h)) << "case 11";
 }

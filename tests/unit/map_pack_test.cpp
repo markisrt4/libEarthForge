@@ -1,11 +1,11 @@
-#include "../failure.hpp"
 #include "earthforge/datasets/map_pack.hpp"
 #include <fstream>
+#include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 
 int main(int argc, char** argv) {
-    if (argc == 2) {
+    if (argc == 2 && argv[1][0] != '-') {
         const auto pack = earthforge::open_map_pack(argv[1]);
         const auto style = nlohmann::json::parse(pack.style);
         if (pack.assets.size() != 2 || pack.regional_credit != "Test" ||
@@ -17,9 +17,14 @@ int main(int argc, char** argv) {
                 nlohmann::json::parse(
                     std::ifstream(std::filesystem::path(argv[1]) / "maps/styles/local.json"))
                     .at("layers"))
-            return earthforge::test_failure(23);
+            return 23;
         return 0;
     }
+    testing::InitGoogleTest(&argc, argv);
+    return RUN_ALL_TESTS();
+}
+
+TEST(MapPack, ResolvesAssetsAndRejectsInvalidPacks) {
     namespace fs = std::filesystem;
     const fs::path root(EARTHFORGE_PACK_FIXTURE);
     const auto maps = root / "maps";
@@ -46,61 +51,50 @@ int main(int argc, char** argv) {
     const auto original = Json::parse(std::ifstream(maps / "styles/openroadcode.json"));
     const auto pack = earthforge::open_map_pack(root);
     const auto shared = earthforge::open_map_pack(root, true);
-    if (pack.assets.size() != 2 || pack.assets[0].path != pack.regional ||
-        pack.assets[1].path != pack.national ||
-        pack.assets[0].kind != earthforge::DatasetKind::vector ||
-        pack.assets[0].stored_bytes != 16 || pack.assets[0].decoded_bytes != 0)
-        return earthforge::test_failure(16);
-    if (shared.regional.empty() || shared.national.empty() ||
-        shared.style.find("primary-roads") != std::string::npos ||
-        shared.style.find("national-motorways") != std::string::npos)
-        return earthforge::test_failure(6);
-    if (pack.boundaries != fs::canonical(maps / "boundaries") ||
-        pack.style.find("mbtiles://") == std::string::npos ||
-        pack.style.find("keep") == std::string::npos ||
-        pack.style.find("discard") != std::string::npos)
-        return earthforge::test_failure(1);
+    ASSERT_FALSE((pack.assets.size() != 2 || pack.assets[0].path != pack.regional ||
+                  pack.assets[1].path != pack.national ||
+                  pack.assets[0].kind != earthforge::DatasetKind::vector ||
+                  pack.assets[0].stored_bytes != 16 || pack.assets[0].decoded_bytes != 0))
+        << "case 16";
+    ASSERT_FALSE((shared.regional.empty() || shared.national.empty() ||
+                  shared.style.find("primary-roads") != std::string::npos ||
+                  shared.style.find("national-motorways") != std::string::npos))
+        << "case 6";
+    ASSERT_FALSE((pack.boundaries != fs::canonical(maps / "boundaries") ||
+                  pack.style.find("mbtiles://") == std::string::npos ||
+                  pack.style.find("keep") == std::string::npos ||
+                  pack.style.find("discard") != std::string::npos))
+        << "case 1";
     const auto layers = Json::parse(pack.style).at("layers");
-    if (layers.at(1).at("minzoom") != 2 ||
-        layers.at(1).at("paint") != original.at("layers").at(2).at("paint") ||
-        layers.at(2).at("paint").at("line-opacity") != 0.76 ||
-        layers.at(3).at("paint").at("line-opacity").at(4) != 0.24 ||
-        original != Json::parse(std::ifstream(maps / "styles/openroadcode.json")))
-        return earthforge::test_failure(5);
+    ASSERT_FALSE((layers.at(1).at("minzoom") != 2 ||
+                  layers.at(1).at("paint") != original.at("layers").at(2).at("paint") ||
+                  layers.at(2).at("paint").at("line-opacity") != 0.76 ||
+                  layers.at(3).at("paint").at("line-opacity").at(4) != 0.24 ||
+                  original != Json::parse(std::ifstream(maps / "styles/openroadcode.json"))))
+        << "case 5";
     fs::remove(maps / "vector/us-freeways.mbtiles");
-    try {
-        earthforge::open_map_pack(root);
-        return earthforge::test_failure(3);
-    } catch (const fs::filesystem_error&) {
-    }
+    ASSERT_THROW(earthforge::open_map_pack(root), fs::filesystem_error) << "case 3";
     std::ofstream(maps / "styles/openroadcode.json") << R"({
         "version":8,"sources":{"openroad":{"type":"vector"}},
         "layers":[{"id":"keep","source":"openroad"}]})";
     const auto regional = earthforge::open_map_pack(root);
-    if (regional.style.find("openroadcode.mbtiles") == std::string::npos ||
-        regional.style.find("us-freeways.mbtiles") != std::string::npos)
-        return earthforge::test_failure(4);
+    ASSERT_FALSE((regional.style.find("openroadcode.mbtiles") == std::string::npos ||
+                  regional.style.find("us-freeways.mbtiles") != std::string::npos))
+        << "case 4";
     std::ofstream(maps / "vector/openroadcode.mbtiles") << "truncated";
-    try {
-        earthforge::open_map_pack(root);
-        return earthforge::test_failure(2);
-    } catch (const std::invalid_argument&) {
-    }
+    ASSERT_THROW(earthforge::open_map_pack(root), std::invalid_argument) << "case 2";
     fs::remove(root / "build-manifest.json");
     std::ofstream(maps / "vector/openroadcode.mbtiles").write("SQLite format 3\0", 16);
     std::ofstream(root / "earthforge.json") << R"({
         "schema":1,"inputs":{"config":{"type":"vector","attribution":"Fixture"}},
         "artifacts":{"maps/vector/openroadcode.mbtiles":{"size":16}}})";
     const auto standalone = earthforge::open_map_pack(root, true);
-    if (standalone.regional != regional.regional || standalone.regional_credit != "Fixture" ||
-        !standalone.boundaries.empty() || !standalone.style.empty())
-        return earthforge::test_failure(7);
+    ASSERT_FALSE((standalone.regional != regional.regional ||
+                  standalone.regional_credit != "Fixture" || !standalone.boundaries.empty() ||
+                  !standalone.style.empty()))
+        << "case 7";
     std::ofstream(maps / "vector/openroadcode.mbtiles") << "truncated";
-    try {
-        earthforge::open_map_pack(root, true);
-        return earthforge::test_failure(8);
-    } catch (const std::invalid_argument&) {
-    }
+    ASSERT_THROW(earthforge::open_map_pack(root, true), std::invalid_argument) << "case 8";
     const auto custom = root / "custom";
     fs::create_directories(custom);
     std::ofstream(custom / "region.mbtiles").write("SQLite format 3\0", 16);
@@ -113,16 +107,17 @@ int main(int argc, char** argv) {
     auto write_manifest = [&] { std::ofstream(root / "earthforge.json") << manifest.dump(); };
     write_manifest();
     const auto generic = earthforge::open_map_pack(root, true);
-    if (generic.regional != fs::canonical(custom / "region.mbtiles") ||
-        generic.regional_credit != "Synthetic")
-        return earthforge::test_failure(9);
-    if (generic.assets.size() != 1 || generic.assets[0].id != "synthetic-vector" ||
-        generic.assets[0].path != generic.regional ||
-        generic.assets[0].attribution != "Synthetic" || generic.assets[0].format != "mvt-mbtiles" ||
-        generic.assets[0].license != "Synthetic fixture license" ||
-        generic.assets[0].stored_bytes != 16 || generic.assets[0].decoded_bytes != 0 ||
-        generic.assets[0].sha256 != std::string(64, 'a'))
-        return earthforge::test_failure(17);
+    ASSERT_FALSE((generic.regional != fs::canonical(custom / "region.mbtiles") ||
+                  generic.regional_credit != "Synthetic"))
+        << "case 9";
+    ASSERT_FALSE((generic.assets.size() != 1 || generic.assets[0].id != "synthetic-vector" ||
+                  generic.assets[0].path != generic.regional ||
+                  generic.assets[0].attribution != "Synthetic" ||
+                  generic.assets[0].format != "mvt-mbtiles" ||
+                  generic.assets[0].license != "Synthetic fixture license" ||
+                  generic.assets[0].stored_bytes != 16 || generic.assets[0].decoded_bytes != 0 ||
+                  generic.assets[0].sha256 != std::string(64, 'a')))
+        << "case 17";
     auto rejects = [&] {
         write_manifest();
         try {
@@ -133,26 +128,20 @@ int main(int argc, char** argv) {
         return false;
     };
     manifest["artifacts"]["custom/region.mbtiles"]["size"] = 15;
-    if (!rejects())
-        return earthforge::test_failure(10);
+    ASSERT_TRUE(rejects()) << "case 10";
     manifest["artifacts"]["custom/region.mbtiles"]["size"] = 16;
     std::ofstream(custom / "second.mbtiles").write("SQLite format 3\0", 16);
     manifest["artifacts"]["custom/second.mbtiles"] = {{"size", 16}};
-    if (!rejects())
-        return earthforge::test_failure(11);
+    ASSERT_TRUE(rejects()) << "case 11";
     manifest["artifacts"] = {{"custom/../custom/region.mbtiles", {{"size", 16}}}};
-    if (!rejects())
-        return earthforge::test_failure(12);
+    ASSERT_TRUE(rejects()) << "case 12";
     manifest["artifacts"] = {{(custom / "region.mbtiles").string(), {{"size", 16}}}};
-    if (!rejects())
-        return earthforge::test_failure(13);
+    ASSERT_TRUE(rejects()) << "case 13";
     manifest["artifacts"] = Json::object();
-    if (!rejects())
-        return earthforge::test_failure(14);
+    ASSERT_TRUE(rejects()) << "case 14";
     manifest["artifacts"] = {{"custom/region.mbtiles", {{"size", 16}}}};
     manifest["inputs"]["config"]["attribution"] = " ";
-    if (!rejects())
-        return earthforge::test_failure(15);
+    ASSERT_TRUE(rejects()) << "case 15";
 
     manifest["inputs"]["config"]["attribution"] = "Synthetic";
     manifest["inputs"]["config"]["style"] = "custom/style.json";
@@ -175,29 +164,26 @@ int main(int argc, char** argv) {
     write_style();
     const auto styled = earthforge::open_map_pack(root, true);
     const auto resolved = Json::parse(styled.style);
-    if (styled.assets.size() != 2 || styled.assets[1].license != generic.assets[0].license ||
-        resolved.at("sources").at("arbitrary-base").at("url") !=
-            "mbtiles://" + generic.regional.string() ||
-        resolved.at("sources").at("reference").at("data") !=
-            "file://" + fs::canonical(custom / "reference.geojson").string())
-        return earthforge::test_failure(18);
+    ASSERT_FALSE((styled.assets.size() != 2 ||
+                  styled.assets[1].license != generic.assets[0].license ||
+                  resolved.at("sources").at("arbitrary-base").at("url") !=
+                      "mbtiles://" + generic.regional.string() ||
+                  resolved.at("sources").at("reference").at("data") !=
+                      "file://" + fs::canonical(custom / "reference.geojson").string()))
+        << "case 18";
     style["layers"][0]["source"] = "unknown";
     write_style();
-    if (!rejects())
-        return earthforge::test_failure(19);
+    ASSERT_TRUE(rejects()) << "case 19";
     style["layers"][0]["source"] = "arbitrary-base";
     style["sources"]["arbitrary-base"]["url"] = "https://example.org/tiles";
     write_style();
-    if (!rejects())
-        return earthforge::test_failure(20);
+    ASSERT_TRUE(rejects()) << "case 20";
     style["sources"]["arbitrary-base"]["url"] = "custom/region.mbtiles";
     style["sprite"] = "https://example.org/sprite";
     write_style();
-    if (!rejects())
-        return earthforge::test_failure(21);
+    ASSERT_TRUE(rejects()) << "case 21";
     style.erase("sprite");
     style["sources"]["reference"]["data"] = "custom/../custom/reference.geojson";
     write_style();
-    if (!rejects())
-        return earthforge::test_failure(22);
+    ASSERT_TRUE(rejects()) << "case 22";
 }

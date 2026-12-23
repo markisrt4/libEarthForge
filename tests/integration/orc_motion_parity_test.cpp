@@ -1,17 +1,17 @@
 // The reference implementation is included from an unmodified OpenRoadCode checkout.
-#include "../failure.hpp"
 #include "earthforge/camera/navigation_runtime.hpp"
 #include <cmath>
+#include <gtest/gtest.h>
 #include <iostream>
 #include <numbers>
 #include <vehicle_motion.hpp>
 
-int main() {
+TEST(OrcMotionParity, MatchesReferenceTrajectory) {
     std::string error;
     auto runtime = earthforge::NavigationRuntime::start(error);
     if (!runtime) {
         std::cerr << error << '\n';
-        return earthforge::test_failure(1);
+        FAIL() << "case 1";
     }
     orc::VehicleMotion reference;
     earthforge::VehicleMotion port(earthforge::navigation_math());
@@ -50,30 +50,23 @@ int main() {
     };
     update(179.9999, 359, 30, true, 0);
     for (int i = 1; i <= 60; ++i)
-        if (!matches(i / 60.0))
-            return earthforge::test_failure(2);
+        ASSERT_TRUE(matches(i / 60.0)) << "case 2";
     update(-179.9998, 1, 1.5, true, 1);
     for (int i = 0; i <= 120; ++i)
-        if (!matches(1 + i / 60.0))
-            return earthforge::test_failure(3);
+        ASSERT_TRUE(matches(1 + i / 60.0)) << "case 3";
     update(1, 90, 1.49, true, 4);
-    if (!matches(4) || !matches(6))
-        return earthforge::test_failure(4);
+    ASSERT_FALSE((!matches(4) || !matches(6))) << "case 4";
     update(2, 120, 20, false, 7);
-    if (!matches(8))
-        return earthforge::test_failure(5);
+    ASSERT_TRUE(matches(8)) << "case 5";
     reference.update(79, -15, {}, 270, 40, true, 9);
     port.update({{-15 * rad, 79 * rad}, {}}, 270 * rad, 40, true, 9);
     for (double t : {9.0, 9.001, 9.15, 9.4})
-        if (!matches(t))
-            return earthforge::test_failure(6);
+        ASSERT_TRUE(matches(t)) << "case 6";
     reference.update(79, -15.0005, 355, {}, 40, true, 9.4);
     port.update({{-15.0005 * rad, 79 * rad}, 355 * rad}, {}, 40, true, 9.4);
-    if (!matches(9.4) || !matches(9.45))
-        return earthforge::test_failure(7);
+    ASSERT_FALSE((!matches(9.4) || !matches(9.45))) << "case 7";
     reference.update(79, -15.0006, 5, 45, {}, true, 9.46);
     port.update({{-15.0006 * rad, 79 * rad}, 5 * rad}, 45 * rad, {}, true, 9.46);
     for (double t : {9.46, 9.5, 9.95, 10.96, 15.0})
-        if (!matches(t))
-            return earthforge::test_failure(8);
+        ASSERT_TRUE(matches(t)) << "case 8";
 }

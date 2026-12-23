@@ -213,3 +213,7 @@ same-origin HTTP. Its optional Python adapter uses the asset builder's
 read-only catalog, SI state and tile readers. The browser owns Cesium
 resources. Applications own interaction policy and messaging. Neither
 the adapter nor the JavaScript tests participate in native builds.
+
+## Test dependencies
+
+[GoogleTest and GoogleMock](googletest.md) are private to test executables. The production package exports no test framework targets.

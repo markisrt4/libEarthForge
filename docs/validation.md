@@ -1,6 +1,6 @@
 # Maintainer validation
 
-Use the checkout containing the migration commits on feature/orc-component-migration.
+Use the checkout containing the migration commits on feature/googletest-migration.
 If synchronizing a separate clone, stop when a merge is in progress. The
 following commands assume the commits are already present locally or published
 to that branch. A fetch cannot retrieve unpublished commits.
@@ -10,11 +10,13 @@ if git rev-parse -q --verify MERGE_HEAD; then
     echo "Resolve the current merge before synchronizing."
 else
     git fetch origin &&
-    git switch feature/orc-component-migration &&
+    git switch feature/googletest-migration &&
     git pull --ff-only &&
     git log -1 --oneline
 fi
 ```
+
+See the [GoogleTest inventory and offline setup](googletest.md) before configuring locally.
 
 ## Container jobs
 

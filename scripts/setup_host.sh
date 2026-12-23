@@ -2,7 +2,33 @@
 # SPDX-License-Identifier: MIT
 set -euo pipefail
 
+provision_googletest() (
+    source "$(dirname "${BASH_SOURCE[0]}")/../dependencies.env"
+    cache=${EARTHFORGE_TEST_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/earthforge}
+    if [[ -n ${FORGE_CONTAINER_PROFILE:-} ]]; then cache=/opt/forge; fi
+    archive="$cache/googletest-$GOOGLETEST_VERSION.tar.gz"
+    verify() {
+        printf '%s  %s\n' "$GOOGLETEST_SHA256" "$1" | sha256sum --check -
+    }
+    if [[ -f $archive ]]; then
+        verify "$archive"
+        exit
+    fi
+    mkdir -p "$cache"
+    tmp=$(mktemp "$archive.XXXXXX")
+    trap 'rm -f "$tmp"' EXIT
+    curl -fsSL --retry 3 "https://codeload.github.com/google/googletest/tar.gz/refs/tags/v$GOOGLETEST_VERSION" -o "$tmp"
+    verify "$tmp"
+    mv "$tmp" "$archive"
+)
+
+if [[ $# == 1 && $1 == --googletest ]]; then
+    provision_googletest
+    exit
+fi
+
 usage() {
+    printf "%s\n" "Test sources only: scripts/setup_native.sh --googletest"
     printf '%s\n' 'Usage: scripts/setup_host.sh [--core] [--xinput2] [--extended] [--navigation] [--maplibre] [--openscenegraph] [--osgearth] [--cesium] [--quality] [--all] [--print] [--install]'
 }
 packages=(build-essential cmake git pkg-config ca-certificates curl)
@@ -67,6 +93,7 @@ else
     fi
 fi
 mapfile -t packages < <(printf '%s\n' "${packages[@]}" | sort -u)
+echo 'Test sources: pinned GoogleTest and GoogleMock'
 printf 'Host packages:\n'
 printf '  %s\n' "${packages[@]}"
 if (( print_only || !approved )); then
@@ -83,6 +110,7 @@ if (( termux )); then
     if (( globe )); then
         "$PREFIX/bin/python3" -I -c 'from PIL import features; assert features.check("libtiff") and features.check("webp")'
     fi
+    provision_googletest
     exit 0
 fi
 if ! command -v apt-get >/dev/null || [[ -n "${TERMUX_VERSION:-}" || "${PREFIX:-}" == */com.termux/files/usr ]]; then
@@ -107,4 +135,5 @@ for package in "${packages[@]}"; do
     [[ "$(dpkg-query -W -f='${Status}' "$package")" == "install ok installed" ]] ||
         { echo "Host dependency missing: $package" >&2; exit 1; }
 done
+provision_googletest
 printf 'Host package setup complete.\n'
