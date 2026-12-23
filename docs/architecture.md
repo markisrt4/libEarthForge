@@ -205,3 +205,11 @@ For images larger than 16 MiB decoded, the catalog also indexes a separate
 2048 × 2048 fallback identity. GDAL generates it only on admission. Source
 metadata stays unchanged even when both versions are resident. Reservations
 remain charged until cancellation or layer retirement completes.
+
+## Independent browser consumer
+
+The [CesiumJS runtime](browser.md) consumes geographic snapshots over
+same-origin HTTP. Its optional Python adapter uses the asset builder's
+read-only catalog, SI state and tile readers. The browser owns Cesium
+resources. Applications own interaction policy and messaging. Neither
+the adapter nor the JavaScript tests participate in native builds.
