@@ -15,19 +15,19 @@ enum class PointerPhase { down, move, up, cancel };
 
 /// One contact event in logical window coordinates.
 struct PointerEvent {
-    std::int64_t id; ///< Contact identity.
+    std::int64_t id;    ///< Contact identity.
     PointerPhase phase; ///< Lifecycle transition.
-    double x; ///< Horizontal coordinate, positive right.
-    double y; ///< Vertical coordinate, positive down.
+    double x;           ///< Horizontal coordinate, positive right.
+    double y;           ///< Vertical coordinate, positive down.
 };
 
 /// Relative gesture in logical window units; rotation is clockwise radians.
 struct GestureDelta {
-    double right = 0; ///< Camera translation right in logical units.
-    double up = 0; ///< Camera translation up in logical units.
-    double zoom = 0; ///< Logarithmic zoom-level change.
+    double right = 0;    ///< Camera translation right in logical units.
+    double up = 0;       ///< Camera translation up in logical units.
+    double zoom = 0;     ///< Logarithmic zoom-level change.
     double rotation = 0; ///< Clockwise twist in radians.
-    double pitch = 0; ///< Relative pitch in radians; upward swipe increases pitch.
+    double pitch = 0;    ///< Relative pitch in radians; upward swipe increases pitch.
 };
 
 /// Recognize translation, pinch and twist without a renderer or window system.

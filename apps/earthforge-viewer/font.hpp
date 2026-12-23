@@ -13,9 +13,9 @@
 namespace earthforge {
 /** @brief Rasterized panel label in RGBA pixel format. */
 struct Label {
-    int width = 0; ///< Raster width in pixels.
+    int width = 0;                    ///< Raster width in pixels.
     static constexpr int height = 24; ///< Fixed raster height.
-    std::vector<unsigned char> rgba; ///< Packed RGBA pixels.
+    std::vector<unsigned char> rgba;  ///< Packed RGBA pixels.
 };
 
 /** @brief Own FreeType resources and cache rasterized panel labels. */

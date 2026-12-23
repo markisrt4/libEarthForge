@@ -6,10 +6,11 @@
 namespace earthforge::detail {
 /// Optional terrain integration callbacks for the globe renderer.
 struct TerrainHooks {
-    std::function<Surface(GeographicPoint, unsigned)> sample; ///< Query terrain at a point and detail level.
+    std::function<Surface(GeographicPoint, unsigned)>
+        sample;                                 ///< Query terrain at a point and detail level.
     std::function<TerrainPresentation()> state; ///< Inspect terrain presentation state.
-    std::function<void(double)> change; ///< Change terrain exaggeration.
-    std::function<void()> cancel; ///< Cancel outstanding terrain work.
+    std::function<void(double)> change;         ///< Change terrain exaggeration.
+    std::function<void()> cancel;               ///< Cancel outstanding terrain work.
 };
 /** @brief Convert geodetic coordinates and ellipsoid height to Earth-centered metres. */
 using Project = osg::Vec3d (*)(GeographicPoint, double height_m);

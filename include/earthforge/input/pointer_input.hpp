@@ -11,13 +11,13 @@ struct PointerInput {
     /// Release classification for click and double-click handling.
     enum class Release { ignored, click, zoom_in, zoom_out };
 
-    bool down = false; ///< Active press.
-    bool dragged = false; ///< Movement occurred during press.
-    bool reported = false; ///< Accepted pan already reported.
-    double x = 0; ///< Latest horizontal coordinate.
-    double y = 0; ///< Latest vertical coordinate.
-    double click_x = 0; ///< Previous click horizontal coordinate.
-    double click_y = 0; ///< Previous click vertical coordinate.
+    bool down = false;                ///< Active press.
+    bool dragged = false;             ///< Movement occurred during press.
+    bool reported = false;            ///< Accepted pan already reported.
+    double x = 0;                     ///< Latest horizontal coordinate.
+    double y = 0;                     ///< Latest vertical coordinate.
+    double click_x = 0;               ///< Previous click horizontal coordinate.
+    double click_y = 0;               ///< Previous click vertical coordinate.
     std::optional<double> last_click; ///< Previous click time in seconds.
 
     /** @brief Begin tracking a press.

@@ -5,11 +5,11 @@ namespace earthforge::fixtures {
 /// Independent samples from an equatorial fix at t=0 on the native 6378137 m sphere.
 /// Offset = signed travel / radius times (1 - exp(-age_s / 0.25)), capped at 1.5 s.
 struct MotionReference {
-    const char* id; ///< Fixture identifier.
-    double longitude_rad; ///< Initial longitude in radians.
-    double course_rad; ///< Travel course in radians.
-    double speed_m_s; ///< Travel speed in metres per second.
-    double time_s; ///< Elapsed time in seconds.
+    const char* id;                ///< Fixture identifier.
+    double longitude_rad;          ///< Initial longitude in radians.
+    double course_rad;             ///< Travel course in radians.
+    double speed_m_s;              ///< Travel speed in metres per second.
+    double time_s;                 ///< Elapsed time in seconds.
     double expected_longitude_rad; ///< Expected longitude in radians.
 };
 

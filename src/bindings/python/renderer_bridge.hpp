@@ -16,15 +16,15 @@ enum class Backend { maplibre, osgearth };
 
 /// Captured image with independently retained pixel storage.
 struct Frame {
-    Viewport viewport{}; ///< Dimensions of the captured image.
+    Viewport viewport{};               ///< Dimensions of the captured image.
     std::vector<unsigned char> pixels; ///< Captured pixel bytes.
 };
 
 /// Shared callback output retained independently of the renderer.
 struct Output {
-    std::mutex mutex; ///< Protects frame and attribution updates.
+    std::mutex mutex;             ///< Protects frame and attribution updates.
     std::shared_ptr<Frame> frame; ///< Latest captured image, if available.
-    std::string credit; ///< Latest source attribution.
+    std::string credit;           ///< Latest source attribution.
 };
 
 /// Python-facing native renderer restricted to its construction thread.

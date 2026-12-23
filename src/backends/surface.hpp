@@ -7,9 +7,9 @@ namespace earthforge::detail {
 /// Heights in WGS84 ellipsoid metres. Keep the outgoing mesh in the safety
 /// envelope until the replacement actually intersects below it.
 struct Surface {
-    std::optional<double> mesh; ///< Intersected mesh height in metres.
+    std::optional<double> mesh;   ///< Intersected mesh height in metres.
     std::optional<double> source; ///< Unscaled source height in metres.
-    double scale = 1; ///< Terrain exaggeration factor.
+    double scale = 1;             ///< Terrain exaggeration factor.
 
     /** @brief Compute a conservative terrain safety floor.
      * @param previous Previous safety floor in metres.
