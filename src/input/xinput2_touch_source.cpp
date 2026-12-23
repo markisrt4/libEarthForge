@@ -3,8 +3,24 @@
 #include <X11/Xlib.h>
 #include <X11/extensions/XInput2.h>
 #include <stdexcept>
+#include <mutex>
 
 namespace earthforge {
+namespace {
+// Xlib error handlers are process-wide. Forward errors from other displays.
+std::mutex selection_mutex;
+thread_local Display* selection_display = nullptr;
+thread_local int selection_error = 0;
+XErrorHandler previous_handler = nullptr;
+int selection_handler(Display* display, XErrorEvent* event) {
+    if (display == selection_display) {
+        selection_error = event->error_code;
+        return 0;
+    }
+    return previous_handler ? previous_handler(display, event) : 0;
+}
+}
+
 struct XInput2TouchSource::State {
     Display* display = XOpenDisplay(nullptr);
     int opcode = 0;
@@ -27,10 +43,17 @@ XInput2TouchSource::XInput2TouchSource(unsigned long window)
     XISetMask(bits, XI_TouchEnd);
     XIEventMask mask{XIAllMasterDevices, sizeof(bits), bits};
     state_->window = window;
-    if (XISelectEvents(d, window, &mask, 1) != Success)
-        throw std::runtime_error("Cannot select XInput2 touch events");
+    std::lock_guard lock(selection_mutex);
+    selection_display = d;
+    selection_error = 0;
+    previous_handler = XSetErrorHandler(selection_handler);
+    const auto status = XISelectEvents(d, window, &mask, 1);
     XSelectInput(d, window, StructureNotifyMask);
-    XFlush(d);
+    XSync(d, False);
+    XSetErrorHandler(previous_handler);
+    selection_display = nullptr;
+    if (status != Success || selection_error)
+        throw std::runtime_error("Cannot select XInput2 touch events on drawable");
 }
 
 XInput2TouchSource::~XInput2TouchSource() = default;
