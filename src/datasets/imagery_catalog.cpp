@@ -45,7 +45,7 @@ void collect(const fs::path& root, const fs::path& directory, std::set<fs::path>
     }
 }
 } // namespace
-Catalog discover_imagery(const fs::path& directory) {
+Catalog discover_imagery(const std::filesystem::path& directory) {
     const auto root = fs::canonical(directory);
     std::set<fs::path> paths;
     if (fs::is_regular_file(root / "manifest.json"))
