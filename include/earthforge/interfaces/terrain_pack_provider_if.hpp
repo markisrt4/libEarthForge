@@ -6,9 +6,15 @@ namespace earthforge {
 /** @brief Terrain pack source supporting native geographic pager extents. */
 class TerrainPackProviderIf : public TerrainProviderIf {
   public:
-    /** @brief Combined source attribution, empty when no packs exist. */
+    /** @brief Inspect source attribution.
+     * @return Combined credits, empty when no packs exist.
+     */
     virtual std::string source_attribution() const = 0;
-    /** @brief Query already decoded terrain without disk access. */
+    /** @brief Query already decoded terrain without disk access.
+     * @param point WGS84 geographic location in radians.
+     * @param level Requested detail level.
+     * @return Cached ellipsoid height in metres, or empty if unavailable.
+     */
     virtual std::optional<double> cached_height(GeographicPoint point, unsigned level) const = 0;
     /** @brief Sample a complete north-first 33 by 33 geographic grid.
      * @param extent Non-wrapping WGS84 extent in radians.
