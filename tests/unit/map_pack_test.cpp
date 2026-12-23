@@ -81,4 +81,50 @@ int main() {
         return earthforge::test_failure(8);
     } catch (const std::invalid_argument&) {
     }
+    const auto custom = root / "custom";
+    fs::create_directories(custom);
+    std::ofstream(custom / "region.mbtiles").write("SQLite format 3\0", 16);
+    Json manifest = {
+        {"schema", 1},
+        {"inputs", {{"config", {{"type", "vector"}, {"attribution", "Synthetic"}}}}},
+        {"artifacts", {{"custom/region.mbtiles", {{"size", 16}}}}}};
+    auto write_manifest = [&] {
+        std::ofstream(root / "earthforge.json") << manifest.dump();
+    };
+    write_manifest();
+    const auto generic = earthforge::open_map_pack(root, true);
+    if (generic.regional != fs::canonical(custom / "region.mbtiles") ||
+        generic.regional_credit != "Synthetic")
+        return earthforge::test_failure(9);
+    auto rejects = [&] {
+        write_manifest();
+        try {
+            earthforge::open_map_pack(root, true);
+        } catch (const std::exception&) {
+            return true;
+        }
+        return false;
+    };
+    manifest["artifacts"]["custom/region.mbtiles"]["size"] = 15;
+    if (!rejects())
+        return earthforge::test_failure(10);
+    manifest["artifacts"]["custom/region.mbtiles"]["size"] = 16;
+    std::ofstream(custom / "second.mbtiles").write("SQLite format 3\0", 16);
+    manifest["artifacts"]["custom/second.mbtiles"] = {{"size", 16}};
+    if (!rejects())
+        return earthforge::test_failure(11);
+    manifest["artifacts"] = {{"custom/../custom/region.mbtiles", {{"size", 16}}}};
+    if (!rejects())
+        return earthforge::test_failure(12);
+    manifest["artifacts"] = {{(custom / "region.mbtiles").string(), {{"size", 16}}}};
+    if (!rejects())
+        return earthforge::test_failure(13);
+    manifest["artifacts"] = Json::object();
+    if (!rejects())
+        return earthforge::test_failure(14);
+    manifest["artifacts"] = {{"custom/region.mbtiles", {{"size", 16}}}};
+    manifest["inputs"]["config"]["attribution"] = " ";
+    if (!rejects())
+        return earthforge::test_failure(15);
+
 }
