@@ -26,17 +26,23 @@ void transitions() {
     fine.id = "fine";
     fine.degrees_per_pixel = 0.01;
     Catalog catalog(source.parent_path(), {overview, coarse, fine});
-    check(!catalog.michigan_overview(19));
-    check(catalog.michigan_overview(20) == &catalog.at("overview"));
+    check(!catalog.geographic_overview({*overview.coverage, 1, 19, 1}));
+    check(catalog.geographic_overview({*overview.coverage, 1, 20, 1}) == &catalog.at("overview"));
     auto large = overview;
     large.decoded_bytes = 256ULL << 20;
-    Catalog bounded(source.parent_path(), {large, fine});
-    check(!bounded.bound_michigan_overview(8ULL << 20));
-    const auto* reduced = bounded.bound_michigan_overview(64ULL << 20);
+    large.degrees_per_pixel = 0.001;
+    Catalog bounded(source.parent_path(), {large});
+    check(!bounded.geographic_overview({*large.coverage, 1, 8ULL << 20, 1}));
+    const auto* reduced = bounded.geographic_overview({*large.coverage, 1, 64ULL << 20, 1});
     check(reduced && reduced->overview_pixels == 2048 &&
           reduced->decoded_bytes == (16ULL << 20));
-    check(bounded.select(DatasetKind::imagery,
-        {{-85, 43, -84, 44}, 0.01, 256ULL << 20, 2, "overview"}).size() == 2);
+    check(reduced->id != large.id && &bounded.at(reduced->id) == reduced);
+    check(bounded.at(large.id).decoded_bytes == large.decoded_bytes &&
+          bounded.at(large.id).degrees_per_pixel == large.degrees_per_pixel &&
+          !bounded.at(large.id).overview_pixels);
+    const auto pair = bounded.select(DatasetKind::imagery,
+        {{-85, 43, -84, 44}, 0.001, 272ULL << 20, 2, reduced->id});
+    check(pair.size() == 2 && pair.front() == reduced && pair.back()->id == large.id);
     auto adjacent = fine;
     adjacent.id = "adjacent";
     adjacent.coverage = AssetCoverage{-83, 42, -81, 45};
@@ -87,6 +93,61 @@ void transitions() {
     }
 }
 
+void geographic_transitions() {
+    const auto source = std::filesystem::absolute(__FILE__);
+    Dataset north{"north", "credit", DatasetKind::imagery, source.filename()};
+    north.coverage = AssetCoverage{10, 50, 20, 60};
+    north.degrees_per_pixel = 0.1;
+    north.decoded_bytes = 20;
+    auto south = north;
+    south.id = "south";
+    south.coverage = AssetCoverage{130, -35, 140, -25};
+    auto finer = south;
+    finer.id = "finer";
+    finer.degrees_per_pixel = 0.01;
+    auto unknown = north;
+    unknown.id = "unknown";
+    unknown.coverage.reset();
+    auto global = north;
+    global.id = "global";
+    global.coverage = AssetCoverage{-180, -90, 180, 90};
+    Catalog catalog(source.parent_path(), {global, unknown, south, north, finer});
+    check(!catalog.geographic_overview({{-50, -10, -40, 0}, 0.1, 20, 1}));
+    check(catalog.take_world_image(20).has_value());
+    Residency residency(20);
+    ResidencyCoordinator coordinator;
+    AssetSelection view{*north.coverage, 0.1, 20, 1};
+    auto step = [&] {
+        const auto* fallback = catalog.geographic_overview(view);
+        view.fallback_id = fallback ? fallback->id : "";
+        return coordinator.reconcile(residency, catalog, DatasetKind::imagery, view);
+    };
+    auto plan = step();
+    check(plan.load.size() == 1 && plan.load.front().id == north.id);
+    check(residency.loaded(north.id));
+    view.visible = {135, -30, 145, -20};
+    plan = step();
+    check(plan.release == std::vector<std::string>{north.id} && plan.load.empty());
+    check(residency.used_bytes() == 20);
+    residency.retired(north.id);
+    plan = step();
+    check(plan.load.size() == 1 && plan.load.front().id == south.id);
+    check(residency.loaded(south.id));
+    // A new fallback must be able to displace a visible one at capacity.
+    view.degrees_per_pixel = 0.01;
+    check(step().release == std::vector<std::string>{south.id});
+    residency.retired(south.id);
+    plan = step();
+    check(plan.load.size() == 1 && plan.load.front().id == finer.id);
+    check(residency.loaded(finer.id));
+    view.visible = {-50, -10, -40, 0};
+    check(!catalog.geographic_overview(view));
+    plan = step();
+    check(plan.load.empty() && view.fallback_id.empty() && plan.release == std::vector<std::string>{finer.id});
+    residency.retired(finer.id);
+    check(residency.used_bytes() == 0);
+}
+
 void concurrent_preparation() {
     std::atomic<int> started{0};
     std::atomic<bool> finish{false};
@@ -119,6 +180,7 @@ void concurrent_preparation() {
 } // namespace
 int main() {
     transitions();
+    geographic_transitions();
     concurrent_preparation();
     Dataset a{"a", "credit", DatasetKind::imagery, "a"};
     Dataset b{"b", "credit", DatasetKind::imagery, "b"};

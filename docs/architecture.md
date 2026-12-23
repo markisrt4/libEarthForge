@@ -191,3 +191,17 @@ application owns theme persistence and chooses when to sample a live feed.
 feature tiles, asynchronous repository ownership and per-view native
 resources. Multiple renderers can retain one snapshot. Dynamic entities and
 the legacy boundary overlay retain their existing independent lifetimes.
+
+## Regional imagery
+
+osgEarth reserves one small world base separately. Each view update gives
+one quarter of the remaining decoded budget to a regional fallback. The
+catalog ranks intersecting regional images by visible overlap, then proximity
+to the requested sampling interval, decoded bytes and stable ID. A gap clears
+the fallback. Detail selection uses the remaining bytes and slots. Layers
+compose from coarse to fine regardless of preparation order.
+
+For images larger than 16 MiB decoded, the catalog also indexes a separate
+2048 × 2048 fallback identity. GDAL generates it only on admission. Source
+metadata stays unchanged even when both versions are resident. Reservations
+remain charged until cancellation or layer retirement completes.

@@ -66,9 +66,7 @@ class ResidencyCoordinator {
             plan.release.push_back(retained.back());
             retained.pop_back();
         }
-        if (!progress && plan.release.empty() && !retained.empty() &&
-            (request.fallback_id.empty() ||
-             residency.phase(request.fallback_id) == ResidencyPhase::resident)) {
+        if (!progress && plan.release.empty() && !retained.empty()) {
             residency.release(retained.front());
             plan.release.push_back(retained.front());
         }

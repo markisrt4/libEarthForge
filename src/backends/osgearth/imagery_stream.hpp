@@ -39,8 +39,6 @@ class ImageryStream {
                 std::cerr << "EarthForge world image unavailable: " << e.what() << '\n';
             }
         }
-        if (auto* overview = catalog_.bound_michigan_overview(residency_.budget_bytes() / 4))
-            overview_ = overview->id;
         std::cerr << "EarthForge imagery stream initialized; budget_bytes=" << budget << '\n';
     }
 
@@ -80,10 +78,13 @@ class ImageryStream {
         // A non-wrapping catalog cannot represent a split antimeridian view.
         // Use a conservative full-longitude extent rather than dropping one side.
         const bool wraps = lon - dx < -180 || lon + dx > 180;
-        const AssetSelection request{
+        AssetSelection request{
             {wraps ? -180.0 : lon - dx, std::max(-90.0, lat - dy),
              wraps ? 180.0 : lon + dx, std::min(90.0, lat + dy)},
-            dpp, residency_.budget_bytes(), working_set, overview_};
+            dpp, residency_.budget_bytes(), working_set};
+        if (const auto* overview = catalog_.geographic_overview(
+                {request.visible, dpp, request.budget_bytes / 4, 1}))
+            request.fallback_id = overview->id;
         auto plan = coordinator_.reconcile(residency_, catalog_, DatasetKind::imagery, request);
         for (const auto& id : plan.release) {
             executor_.cancel(id);
@@ -113,8 +114,8 @@ class ImageryStream {
             // compositing regardless of worker completion order.
             unsigned finer = 0;
             for (const auto& [key, image] : prepared_) {
-                if (!retiring_.contains(key) && key != overview_ &&
-                    (id == overview_ || catalog_.at(key).degrees_per_pixel < asset.degrees_per_pixel))
+                if (!retiring_.contains(key) &&
+                    catalog_.at(key).degrees_per_pixel < asset.degrees_per_pixel)
                     ++finer;
             }
             if (!layers_.attach(id, prepared, asset.attribution, finer)) {
@@ -179,7 +180,6 @@ class ImageryStream {
     ImageryLayers layers_;
     ResourceExecutor executor_;
     std::string attribution_;
-    std::string overview_;
     bool covered_ = false;
     std::chrono::steady_clock::time_point next_{};
 };

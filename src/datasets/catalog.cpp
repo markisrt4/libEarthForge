@@ -2,6 +2,8 @@
 #include <stdexcept>
 #include <algorithm>
 #include <cmath>
+#include <string_view>
+#include <tuple>
 #include <utility>
 
 namespace earthforge {
@@ -10,6 +12,14 @@ namespace {
 bool valid(const AssetCoverage& b) {
     return b.west >= -180 && b.east <= 180 && b.west < b.east &&
            b.south >= -90 && b.north <= 90 && b.south < b.north;
+}
+void validate_view(const AssetSelection& request) {
+    if (!valid(request.visible) || !std::isfinite(request.degrees_per_pixel) ||
+        request.degrees_per_pixel <= 0)
+        throw std::invalid_argument("Invalid geographic selection");
+}
+bool world(const AssetCoverage& b) {
+    return b.west == -180 && b.east == 180 && b.south == -90 && b.north == 90;
 }
 } // namespace
 Catalog::Catalog(const fs::path& root, std::vector<Dataset> files) {
@@ -31,6 +41,23 @@ Catalog::Catalog(const fs::path& root, std::vector<Dataset> files) {
         const auto id = file.id;
         files_.emplace(id, std::move(file));
     }
+    // Index metadata only. Preparation materializes a derivative on admission.
+    constexpr unsigned pixels = 2048;
+    constexpr std::uint64_t bytes = 4ULL * pixels * pixels;
+    for (const auto& [id, file] : files_) {
+        if (file.kind != DatasetKind::imagery || !file.coverage || world(*file.coverage) ||
+            file.decoded_bytes <= bytes || !file.degrees_per_pixel || file.overview_pixels)
+            continue;
+        auto reduced = file;
+        reduced.id = id + "#overview";
+        while (files_.contains(reduced.id))
+            reduced.id += "#";
+        const auto& b = *file.coverage;
+        reduced.overview_pixels = pixels;
+        reduced.decoded_bytes = bytes;
+        reduced.degrees_per_pixel = std::max(b.east - b.west, b.north - b.south) / pixels;
+        overviews_.emplace(reduced.id, std::move(reduced));
+    }
 }
 const Dataset* Catalog::preferred(DatasetKind kind) const {
     const Dataset* best = nullptr;
@@ -46,52 +73,43 @@ std::optional<Dataset> Catalog::take_world_image(std::uint64_t budget) {
             asset.decoded_bytes > budget)
             continue;
         const auto& b = *asset.coverage;
-        if (b.west == -180 && b.east == 180 && b.south == -90 && b.north == 90)
+        if (world(b))
             return std::move(files_.extract(it).mapped());
     }
     return {};
 }
 
-const Dataset* Catalog::michigan_overview(std::uint64_t budget) const {
+const Dataset* Catalog::geographic_overview(const AssetSelection& request) const {
+    validate_view(request);
+    if (!request.max_assets)
+        return nullptr;
+    const auto& v = request.visible;
     const Dataset* best = nullptr;
-    for (const auto& [id, file] : files_) {
-        if (file.kind != DatasetKind::imagery || !file.coverage || !file.decoded_bytes ||
-            file.decoded_bytes > budget || file.degrees_per_pixel <= 0)
-            continue;
-        // Recognize statewide packs by Lower and Upper Peninsula coverage,
-        // independent of the installed ORC directory name. Exclude global maps.
+    // Prefer coverage, then the closest sampling interval and lowest cost.
+    const auto rank = [&](const Dataset& file) {
         const auto& b = *file.coverage;
-        if (b.west <= -89 && b.east >= -83 && b.south <= 42 && b.north >= 47 &&
-            b.east - b.west < 20 && b.north - b.south < 15 &&
-            (!best || file.decoded_bytes < best->decoded_bytes))
-            best = &file;
+        const double width = std::max(0.0, std::min(b.east, v.east) - std::max(b.west, v.west));
+        const double height = std::max(0.0, std::min(b.north, v.north) - std::max(b.south, v.south));
+        return std::tuple{-width * height,
+                          std::abs(std::log(file.degrees_per_pixel) - std::log(request.degrees_per_pixel)),
+                          file.decoded_bytes, std::string_view(file.id)};
+    };
+    for (const auto* index : {&files_, &overviews_}) {
+        for (const auto& [id, file] : *index) {
+            if (file.kind != DatasetKind::imagery || !file.coverage || world(*file.coverage) ||
+                !file.degrees_per_pixel || !file.decoded_bytes || file.decoded_bytes > request.budget_bytes)
+                continue;
+            const auto score = rank(file);
+            if (std::get<0>(score) < 0 && (!best || score < rank(*best)))
+                best = &file;
+        }
     }
     return best;
 }
 
-const Dataset* Catalog::bound_michigan_overview(std::uint64_t budget) {
-    if (const auto* existing = michigan_overview(budget))
-        return existing;
-    constexpr unsigned pixels = 2048;
-    constexpr std::uint64_t bytes = 4ULL * pixels * pixels;
-    if (budget < bytes)
-        return nullptr;
-    const auto* source = michigan_overview(UINT64_MAX);
-    if (!source)
-        return nullptr;
-    auto& asset = files_.at(source->id);
-    const auto& b = *asset.coverage;
-    asset.overview_pixels = pixels;
-    asset.decoded_bytes = bytes;
-    asset.degrees_per_pixel = std::max(b.east - b.west, b.north - b.south) / pixels;
-    return &asset;
-}
-
 std::vector<const Dataset*> Catalog::select(DatasetKind kind,
                                             const AssetSelection& request) const {
-    if (!valid(request.visible) || !std::isfinite(request.degrees_per_pixel) ||
-        request.degrees_per_pixel <= 0)
-        throw std::invalid_argument("Invalid geographic selection");
+    validate_view(request);
     std::vector<const Dataset*> candidates;
     std::vector<const Dataset*> result;
     auto remaining = request.budget_bytes;
@@ -141,7 +159,8 @@ std::vector<const Dataset*> Catalog::select(DatasetKind kind,
         // Avoid spending detail slots on multiple resolutions of the same view.
         if (kind == DatasetKind::imagery && std::any_of(result.begin(), result.end(),
                 [&](const Dataset* selected) {
-                    if (selected->id == request.fallback_id)
+                    if (!selected->coverage || (selected->id == request.fallback_id &&
+                        file->degrees_per_pixel < selected->degrees_per_pixel))
                         return false;
                     const auto& a = *selected->coverage;
                     const auto& b = *file->coverage;

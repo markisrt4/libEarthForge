@@ -98,3 +98,10 @@ use XYZ rows from the north. Source grids preserve their endpoint lattice.
 No new graphics support is asserted for MapLibre, OSG, osgEarth or Cesium
 Native solely from a successful file check. See the [branch ledger](geographic-migration.md)
 for remaining work and retained source implementations.
+
+## Installing imagery for streaming
+
+Keep schema-1 ORC imagery packs intact under the imagery root, `map-packs/`
+or `maps/3d/packs/`. The manifest bounds and pixel dimensions determine
+coverage, sampling and decoded size. No regional naming convention or
+prebuilt overview is required.

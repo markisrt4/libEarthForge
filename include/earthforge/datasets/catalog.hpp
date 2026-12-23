@@ -54,7 +54,11 @@ class Catalog {
      * @return Metadata with absolute path valid for the catalog lifetime.
      * @throws std::out_of_range Unknown identity.
      */
-    const Dataset& at(const std::string& id) const { return files_.at(id); }
+    const Dataset& at(const std::string& id) const {
+        if (auto it = overviews_.find(id); it != overviews_.end())
+            return it->second;
+        return files_.at(id);
+    }
     /** @brief Select highest priority with lexical ID tie breaking.
      * @param kind Required asset type.
      * @return Borrowed metadata or null if unavailable.
@@ -67,17 +71,12 @@ class Catalog {
      */
     std::optional<Dataset> take_world_image(std::uint64_t budget);
 
-    /** @brief Find the cheapest installed statewide Michigan overview.
-     * @param budget Available decoded bytes.
-     * @return Borrowed metadata or null if absent.
+    /** @brief Choose a regional raster or bounded derivative for this view.
+     * @param request Visible extent, sampling interval and overview-only limits.
+     * @return Catalog-owned metadata or null if no intersecting image fits.
+     * @throws std::invalid_argument Invalid view or sampling interval.
      */
-    const Dataset* michigan_overview(std::uint64_t budget) const;
-
-    /** @brief Configure a bounded derivative of the statewide overview before selection.
-     * @param budget Maximum estimated decoded bytes.
-     * @return Selected overview or null if unavailable.
-     */
-    const Dataset* bound_michigan_overview(std::uint64_t budget);
+    const Dataset* geographic_overview(const AssetSelection& request) const;
 
     /** @brief Select intersecting assets closest to requested sampling resolution.
      * @param kind Required asset category.
@@ -89,5 +88,6 @@ class Catalog {
 
   private:
     std::map<std::string, Dataset> files_;
+    std::map<std::string, Dataset> overviews_; ///< Fallback-only derivatives.
 };
 } // namespace earthforge
