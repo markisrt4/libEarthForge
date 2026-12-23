@@ -87,6 +87,7 @@ class Residency {
     std::uint64_t budget_bytes() const noexcept { return budget_; }
 
   private:
+    /// Reserved resource size and current lifecycle phase.
     struct Entry {
         std::uint64_t bytes;
         ResidencyPhase phase;
