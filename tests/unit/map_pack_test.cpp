@@ -31,6 +31,11 @@ int main() {
     const auto original = Json::parse(std::ifstream(maps / "styles/openroadcode.json"));
     const auto pack = earthforge::open_map_pack(root);
     const auto shared = earthforge::open_map_pack(root, true);
+    if (pack.assets.size() != 2 || pack.assets[0].path != pack.regional ||
+        pack.assets[1].path != pack.national ||
+        pack.assets[0].kind != earthforge::DatasetKind::vector ||
+        pack.assets[0].stored_bytes != 16 || pack.assets[0].decoded_bytes != 0)
+        return earthforge::test_failure(16);
     if (shared.regional.empty() || shared.national.empty() ||
         shared.style.find("primary-roads") != std::string::npos ||
         shared.style.find("national-motorways") != std::string::npos)
@@ -88,6 +93,9 @@ int main() {
         {"schema", 1},
         {"inputs", {{"config", {{"type", "vector"}, {"attribution", "Synthetic"}}}}},
         {"artifacts", {{"custom/region.mbtiles", {{"size", 16}}}}}};
+    manifest["inputs"]["config"]["dataset"] = "synthetic-vector";
+    manifest["inputs"]["config"]["license"] = "Synthetic fixture license";
+    manifest["artifacts"]["custom/region.mbtiles"]["sha256"] = std::string(64, 'a');
     auto write_manifest = [&] {
         std::ofstream(root / "earthforge.json") << manifest.dump();
     };
@@ -96,6 +104,14 @@ int main() {
     if (generic.regional != fs::canonical(custom / "region.mbtiles") ||
         generic.regional_credit != "Synthetic")
         return earthforge::test_failure(9);
+    if (generic.assets.size() != 1 || generic.assets[0].id != "synthetic-vector" ||
+        generic.assets[0].path != generic.regional ||
+        generic.assets[0].attribution != "Synthetic" ||
+        generic.assets[0].format != "mvt-mbtiles" ||
+        generic.assets[0].license != "Synthetic fixture license" ||
+        generic.assets[0].stored_bytes != 16 || generic.assets[0].decoded_bytes != 0 ||
+        generic.assets[0].sha256 != std::string(64, 'a'))
+        return earthforge::test_failure(17);
     auto rejects = [&] {
         write_manifest();
         try {
