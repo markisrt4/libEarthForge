@@ -1,3 +1,4 @@
+#include "../fixtures/boundary.hpp"
 #include "../failure.hpp"
 #include "earthforge/datasets/geojson_boundary_provider.hpp"
 #include "earthforge/layers/boundary_layer.hpp"
@@ -8,38 +9,8 @@
 
 using namespace earthforge;
 
+using namespace earthforge::fixtures;
 namespace {
-BoundaryDocuments fixture() {
-    // Adjacent unit squares with 49 distinct shared vertical edges.
-    std::string states = R"({"type":"FeatureCollection","features":[)";
-    int x = 0;
-    for (int id = 1; id <= 56; ++id) {
-        if (id == 3 || id == 7 || id == 11 || id == 14 || id == 43 || id == 52)
-            continue;
-        if (x)
-            states += ",";
-        const auto a = std::to_string(x);
-        const auto b = std::to_string(++x);
-        const auto ring = "[[" + a + ",0],[" + b + ",0],[" + b + ",1],[" + a + ",1],[" + a + ",0]]";
-        states += R"({"type":"Feature","properties":{"GEOID":")";
-        states += std::to_string(100 + id).substr(1);
-        states += R"("},"geometry":{)";
-        if (id == 26)
-            states += R"("type":"MultiPolygon","coordinates":[[)" + ring + "]]}}";
-        else
-            states += R"("type":"Polygon","coordinates":[)" + ring + "]}}";
-    }
-    return {states + "]}",
-            R"json({"type":"FeatureCollection","features":[
-          {"type":"Feature","properties":{"FEATURECLA":"International boundary (verify)"},
-           "geometry":{"type":"LineString","coordinates":[[-180,90,5],[180,-90]]}},
-          {"type":"Feature","properties":{},
-           "geometry":{"type":"MultiLineString","coordinates":[[[0,0],[1,1]],[[2,2],[3,3]]]}}
-        ]})json",
-            R"({"type":"FeatureCollection","features":[{"type":"Feature","properties":{},
-           "geometry":{"type":"LineString","coordinates":[[-120,49],[-120,66]]}}]})",
-            "Synthetic credit", StateEmphasis{"26", "Michigan"}};
-}
 
 bool rejected(BoundaryDocuments documents) {
     try {
@@ -52,7 +23,7 @@ bool rejected(BoundaryDocuments documents) {
 } // namespace
 
 int main() {
-    auto data = fixture();
+    auto data = boundaries();
     GeoJsonBoundaryProvider provider(data);
     BoundaryLayer layer;
     auto decoded = provider.load();
@@ -91,40 +62,40 @@ int main() {
     if (!rejected(data))
         return earthforge::test_failure(8);
     for (const auto* bad : {"91", "1e999", "true", "null", "NaN"}) {
-        data = fixture();
+        data = boundaries();
         data.countries.replace(data.countries.find("90"), 2, bad);
         if (!rejected(data))
             return earthforge::test_failure(9);
     }
-    data = fixture();
+    data = boundaries();
     data.states.replace(data.states.find("\"01\""), 4, "\"02\"");
     if (!rejected(data))
         return earthforge::test_failure(10);
-    data = fixture();
+    data = boundaries();
     data.provinces = R"({"type":"FeatureCollection","features":[]})";
     if (!rejected(data))
         return earthforge::test_failure(11);
-    data = fixture();
+    data = boundaries();
     data.attribution.clear();
     if (!rejected(data))
         return earthforge::test_failure(12);
-    data = fixture();
+    data = boundaries();
     data.states.replace(data.states.find("Polygon"), 7, "Point");
     if (!rejected(data))
         return earthforge::test_failure(13);
-    data = fixture();
+    data = boundaries();
     data.countries.insert(1, R"("crs":{"properties":{"name":"EPSG:3857"}},)");
     if (!rejected(data))
         return earthforge::test_failure(14);
-    data = fixture();
+    data = boundaries();
     data.states.replace(data.states.find("[0,0]]"), 6, "[0,1]]");
     if (!rejected(data))
         return earthforge::test_failure(15);
-    data = fixture();
+    data = boundaries();
     data.attribution.assign(241, 'X');
     if (!rejected(data))
         return earthforge::test_failure(16);
-    data = fixture();
+    data = boundaries();
     const auto root = std::filesystem::path(EARTHFORGE_FIXTURE_DIR);
     std::filesystem::create_directories(root);
     std::ofstream(root / "states.json") << data.states;

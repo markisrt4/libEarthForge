@@ -1,4 +1,5 @@
 #include "../failure.hpp"
+#include "../fixtures/locations.hpp"
 #include "earthforge/geography/repository.hpp"
 #include "earthforge/layers/geographic_style.hpp"
 #include <atomic>
@@ -51,6 +52,21 @@ bool invalid(auto operation) {
 } // namespace
 int main() {
     constexpr auto pi = std::numbers::pi;
+    for (const auto& [id, point, expected] : fixtures::locations()) {
+        const auto keys = neighbourhood(point, expected.level, 0);
+        if (keys.size() != 1 || keys.front().x != expected.x || keys.front().y != expected.y) {
+            std::cerr << id << '\n';
+            return test_failure(23);
+        }
+        auto local = sample();
+        local.extent = {{-pi, -pi / 2}, {pi, pi / 2}};
+        local.content.front().paths = {{point}};
+        local.content.front().data = CustomFeature{"site"};
+        if (Geography({retain(local)}).nearby({point, 1}).size() != 1) {
+            std::cerr << id << '\n';
+            return test_failure(24);
+        }
+    }
     auto tile = sample();
     if (!invalid([] { tile_extent({2, 4, 0}); }) || neighbourhood({pi, 0}, 0, 3).size() != 1 ||
         !tile_extent({1, 0, 0}).contains({-pi, 0}))

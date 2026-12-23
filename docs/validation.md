@@ -115,3 +115,24 @@ use forge-ci format and review the diff. Nomenclature auditing belongs to
 Forge CI. Doxygen HTML is generated under build/doxygen/html. Record the
 commit, tool versions, actual output and exit status for each run. The test
 counts above describe registrations only.
+
+## Synthetic geographic fixtures
+
+The shared ASCII table in `tests/fixtures/locations.txt` gives a case ID,
+WGS84 longitude and latitude in radians, then expected Web Mercator XYZ
+level, column and north-origin row. East and south edges belong to the next
+tile. Both representations of the antimeridian select column zero.
+Keep expected keys literal and add rows for new cases.
+
+| Consumer | Reusable fixtures |
+| --- | --- |
+| C++ unit tests | `tests/fixtures/locations.hpp` loads the table. Sibling vector and boundary headers supply MVT bytes and GeoJSON documents. Terrain and building writers populate caller-owned directories. |
+| Asset builder pytest | `tools/asset_builder/tests/conftest.py` provides each location and a temporary checksummed imagery pack. Existing square, boundary and source index files stay under the builder's test fixtures. |
+| JavaScript | `tests/fixtures/locations.mjs` exports fresh records. Run `node --test tests/fixtures/locations.test.mjs` with an existing Node installation. |
+| Native motion | `tests/fixtures/motion.hpp` holds independent single-sample references. The unit test also checks heading wrap. Live ORC comparison remains separate. |
+
+Run `python3 -m pytest -q tools/asset_builder/tests` offline. To include a
+local schema 1 imagery pack, set `EARTHFORGE_TEST_IMAGERY` to its directory.
+The local validation script clears cached ORC paths by default. Set
+`EARTHFORGE_ORC_SOURCE` for navigation parity or select the manual workflow's
+`parity` input for the pinned checkout.

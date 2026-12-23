@@ -2,6 +2,10 @@ name: Forge native quality
 on:
   workflow_dispatch:
     inputs:
+      parity:
+        description: Compare vehicle motion with the pinned ORC reference
+        type: boolean
+        default: false
       globe:
         description: Approve native globe dependencies and offline SDK qualification on both Linux runners
         type: boolean
@@ -23,6 +27,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Read ORC motion reference
+        if: inputs.parity
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: markisrt4/OpenRoadCode
@@ -33,7 +38,7 @@ jobs:
       - run: python3 -IB tests/sdk_lifecycle.py
       - run: python3 -I scripts/native_job.py quality
       - name: Exercise dedicated ORC motion parity
-        if: success() || failure()
+        if: inputs.parity && (success() || failure())
         run: python3 -I scripts/native_job.py parity
   geographic-assets:
     runs-on: ubuntu-24.04

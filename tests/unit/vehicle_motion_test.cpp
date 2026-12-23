@@ -1,5 +1,6 @@
 // ORC component_test/vehicle_motion_cli.cpp cases, docs/OpenRoadCode-LICENSE.
 #include "../failure.hpp"
+#include "../fixtures/motion.hpp"
 #include "earthforge/scene/vehicle_motion.hpp"
 #include <cmath>
 #include <limits>
@@ -47,6 +48,25 @@ int main() {
     auto math = native_motion_math();
 #endif
     const auto native = native_motion_math();
+    for (const auto& row : fixtures::motion) {
+        VehicleMotion replay(native);
+        replay.update({{row.longitude_rad, 0}, {}}, row.course_rad, row.speed_m_s, true, 0);
+        const auto frame = replay.sample(row.time_s);
+        if (!frame || frame->heading_rad || replay.degraded() ||
+            std::abs(frame->position.longitude_rad - row.expected_longitude_rad) > 1e-12 ||
+            std::abs(frame->position.latitude_rad) > 1e-12) {
+            std::cerr << row.id << '\n';
+            return test_failure(22);
+        }
+    }
+    VehicleMotion turning(native);
+    turning.update({{}, 2 * pi - 0.1}, {}, {}, true, 0);
+    turning.update({{}, 0.1}, {}, {}, true, 1);
+    const auto wrapped = turning.sample(1.25);
+    // One time constant along the short arc across north.
+    if (!wrapped || !wrapped->heading_rad ||
+        std::abs(*wrapped->heading_rad - 0.02642411176571154) > 1e-12)
+        return test_failure(23);
     const GeographicPoint start{3.14159, 0.7};
     const auto end = native.destination(start, pi / 2, 100);
     if (!valid_point(end) || end.longitude_rad >= 0 ||

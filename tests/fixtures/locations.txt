@@ -1,0 +1,16 @@
+id longitude_rad latitude_rad level x y
+northwest -0.5 0.5 2 1 1
+northeast 0.5 0.5 2 2 1
+southwest -0.5 -0.5 2 1 2
+southeast 0.5 -0.5 2 2 2
+origin 0 0 2 2 2
+equator -1 0 2 1 2
+east_seam 3.141592653589793 0 2 0 2
+west_seam -3.141592653589793 0 2 0 2
+before_seam 3.14159265 -0.1 2 3 2
+after_seam -3.14159265 0.1 2 0 1
+arctic 2 1.45 2 3 0
+antarctic -2 -1.45 2 0 3
+before_edge 1.57079632 0.00000001 2 2 1
+on_edge 1.5707963267948966 0 2 3 2
+after_edge 1.57079633 -0.00000001 2 3 2

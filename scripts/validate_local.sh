@@ -11,7 +11,7 @@ case "$preset" in
     navigation|extended|core) ;;
     *) echo "Unknown local preset: $preset" >&2; exit 2 ;;
 esac
-args=()
+args=("-DEARTHFORGE_ORC_SOURCE=${EARTHFORGE_ORC_SOURCE:-}")
 if [[ "$preset" == navigation ]]; then
     python="${EARTHFORGE_VENV:-$PWD/.venv}/bin/python"
     if [[ ! -x "$python" ]]; then
