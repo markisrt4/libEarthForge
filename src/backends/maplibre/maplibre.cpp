@@ -321,7 +321,8 @@ class WindowBackend final : public mbgl::gl::RendererBackend, public mbgl::gfx::
                               std::string_view::npos;
         linearize_window_writes();
         host_.deactivate();
-        std::fprintf(stderr, "MapLibre window linear writes=%d\n", int(linear_writes_));
+        if (std::getenv("EARTHFORGE_PROFILE") || std::getenv("EARTHFORGE_PROFILE_SUMMARY"))
+            std::fprintf(stderr, "MapLibre window linear writes=%d\n", int(linear_writes_));
     }
     mbgl::gfx::Renderable& getDefaultRenderable() override { return *this; }
     /** @brief Update drawable dimensions.
