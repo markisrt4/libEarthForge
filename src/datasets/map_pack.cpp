@@ -31,6 +31,60 @@ void check_header(const fs::path& file) {
             throw std::invalid_argument("Invalid MBTiles database header");
 }
 
+// Resolve only explicitly inventoried local files, never a URL supplied by a style.
+fs::path declared_asset(const AssetResolver& asset, const Json& artifacts,
+                        const std::string& name) {
+    const fs::path relative(name);
+    if (relative.empty() || relative.is_absolute() || name.find(':') != std::string::npos)
+        throw std::invalid_argument("Expected relative offline asset");
+    for (const auto& part : relative)
+        if (part == "..")
+            throw std::invalid_argument("Invalid offline asset path");
+    const auto& metadata = artifacts.at(name);
+    const auto path = asset(relative);
+    if (metadata.at("size") != fs::file_size(path))
+        throw std::invalid_argument("Offline asset size mismatch");
+    return path;
+}
+
+void resolve_standalone_style(const AssetResolver& asset, const Json& artifacts,
+                              const Json& config, MapPack& result) {
+    const auto path = declared_asset(asset, artifacts, config.at("style").get<std::string>());
+    auto style = Json::parse(std::ifstream(path));
+    if (style.at("version") != 8 || !style.at("sources").is_object() ||
+        !style.at("layers").is_array() || style.contains("sprite") ||
+        style.contains("imports") || style.contains("glyphs"))
+        throw std::invalid_argument("Unsupported standalone offline style");
+    Json sources = Json::object();
+    for (const auto& [id, source] : style.at("sources").items()) {
+        const auto type = source.at("type").get<std::string>();
+        if (id.empty() || source.size() != 2 || (type != "vector" && type != "geojson"))
+            throw std::invalid_argument("Unsupported standalone style source");
+        const auto name = source.at(type == "vector" ? "url" : "data").get<std::string>();
+        const auto file = declared_asset(asset, artifacts, name);
+        if (type == "vector") {
+            if (file != result.regional)
+                throw std::invalid_argument("Unknown vector archive");
+            sources[id] = {{"type", type}, {"url", "mbtiles://" + file.string()}};
+        } else {
+            if (file.extension() != ".geojson")
+                throw std::invalid_argument("Expected GeoJSON source");
+            sources[id] = {{"type", type}, {"data", "file://" + file.string()}};
+            Dataset descriptor{id, result.regional_credit, DatasetKind::boundaries, file};
+            descriptor.format = "geojson";
+            descriptor.stored_bytes = fs::file_size(file);
+            descriptor.sha256 = artifacts.at(name).value("sha256", "");
+            result.assets.push_back(std::move(descriptor));
+        }
+    }
+    for (const auto& layer : style.at("layers"))
+        if (layer.value("type", "") != "background" &&
+            !sources.contains(layer.value("source", "")))
+            throw std::invalid_argument("Unknown standalone style layer source");
+    result.style = Json{{"version", 8}, {"sources", sources},
+                        {"layers", style.at("layers")}}.dump();
+}
+
 MapPack open_standalone_pack(const AssetResolver& asset) {
     const auto dataset = Json::parse(std::ifstream(asset("earthforge.json")));
     const auto& config = dataset.at("inputs").at("config");
@@ -67,6 +121,8 @@ MapPack open_standalone_pack(const AssetResolver& asset) {
     if (result.regional.empty())
         throw std::invalid_argument("Missing vector archive");
     check_header(result.regional);
+    if (config.contains("style"))
+        resolve_standalone_style(asset, artifacts, config, result);
     return result;
 }
 
