@@ -6,10 +6,11 @@
 #include <vector>
 
 namespace earthforge::fixtures {
+/// Geographic fixture with its expected tile key.
 struct Location {
-    std::string id;
-    GeographicPoint point;
-    TileKey key;
+    std::string id; ///< Fixture identifier.
+    GeographicPoint point; ///< Geographic input location.
+    TileKey key; ///< Expected tile address.
 };
 
 inline std::vector<Location> locations() {
