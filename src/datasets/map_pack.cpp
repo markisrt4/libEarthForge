@@ -53,8 +53,16 @@ MapPack open_standalone_pack(const AssetResolver& asset) {
             if (part == "..")
                 throw std::invalid_argument("Invalid vector archive path");
         result.regional = asset(relative);
-        if (metadata.at("size") != fs::file_size(result.regional))
+        const auto size = fs::file_size(result.regional);
+        if (metadata.at("size") != size)
             throw std::invalid_argument("Vector archive size mismatch");
+        Dataset descriptor{config.value("dataset", name), result.regional_credit,
+                           DatasetKind::vector, result.regional};
+        descriptor.format = "mvt-mbtiles";
+        descriptor.license = config.value("license", "");
+        descriptor.stored_bytes = size;
+        descriptor.sha256 = metadata.value("sha256", "");
+        result.assets.push_back(std::move(descriptor));
     }
     if (result.regional.empty())
         throw std::invalid_argument("Missing vector archive");
@@ -141,13 +149,26 @@ MapPack open_legacy_orc_pack(const AssetResolver& asset, bool shared) {
             }
             layers.push_back(std::move(copy));
         }
-    return {boundaries,
+    MapPack result{boundaries,
             Json{{"version", 8},
                  {"glyphs", style.at("glyphs")},
                  {"sources", sources},
                  {"layers", layers}}
                 .dump(),
             regional, national};
+    auto add_vector = [&](const char* id, const fs::path& path) {
+        if (path.empty())
+            return;
+        Dataset descriptor{id, result.regional_credit, DatasetKind::vector, path};
+        descriptor.format = "mvt-mbtiles";
+        descriptor.stored_bytes = fs::file_size(path);
+        result.assets.push_back(std::move(descriptor));
+    };
+    add_vector("openroad", regional);
+    add_vector("national-freeways", national);
+    if (!national.empty())
+        result.assets.back().attribution.clear(); // Legacy manifest has no per-source credit.
+    return result;
 }
 } // namespace
 
