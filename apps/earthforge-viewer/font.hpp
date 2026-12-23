@@ -22,6 +22,7 @@ struct Label {
 class PanelFont {
     FT_Library library_ = nullptr;
     FT_Face face_ = nullptr;
+    /// Cached label associated with its original text.
     struct Entry {
         std::string text;
         Label label;
