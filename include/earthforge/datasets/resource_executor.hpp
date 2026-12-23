@@ -97,6 +97,7 @@ class ResourceExecutor {
     }
 
   private:
+    /// Queued resource preparation request with its cancellation token.
     struct Job {
         Dataset asset;
         std::stop_token stop;
