@@ -81,10 +81,12 @@ class GestureRecognizer {
     [[nodiscard]] std::size_t contact_count() const noexcept { return contacts_.size(); }
 
   private:
+    /// Tracked contact position in input coordinates.
     struct Point {
         double x;
         double y;
     };
+    /// Gesture geometry sampled from the current active contacts.
     struct Sample {
         double x;
         double y;
