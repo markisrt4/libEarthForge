@@ -7,55 +7,63 @@
 #include <utility>
 
 namespace earthforge {
-MapPack open_map_pack(const std::filesystem::path& root, bool shared) {
-    namespace fs = std::filesystem;
-    using Json = nlohmann::json;
-    const auto base = fs::canonical(root);
-    auto asset = [&](const fs::path& relative, bool directory = false) {
+namespace {
+namespace fs = std::filesystem;
+using Json = nlohmann::json;
+
+struct AssetResolver {
+    fs::path base;
+    fs::path operator()(const fs::path& relative, bool directory = false) const {
         const auto path = fs::canonical(base / relative);
         const auto local = path.lexically_relative(base);
         if (local.empty() || *local.begin() == ".." ||
             (directory ? !fs::is_directory(path) : !fs::is_regular_file(path)))
             throw std::invalid_argument("Invalid map pack asset");
         return path;
-    };
-    auto check_header = [](const fs::path& file) {
+    }
+};
+
+void check_header(const fs::path& file) {
         std::ifstream stream(file, std::ios::binary);
         char header[16]{};
         if (!stream.read(header, sizeof header) ||
             std::string_view(header, 16) != std::string_view("SQLite format 3\0", 16))
             throw std::invalid_argument("Invalid MBTiles database header");
-    };
-    if (shared && !fs::exists(base / "build-manifest.json")) {
-        const auto dataset = Json::parse(std::ifstream(asset("earthforge.json")));
-        const auto& config = dataset.at("inputs").at("config");
-        if (dataset.at("schema") != 1 || config.at("type") != "vector")
-            throw std::invalid_argument("Invalid EarthForge vector dataset");
-        const auto& artifacts = dataset.at("artifacts");
-        if (!artifacts.is_object())
-            throw std::invalid_argument("Invalid EarthForge artifact inventory");
-        MapPack result;
-        result.regional_credit = config.at("attribution").get<std::string>();
-        if (result.regional_credit.find_first_not_of(" \t\r\n") == std::string::npos)
-            throw std::invalid_argument("Missing vector attribution");
-        for (const auto& [name, metadata] : artifacts.items()) {
-            const fs::path relative(name);
-            if (relative.extension() != ".mbtiles")
-                continue;
-            if (relative.is_absolute() || !result.regional.empty())
-                throw std::invalid_argument("Expected one relative vector archive");
-            for (const auto& part : relative)
-                if (part == "..")
-                    throw std::invalid_argument("Invalid vector archive path");
-            result.regional = asset(relative);
-            if (metadata.at("size") != fs::file_size(result.regional))
-                throw std::invalid_argument("Vector archive size mismatch");
-        }
-        if (result.regional.empty())
-            throw std::invalid_argument("Missing vector archive");
-        check_header(result.regional);
-        return result;
+}
+
+MapPack open_standalone_pack(const AssetResolver& asset) {
+    const auto dataset = Json::parse(std::ifstream(asset("earthforge.json")));
+    const auto& config = dataset.at("inputs").at("config");
+    if (dataset.at("schema") != 1 || config.at("type") != "vector")
+        throw std::invalid_argument("Invalid EarthForge vector dataset");
+    const auto& artifacts = dataset.at("artifacts");
+    if (!artifacts.is_object())
+        throw std::invalid_argument("Invalid EarthForge artifact inventory");
+    MapPack result;
+    result.regional_credit = config.at("attribution").get<std::string>();
+    if (result.regional_credit.find_first_not_of(" \t\r\n") == std::string::npos)
+        throw std::invalid_argument("Missing vector attribution");
+    for (const auto& [name, metadata] : artifacts.items()) {
+        const fs::path relative(name);
+        if (relative.extension() != ".mbtiles")
+            continue;
+        if (relative.is_absolute() || !result.regional.empty())
+            throw std::invalid_argument("Expected one relative vector archive");
+        for (const auto& part : relative)
+            if (part == "..")
+                throw std::invalid_argument("Invalid vector archive path");
+        result.regional = asset(relative);
+        if (metadata.at("size") != fs::file_size(result.regional))
+            throw std::invalid_argument("Vector archive size mismatch");
     }
+    if (result.regional.empty())
+        throw std::invalid_argument("Missing vector archive");
+    check_header(result.regional);
+    return result;
+}
+
+// Product-specific compatibility policy; not part of standalone discovery.
+MapPack open_legacy_orc_pack(const AssetResolver& asset, bool shared) {
     const auto manifest = Json::parse(std::ifstream(asset("build-manifest.json")));
     if (manifest.at("schema") != 2 || !manifest.at("regions").is_array() ||
         manifest.at("regions").empty() || !manifest.at("validation").is_object())
@@ -140,5 +148,13 @@ MapPack open_map_pack(const std::filesystem::path& root, bool shared) {
                  {"layers", layers}}
                 .dump(),
             regional, national};
+}
+} // namespace
+
+MapPack open_map_pack(const fs::path& root, bool shared) {
+    const AssetResolver asset{fs::canonical(root)};
+    if (shared && !fs::exists(asset.base / "build-manifest.json"))
+        return open_standalone_pack(asset);
+    return open_legacy_orc_pack(asset, shared);
 }
 } // namespace earthforge
