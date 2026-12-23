@@ -18,8 +18,8 @@ struct Viewport {
 
 /** @brief Framebuffer coordinate from the top left, positive down. */
 struct ScreenPoint {
-    double x_px;
-    double y_px;
+    double x_px; ///< Horizontal framebuffer coordinate.
+    double y_px; ///< Vertical framebuffer coordinate.
 };
 
 /** @brief Supported presentation features and graphics context families. */
@@ -44,7 +44,11 @@ struct RasterOverlay {
     double opacity = 0.65;       ///< Coverage multiplier.
     unsigned maximum_zoom = 22;  ///< Maximum source tile level.
     std::int64_t frame_time = 0; ///< Opaque source frame timestamp.
-    bool operator==(const RasterOverlay&) const = default;
+    /** @brief Compare all overlay request fields.
+     * @param other Overlay request to compare.
+     * @return True when all fields match.
+     */
+    bool operator==(const RasterOverlay& other) const = default;
 };
 
 /** @brief Native geographic layer state, copied on the renderer thread. */
