@@ -50,3 +50,11 @@ with the existing ORC renderer.
 Termux ARM64 has local integration evidence. Linux x86-64 and ARM64 release
 artifacts require their own qualification. Mesa DRI3 warnings and browser
 cleanup optimization are outside this release's functional scope.
+
+## Initial publication scope
+
+Publish 0.1.0 as a source release with pinned SDK provisioning and documented
+local installation. Portable precompiled backend archives are deferred to a
+subsequent release. Artifact inventory and checksums apply to the published
+source archive; native and Python packages remain locally built products.
+Experimental SDK directory overrides are not a certified portability contract.
