@@ -1,5 +1,5 @@
 #pragma once
-#include "earthforge/interfaces/terrain_provider_if.hpp"
+#include "earthforge/interfaces/terrain_pack_provider_if.hpp"
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -27,23 +27,6 @@ inline std::optional<double> approximate_relief_height(std::string_view datum,
         return value;
     return std::nullopt;
 }
-
-/** @brief Terrain pack source supporting native geographic pager extents. */
-class TerrainPackProviderIf : public TerrainProviderIf {
-  public:
-    /** @brief Combined source attribution, empty when no packs exist. */
-    virtual std::string source_attribution() const = 0;
-    /** @brief Query already decoded terrain without disk access. */
-    virtual std::optional<double> cached_height(GeographicPoint point, unsigned level) const = 0;
-    /** @brief Sample a complete north-first 33 by 33 geographic grid.
-     * @param extent Non-wrapping WGS84 extent in radians.
-     * @param level Requested detail level.
-     * @param stop Cooperative cancellation.
-     * @return Attributed ellipsoid heights or null for incomplete coverage.
-     */
-    virtual std::optional<Tile<TerrainGrid>> load_extent(GeographicExtent extent, unsigned level,
-                                                         std::stop_token stop = {}) = 0;
-};
 
 /** @brief Return WGS84 pack footprints in radians, or an empty list for unknown coverage.
  * @param provider Immutable terrain source.
