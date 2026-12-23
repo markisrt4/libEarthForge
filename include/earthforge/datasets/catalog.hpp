@@ -8,7 +8,7 @@
 
 namespace earthforge {
 /** @brief Offline content category. */
-enum class DatasetKind { boundaries, imagery, terrain, buildings, style };
+enum class DatasetKind { boundaries, imagery, terrain, buildings, style, vector, search };
 /** @brief Non-wrapping geographic coverage in degrees. */
 struct AssetCoverage {
     double west;  ///< Western longitude.
@@ -37,6 +37,10 @@ struct Dataset {
     double degrees_per_pixel = 0; ///< Source angular sampling interval, zero if unknown.
     std::uint64_t decoded_bytes = 0; ///< Estimated resource cost, zero if unknown.
     unsigned overview_pixels = 0; ///< Materialized square overview size, zero for original raster.
+    std::string format{}; ///< Manifest format identifier, empty if unknown.
+    std::string license{}; ///< Declared usage license, empty if unknown.
+    std::optional<std::uint64_t> stored_bytes{}; ///< On-disk artifact size, if known.
+    std::string sha256{}; ///< Declared artifact digest, not proof of verification.
 };
 
 /** @brief Offline file catalog. The host owns the stable, trusted filesystem tree. */
