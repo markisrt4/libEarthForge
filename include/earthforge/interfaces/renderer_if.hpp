@@ -63,7 +63,9 @@ class RendererIf {
      */
     virtual CameraIf* camera() noexcept = 0;
 
-    /// Most recent rendered camera sample, if supported.
+    /** @brief Inspect the most recent rendered camera sample.
+     * @return Surface readout, or empty when unavailable or unsupported.
+     */
     virtual std::optional<SurfaceReadout> surface_readout() const { return {}; }
 
     /** @brief Enumerate native layers in their current order.
