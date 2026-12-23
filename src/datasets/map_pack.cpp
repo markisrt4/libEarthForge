@@ -224,7 +224,7 @@ MapPack open_legacy_orc_pack(const AssetResolver& asset, bool shared) {
 }
 } // namespace
 
-MapPack open_map_pack(const fs::path& root, bool shared) {
+MapPack open_map_pack(const std::filesystem::path& root, bool shared) {
     const AssetResolver asset{fs::canonical(root)};
     if (!fs::exists(asset.base / "build-manifest.json") &&
         fs::exists(asset.base / "earthforge.json"))
