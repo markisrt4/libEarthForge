@@ -80,10 +80,10 @@ class Residency {
         return it->second.phase;
     }
 
-    /** @brief Return estimated bytes including outstanding releases. */
+    /** @brief Inspect resource accounting. @return Estimated bytes including releases. */
     std::uint64_t used_bytes() const noexcept { return used_; }
 
-    /** @brief Return configured estimated byte limit. */
+    /** @brief Inspect resource budget. @return Configured estimated byte limit. */
     std::uint64_t budget_bytes() const noexcept { return budget_; }
 
   private:
