@@ -30,6 +30,7 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
   public:
     /** @brief Assign an immutable source before opening the layer.
      * @param provider Owned geographic terrain provider.
+     * @param exaggeration Initial visual multiplier in the range [1, 10].
      */
     void set_source(std::unique_ptr<TerrainPackProviderIf> provider, double exaggeration = 1.0) {
         if (isOpen())
@@ -41,13 +42,17 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
         source_ = std::move(provider);
     }
 
-    // Stop provider work before releasing the scene. Queued tile jobs retain
-    // the layer and observe the same token when they acquire the lock.
+    /// Stop provider work before releasing the scene. Queued tile jobs retain
+    /// the layer and observe the same token when they acquire the lock.
     void cancel() {
         stop_.request_stop();
         std::lock_guard drain(mutex_);
     }
+    /** @brief Inspect terrain exaggeration. @return Current visual multiplier. */
     double scale() const { return exaggeration_.load(); }
+    /** @brief Change exaggeration and invalidate existing terrain presentation.
+     * @param value Finite visual multiplier in the range [1, 10].
+     */
     void set_scale(double value) {
         if (!std::isfinite(value) || value < 1 || value > 10)
             throw std::invalid_argument("Invalid terrain exaggeration");
@@ -55,6 +60,7 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
         exaggeration_ = value;
         dirty();
     }
+    /** @brief Inspect terrain presentation. @return Static visibility or loading status text. */
     const char* status() const {
         if (!getVisible())
             return "off";
@@ -63,7 +69,11 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
         return busy_ ? "loading" : "unavailable";
     }
 
-    /** @brief Query cached source elevation without waiting for pager ownership. */
+    /** @brief Query cached source elevation without waiting for pager ownership.
+     * @param point Geographic query location.
+     * @param level Requested detail level.
+     * @return Unscaled cached height in metres, or empty if unavailable or busy.
+     */
     std::optional<double> height_at(GeographicPoint point, unsigned level) const {
         std::unique_lock lock(mutex_, std::try_to_lock);
         if (!lock || !source_)
@@ -81,6 +91,9 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
                   << " valid=" << valid_.load() << " unavailable=" << unavailable_.load()
                   << " cancelled=" << cancelled_.load() << " errors=" << errors_.load() << '\n';
     }
+    /** @brief Open the elevation layer and publish geographic coverage.
+     * @return Native layer opening status.
+     */
     osgEarth::Status openImplementation() override {
         auto status = osgEarth::ElevationLayer::openImplementation();
         if (status.isError())
@@ -101,6 +114,11 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
         return status;
     }
 
+    /** @brief Sample and convert a terrain grid for the native pager.
+     * @param key Requested geographic tile.
+     * @param progress Optional native cancellation callback.
+     * @return Exaggerated height field, or invalid on failure or cancellation.
+     */
     osgEarth::GeoHeightField
     createHeightFieldImplementation(const osgEarth::TileKey& key,
                                     osgEarth::ProgressCallback* progress) const override {
