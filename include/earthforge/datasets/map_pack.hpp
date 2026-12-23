@@ -1,4 +1,5 @@
 #pragma once
+#include "earthforge/datasets/catalog.hpp"
 #include <filesystem>
 #include <string>
 
@@ -11,6 +12,7 @@ struct MapPack {
     std::filesystem::path national; ///< Optional national archive, empty when absent.
     std::string regional_credit =
         "© OpenStreetMap contributors · ODbL"; ///< Regional source credit.
+    std::vector<Dataset> assets{}; ///< Resolved vector artifact metadata; legacy fields retained.
 };
 /** @brief Open a trusted, immutable map-builder deployment without updating it.
  * @param root Trusted ORC root or validated EarthForge vector root in shared mode.
