@@ -86,6 +86,7 @@ class ImageryLayers {
     }
 
   private:
+    /// Retain prepared imagery until the native layer releases its user data.
     struct Lease final : osg::Referenced {
         explicit Lease(std::shared_ptr<PreparedImagery> value) : image(std::move(value)) {}
         std::shared_ptr<PreparedImagery> image;
