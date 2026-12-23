@@ -3,14 +3,15 @@
 set -euo pipefail
 
 usage() {
-    printf '%s\n' 'Usage: scripts/setup_host.sh [--core] [--extended] [--navigation] [--maplibre] [--openscenegraph] [--osgearth] [--cesium] [--quality] [--all] [--print] [--install]'
+    printf '%s\n' 'Usage: scripts/setup_host.sh [--core] [--xinput2] [--extended] [--navigation] [--maplibre] [--openscenegraph] [--osgearth] [--cesium] [--quality] [--all] [--print] [--install]'
 }
 packages=(build-essential cmake git pkg-config ca-certificates curl)
-system_osg=0 extended=0 navigation=0 maplibre=0 globe=0 quality=0 print_only=0 approved=0
+touch=0 system_osg=0 extended=0 navigation=0 maplibre=0 globe=0 quality=0 print_only=0 approved=0
 if (( $# == 0 )) || [[ $# == 1 && ( $1 == --print || $1 == --install ) ]]; then extended=1; navigation=1; quality=1; fi
 for arg in "$@"; do
     case "$arg" in
         --core) ;;
+        --xinput2) touch=1 ;;
         --extended) extended=1 ;;
         --navigation) navigation=1 ;;
         --maplibre) maplibre=1; extended=1 ;;
@@ -32,12 +33,14 @@ elif [[ -n ${PREFIX:-} ]] && command -v pkg >/dev/null; then
     # Bootstrap Termux before Python is installed.
     termux=1
 fi
+if (( maplibre || globe )); then touch=1; fi
 if (( termux )); then
     packages=(clang cmake ninja git pkg-config ca-certificates curl python ccache binutils)
     if (( extended || navigation )); then packages+=(nlohmann-json); fi
     if (( quality )); then packages+=(doxygen graphviz); fi
+    if (( touch )); then packages+=(libx11 libxi); fi
+    if (( touch )); then echo "Termux repository: x11-repo"; fi
     if (( maplibre || globe )); then
-        echo "Termux repository: x11-repo"
         packages+=(mesa mesa-dev libx11 libxinerama libxrandr sdl2 libpng libjpeg-turbo libwebp
                    freetype fontconfig fontconfig-utils libcurl libsqlite zlib)
     fi
@@ -46,6 +49,7 @@ if (( termux )); then
         packages+=(patchelf python-pillow libtiff giflib gdal libgeos proj libprotobuf protobuf libzip glm libxml2 openssl libiconv)
     fi
 else
+    if (( touch )); then packages+=(libx11-dev libxi-dev); fi
     if (( extended )); then packages+=(nlohmann-json3-dev); fi
     if (( navigation )); then packages+=(python3-dev python3-venv nlohmann-json3-dev); fi
     if (( quality )); then packages+=(doxygen graphviz clang clang-format clang-tidy libclang-rt-dev python3-venv); fi
@@ -71,7 +75,7 @@ if (( print_only || !approved )); then
 fi
 if (( termux )); then
     apt-get -o APT::Update::Error-Mode=any update
-    if (( maplibre || globe )); then
+    if (( touch )); then
         apt-get install -y x11-repo
         apt-get -o APT::Update::Error-Mode=any update
     fi
