@@ -38,3 +38,9 @@ isolation is not verified or enforced. `--require-network-isolation`
 fails closed. Loopback transport is not evidence of external isolation.
 Actual WebGL, network enforcement and cross-backend hardware qualification
 remain separate outstanding work.
+
+## Experimental network observation
+
+The optional `--audit-network` and `--require-no-external-network` flags use strace to observe a workload process tree. Strict mode rejects inconclusive observations. Neither flag enforces network isolation. Android socket delegation, connected sockets without decoded endpoints, inherited descriptors and incomplete traces limit coverage. On unrooted Termux the browser HTTP workload passes, but strict observation remains inconclusive. Native strict observation is not yet qualified. The audit wrapper has no independent overall timeout; use only bounded, supervised workloads. Do not use traced timings as performance qualification evidence.
+
+Comprehensive network auditing and isolation are deferred to external qualification tooling. EarthForge has no new runtime or build dependency on another Forge library. HTTP acceptance does not establish WebGL execution or network isolation.
