@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import time
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -202,6 +203,39 @@ def revision():
         return None
 
 
+def audited(args):
+    from network_audit import classify
+
+    report = {"schema": 1, "revision": revision(), "profile": args.profile,
+              "network_isolation": "not_verified", "steps": []}
+    tracer = shutil.which("strace")
+    if not tracer:
+        report["network_audit"] = {"status": "inconclusive", "reason": "strace unavailable"}
+    else:
+        with tempfile.TemporaryDirectory(prefix="earthforge-audit-") as directory:
+            trace = Path(directory) / "network.trace"
+            command = [tracer, "-f", "-e", "trace=network", "-o", str(trace),
+                       sys.executable, str(Path(__file__).resolve()),
+                       *(arg for arg in sys.argv[1:] if arg not in
+                         ("--audit-network", "--require-no-external-network"))]
+            try:
+                completed = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE,
+                                           text=True, check=False)
+                report = json.loads(completed.stdout)
+                report["network_audit"] = classify(trace.read_text())
+                if completed.returncode != 0:
+                    report["status"] = "failed"
+            except (OSError, ValueError) as error:
+                report["network_audit"] = {"status": "inconclusive", "reason": str(error)}
+                report["status"] = "failed"
+    if args.require_no_external_network and report["network_audit"]["status"] != "no_external_observed":
+        report["status"] = "failed"
+    report.setdefault("status", "failed")
+    report["network_audit"]["enforced"] = False
+    print(json.dumps(report, indent=2))
+    return int(report["status"] != "passed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", choices=("discover", "offline", "rendering", "browser"))
@@ -227,6 +261,8 @@ def main():
     parser.add_argument("--require-network-isolation", action="store_true")
     parser.add_argument("--cesium", type=Path)
     parser.add_argument("--pack", type=Path, action="append", default=[])
+    parser.add_argument("--audit-network", action="store_true")
+    parser.add_argument("--require-no-external-network", action="store_true")
     args = parser.parse_args()
     if args.pack and (args.profile != "browser" or not args.cesium):
         parser.error("--pack requires browser --cesium")
@@ -253,6 +289,10 @@ def main():
             parser.error("scenario file does not exist")
     if not 0 < args.timeout <= 3600:
         parser.error("timeout must be between zero and 3600 seconds")
+    if args.audit_network or args.require_no_external_network:
+        if args.profile == "discover":
+            parser.error("network auditing requires a workload profile")
+        return audited(args)
     build = args.build.resolve() if args.build else None
     report = {
         "schema": 1,
