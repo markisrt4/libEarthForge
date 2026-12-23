@@ -21,10 +21,11 @@ int selection_handler(Display* display, XErrorEvent* event) {
 }
 } // namespace
 
+/// Own the private X11 connection and event selection identity.
 struct XInput2TouchSource::State {
-    Display* display = XOpenDisplay(nullptr);
-    int opcode = 0;
-    Window window = 0;
+    Display* display = XOpenDisplay(nullptr); ///< Owned display connection.
+    int opcode = 0; ///< XInput extension opcode.
+    Window window = 0; ///< Selected native window.
     ~State() {
         if (display)
             XCloseDisplay(display);
