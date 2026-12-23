@@ -30,6 +30,7 @@ inline std::optional<double> approximate_relief_height(std::string_view datum,
 
 /** @brief Return WGS84 pack footprints in radians, or an empty list for unknown coverage.
  * @param provider Immutable terrain source.
+ * @return Geographic footprints in radians, empty for unknown coverage.
  */
 std::vector<GeographicExtent> terrain_pack_coverage(const TerrainPackProviderIf& provider);
 
