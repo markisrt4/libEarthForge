@@ -3,6 +3,10 @@
 #include "earthforge/input/pointer_input.hpp"
 #include "earthforge/interfaces/renderer_types.hpp"
 #include <pybind11/pybind11.h>
+#include <pybind11/stl.h>
+#ifdef EARTHFORGE_PY_XINPUT2
+#include "earthforge/input/xinput2_touch_source.hpp"
+#endif
 #include "renderer_bridge.hpp"
 #include "entities.hpp"
 
@@ -32,7 +36,19 @@ PYBIND11_MODULE(_native, module) {
         .value("CANCEL", PointerPhase::cancel);
     py::class_<PointerEvent>(module, "PointerEvent")
         .def(py::init<std::int64_t, PointerPhase, double, double>(),
-             py::arg("id"), py::arg("phase"), py::arg("x"), py::arg("y"));
+             py::arg("id"), py::arg("phase"), py::arg("x"), py::arg("y"))
+        .def_readonly("id", &PointerEvent::id)
+        .def_readonly("phase", &PointerEvent::phase)
+        .def_readonly("x", &PointerEvent::x)
+        .def_readonly("y", &PointerEvent::y);
+#ifdef EARTHFORGE_PY_XINPUT2
+    module.attr("xinput2_available") = true;
+    py::class_<XInput2TouchSource>(module, "XInput2TouchSource")
+        .def(py::init<unsigned long>(), py::arg("window"))
+        .def("poll", &XInput2TouchSource::poll);
+#else
+    module.attr("xinput2_available") = false;
+#endif
     py::class_<GestureDelta>(module, "GestureDelta")
         .def_readonly("right", &GestureDelta::right)
         .def_readonly("up", &GestureDelta::up)
