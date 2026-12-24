@@ -4,6 +4,7 @@
 #include "geography.hpp"
 #include "map_renderer_frontend.hpp"
 #include "runtime_style.hpp"
+#include "raster_overlays.hpp"
 #include <GLES2/gl2.h>
 #include <algorithm>
 #include <array>
@@ -496,66 +497,10 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
                 .withBearing(std::remainder(pose.bearing_rad, 2 * std::numbers::pi) / radians));
         return true;
     }
-    /** @brief Reconcile only changed raster sources and layers on the owner thread. */
+    /** @brief Apply pending raster requests on the owner thread. */
     void sync_rasters() {
-        auto& style = map_->getStyle();
-        for (const auto& [key, raster] : rasters_) {
-            const auto id = "earthforge-raster-" + key;
-            if (!applied_rasters_.contains(key) &&
-                (style.getSource(id) || style.getLayer(id)))
-                throw std::runtime_error("Raster identifier collision");
-        }
-        for (auto it = applied_rasters_.begin(); it != applied_rasters_.end();) {
-            const auto next = rasters_.find(it->first);
-            if (next != rasters_.end() && next->second.tile_url == it->second.tile_url &&
-                next->second.maximum_zoom == it->second.maximum_zoom) {
-                ++it;
-                continue;
-            }
-            const auto id = "earthforge-raster-" + it->first;
-            style.removeLayer(id);
-            style.removeSource(id);
-            it = applied_rasters_.erase(it);
-            ++raster_removals_;
-        }
-        // Insert in reverse key order before the first semantic overlay, preserving
-        // the same deterministic stacking as the initial style document.
-        std::optional<std::string> before;
-        for (const auto* layer : style.getLayers()) {
-            if (layer->getID().starts_with("earthforge-overlay-")) {
-                before = layer->getID();
-                break;
-            }
-        }
-        for (auto it = rasters_.rbegin(); it != rasters_.rend(); ++it) {
-            const auto& [key, raster] = *it;
-            const auto id = "earthforge-raster-" + key;
-            auto old = applied_rasters_.find(key);
-            if (old == applied_rasters_.end()) {
-                mbgl::Tileset tiles({raster.tile_url},
-                                    {0, static_cast<std::uint8_t>(raster.maximum_zoom)});
-                auto source = std::make_unique<mbgl::style::RasterSource>(id, tiles, 256);
-                auto layer = std::make_unique<mbgl::style::RasterLayer>(id, id);
-                layer->setRasterOpacity(static_cast<float>(raster.opacity));
-                style.addSource(std::move(source));
-                try {
-                    style.addLayer(std::move(layer), before);
-                } catch (...) {
-                    style.removeSource(id);
-                    throw;
-                }
-                ++raster_additions_;
-            } else if (old->second.opacity != raster.opacity) {
-                auto* layer = style.getLayer(id);
-                if (!layer)
-                    throw std::runtime_error("Missing raster layer");
-                static_cast<mbgl::style::RasterLayer*>(layer)->setRasterOpacity(
-                    static_cast<float>(raster.opacity));
-                ++raster_paint_updates_;
-            }
-            applied_rasters_.insert_or_assign(key, raster);
-            before = id;
-        }
+        detail::reconcile_rasters(map_->getStyle(), rasters_, applied_rasters_,
+                                  raster_additions_, raster_removals_, raster_paint_updates_);
         raster_dirty_ = false;
     }
     bool submit_frame(Viewport viewport, const BoundarySnapshot* snapshot,
