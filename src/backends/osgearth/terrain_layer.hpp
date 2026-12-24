@@ -9,6 +9,7 @@
 #include <numbers>
 #include <osg/Shape>
 #include <osgEarth/ElevationLayer>
+#include <osgEarth/GeoCommon>
 #include <osgEarth/Profile>
 #include <osgEarth/Progress>
 #include <osgEarth/TileKey>
@@ -174,7 +175,7 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
                     const auto index = row * grid.columns + col;
                     field->setHeight(col, grid.rows - 1 - row,
                                      valid[index] ? static_cast<float>(grid.elevations_m[index] * multiplier)
-                                                  : osgEarth::NO_DATA_VALUE);
+                                                  : NO_DATA_VALUE);
                 }
             if (multiplier != scale() || stop_.stop_requested() ||
                 (progress && progress->isCanceled())) {
