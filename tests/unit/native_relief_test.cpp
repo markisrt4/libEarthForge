@@ -172,6 +172,15 @@ TEST(NativeRelief, BuildsElevationModel) {
         } else {
             ADD_FAILURE() << "Cannot transform diagnostic ray to ECEF";
         }
+        // Probe triangle interiors as well as the exact shared summit vertex.
+        for (const double offset : {0.0, 0.0001, -0.0001, 0.001, -0.001}) {
+            double probe_hae = 0;
+            const bool probe_hit = map->getTerrain()->getHeight(
+                mesh.get(), srs, 0.087890625 + offset,
+                0.10986328125 + offset * 0.5, nullptr, &probe_hae);
+            std::cerr << "REX probe offset_deg=" << offset << " hit=" << probe_hit
+                      << " hae=" << probe_hae << '\n';
+        }
         MeshInspection inspection;
         inspection.target.set(0.087890625, 0.10986328125, 2400);
         if (srs->transform(inspection.target, ecef, inspection.target))
