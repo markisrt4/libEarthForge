@@ -4,6 +4,8 @@
 #include <iostream>
 #include <osg/ComputeBoundsVisitor>
 #include <osg/observer_ptr>
+#include <osgUtil/IntersectionVisitor>
+#include <osgUtil/LineSegmentIntersector>
 #include <osgEarth/CachePolicy>
 #include <osgEarth/Common>
 #include <osgEarth/MapNode>
@@ -90,7 +92,34 @@ TEST(NativeRelief, BuildsElevationModel) {
               << " grid=" << hf->getNumColumns() << 'x' << hf->getNumRows()
               << " root_hae=" << root_hae << " mesh=" << mesh.valid() << " hit=" << hit
               << " hae=" << hae << " expected=2400\n";
+    const auto col = (hf->getNumColumns() - 1) / 2;
+    const auto row = (hf->getNumRows() - 1) * 5 / 8;
+    const double summit = hf->getHeight(col, row);
+    std::cerr << "REX resampled summit_m=" << summit << '\n';
+    EXPECT_NEAR(summit, 2400.0, 5.0);
     if (mesh) {
+        const auto* srs = key.getProfile()->getSRS();
+        const auto* ecef = srs->getGeocentricSRS();
+        osg::Vec3d start(0.087890625, 0.10986328125, 20000);
+        osg::Vec3d end(0.087890625, 0.10986328125, -20000);
+        if (srs->transform(start, ecef, start) && srs->transform(end, ecef, end)) {
+            osg::ref_ptr<osgUtil::LineSegmentIntersector> ray =
+                new osgUtil::LineSegmentIntersector(start, end);
+            ray->setPrecisionHint(osgUtil::Intersector::USE_DOUBLE_CALCULATIONS);
+            ray->setIntersectionLimit(osgUtil::Intersector::LIMIT_NEAREST);
+            osgUtil::IntersectionVisitor visitor(ray.get());
+            mesh->accept(visitor);
+            std::cerr << "REX short double ray hit=" << ray->containsIntersections();
+            if (ray->containsIntersections()) {
+                auto point = ray->getFirstIntersection().getWorldIntersectPoint();
+                double short_hae = 0;
+                srs->transformFromWorld(point, point, &short_hae);
+                std::cerr << " hae=" << short_hae;
+            }
+            std::cerr << '\n';
+        } else {
+            ADD_FAILURE() << "Cannot transform diagnostic ray to ECEF";
+        }
         osg::ComputeBoundsVisitor bounds;
         mesh->accept(bounds);
         const auto box = bounds.getBoundingBox();
