@@ -1,8 +1,15 @@
 #pragma once
 #include "earthforge/interfaces/terrain_provider_if.hpp"
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace earthforge {
+/** @brief North-first samples and validity mask; invalid elevations are unspecified. */
+struct PartialTerrainGrid {
+    TerrainGrid grid;
+    std::vector<bool> valid;
+};
 /** @brief Terrain pack source supporting native geographic pager extents. */
 class TerrainPackProviderIf : public TerrainProviderIf {
   public:
@@ -24,5 +31,15 @@ class TerrainPackProviderIf : public TerrainProviderIf {
      */
     virtual std::optional<Tile<TerrainGrid>> load_extent(GeographicExtent extent, unsigned level,
                                                          std::stop_token stop = {}) = 0;
+    /** @brief Return available samples, or null if none or cancelled. */
+    virtual std::optional<Tile<PartialTerrainGrid>> load_partial_extent(
+        GeographicExtent extent, unsigned level, std::stop_token stop = {}) {
+        auto tile = load_extent(extent, level, stop);
+        if (!tile || stop.stop_requested())
+            return {};
+        std::vector<bool> valid(tile->content.elevations_m.size(), true);
+        return Tile<PartialTerrainGrid>{std::move(tile->dataset_id), std::move(tile->attribution),
+                                        extent, {std::move(tile->content), std::move(valid)}};
+    }
 };
 } // namespace earthforge

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <iostream>
 #include <mutex>
+#include <limits>
 #include <numbers>
 #include <osg/Shape>
 #include <osgEarth/ElevationLayer>
@@ -140,7 +141,7 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
             busy_ = true;
             const auto bounds = key.getExtent();
             constexpr double rad = std::numbers::pi / 180;
-            auto tile = source_->load_extent({{bounds.xMin() * rad, bounds.yMin() * rad},
+            auto tile = source_->load_partial_extent({{bounds.xMin() * rad, bounds.yMin() * rad},
                                               {bounds.xMax() * rad, bounds.yMax() * rad}},
                                              key.getLOD(), stop_.get_token());
             if (stop_.stop_requested() || (progress && progress->isCanceled())) {
@@ -151,7 +152,16 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
                 ++unavailable_;
                 return osgEarth::GeoHeightField::INVALID;
             }
-            const auto& grid = tile->content;
+            const auto& grid = tile->content.grid;
+            const auto& valid = tile->content.valid;
+            if (grid.columns != 33 || grid.rows != 33 || grid.elevations_m.size() != 1089 ||
+                valid.size() != 1089)
+                throw std::runtime_error("Invalid partial terrain grid");
+            const auto count = std::count(valid.begin(), valid.end(), true);
+            if (!count) {
+                ++unavailable_;
+                return osgEarth::GeoHeightField::INVALID;
+            }
             osg::ref_ptr<osg::HeightField> field = new osg::HeightField;
             const double multiplier = scale();
             field->allocate(grid.columns, grid.rows);
@@ -160,9 +170,12 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
             field->setYInterval((bounds.yMax() - bounds.yMin()) / (grid.rows - 1));
             for (unsigned row = 0; row < grid.rows; ++row)
                 for (unsigned col = 0; col < grid.columns; ++col)
+                {
+                    const auto index = row * grid.columns + col;
                     field->setHeight(col, grid.rows - 1 - row,
-                                     static_cast<float>(
-                                         grid.elevations_m[row * grid.columns + col] * multiplier));
+                                     valid[index] ? static_cast<float>(grid.elevations_m[index] * multiplier)
+                                                  : osgEarth::NO_DATA_VALUE);
+                }
             if (multiplier != scale() || stop_.stop_requested() ||
                 (progress && progress->isCanceled())) {
                 ++cancelled_;
@@ -172,10 +185,17 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
             if (result.valid()) {
                 ready_ = true;
                 if (++valid_ == 1) {
-                    const auto [low, high] =
-                        std::minmax_element(grid.elevations_m.begin(), grid.elevations_m.end());
+                    double low = std::numeric_limits<double>::infinity();
+                    double high = -low;
+                    for (std::size_t i = 0; i < valid.size(); ++i) {
+                        if (valid[i]) {
+                            low = std::min(low, grid.elevations_m[i]);
+                            high = std::max(high, grid.elevations_m[i]);
+                        }
+                    }
                     std::cerr << "EarthForge first valid terrain lod=" << key.getLOD()
-                              << " min_m=" << *low << " max_m=" << *high << '\n';
+                              << " samples=" << count << "/1089"
+                              << " min_m=" << low << " max_m=" << high << '\n';
                 }
             } else {
                 ++unavailable_;

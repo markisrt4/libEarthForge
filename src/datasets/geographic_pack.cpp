@@ -191,6 +191,16 @@ class TerrainPack final : public TerrainPackProviderIf {
     }
     std::optional<Tile<TerrainGrid>> load_extent(GeographicExtent mesh, unsigned level,
                                                  std::stop_token stop) override {
+        auto partial = load_partial_extent(mesh, level, stop);
+        if (!partial || stop.stop_requested() ||
+            !std::all_of(partial->content.valid.begin(), partial->content.valid.end(),
+                         [](bool valid) { return valid; }))
+            return {};
+        return Tile<TerrainGrid>{std::move(partial->dataset_id), std::move(partial->attribution),
+                                 mesh, std::move(partial->content.grid)};
+    }
+    std::optional<Tile<PartialTerrainGrid>> load_partial_extent(
+        GeographicExtent mesh, unsigned level, std::stop_token stop) override {
         if (stop.stop_requested())
             return {};
         if (!valid_point(mesh.southwest) || !valid_point(mesh.northeast) ||
@@ -200,7 +210,7 @@ class TerrainPack final : public TerrainPackProviderIf {
         const auto [west, south] = mesh.southwest;
         const auto [east, north] = mesh.northeast;
         TerrainGrid result{33, 33, std::vector<double>(1089)};
-        std::array<bool, 1089> filled{};
+        std::vector<bool> filled(1089, false);
         unsigned remaining = 1089;
         std::set<std::string> credits;
         for (const auto& entry : entries_) {
@@ -238,17 +248,19 @@ class TerrainPack final : public TerrainPackProviderIf {
                     credits.insert(entry.credit);
                 }
             }
-            if (!remaining && !stop.stop_requested()) {
-                std::string attribution;
-                for (const auto& credit : credits) {
-                    if (!attribution.empty())
-                        attribution += " | ";
-                    attribution += credit;
-                }
-                return Tile<TerrainGrid>{id_, std::move(attribution), mesh, std::move(result)};
-            }
+            if (!remaining)
+                break;
         }
-        return {};
+        if (remaining == 1089 || stop.stop_requested())
+            return {};
+        std::string attribution;
+        for (const auto& credit : credits) {
+            if (!attribution.empty())
+                attribution += " | ";
+            attribution += credit;
+        }
+        return Tile<PartialTerrainGrid>{id_, std::move(attribution), mesh,
+                                        {std::move(result), std::move(filled)}};
     }
 };
 } // namespace
