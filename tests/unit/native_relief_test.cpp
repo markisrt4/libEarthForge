@@ -2,14 +2,61 @@
 #include <fstream>
 #include <gtest/gtest.h>
 #include <iostream>
+#include <limits>
 #include <osg/ComputeBoundsVisitor>
 #include <osg/observer_ptr>
+#include <osg/Geode>
+#include <osg/Geometry>
+#include <osg/Transform>
 #include <osgUtil/IntersectionVisitor>
 #include <osgUtil/LineSegmentIntersector>
 #include <osgEarth/CachePolicy>
 #include <osgEarth/Common>
 #include <osgEarth/MapNode>
 #include <osgEarth/TerrainEngineNode>
+
+namespace {
+class MeshInspection final : public osg::NodeVisitor {
+  public:
+    MeshInspection() : osg::NodeVisitor(TRAVERSE_ALL_CHILDREN) {
+        setNodeMaskOverride(~0u);
+    }
+    void apply(osg::Geode& geode) override {
+        const auto matrix = osg::computeLocalToWorld(getNodePath());
+        for (unsigned i = 0; i < geode.getNumDrawables(); ++i) {
+            const auto* geometry = geode.getDrawable(i)->asGeometry();
+            if (!geometry)
+                continue;
+            const auto* vertices = geometry->getVertexArray();
+            std::cerr << "REX drawable vertices=" << (vertices ? vertices->getNumElements() : 0)
+                      << " primitive_sets=" << geometry->getNumPrimitiveSets()
+                      << " mask=" << geode.getNodeMask() << '\n';
+            for (unsigned j = 0; j < geometry->getNumPrimitiveSets(); ++j) {
+                const auto* primitive = geometry->getPrimitiveSet(j);
+                std::cerr << "REX primitive mode=" << primitive->getMode()
+                          << " indices=" << primitive->getNumIndices() << '\n';
+            }
+            if (const auto* points = dynamic_cast<const osg::Vec3Array*>(vertices)) {
+                double nearest = std::numeric_limits<double>::infinity();
+                osg::Vec3d closest;
+                for (const auto& vertex : *points) {
+                    const osg::Vec3d world = osg::Vec3d(vertex) * matrix;
+                    const double distance = (world - target).length2();
+                    if (distance < nearest) {
+                        nearest = distance;
+                        closest = world;
+                    }
+                }
+                std::cerr << "REX nearest vertex distance_m=" << std::sqrt(nearest)
+                          << " world=" << closest.x() << ',' << closest.y() << ','
+                          << closest.z() << '\n';
+            }
+        }
+        traverse(geode);
+    }
+    osg::Vec3d target;
+};
+} // namespace
 
 TEST(NativeRelief, BuildsElevationModel) {
     namespace fs = std::filesystem;
@@ -108,6 +155,7 @@ TEST(NativeRelief, BuildsElevationModel) {
             ray->setPrecisionHint(osgUtil::Intersector::USE_DOUBLE_CALCULATIONS);
             ray->setIntersectionLimit(osgUtil::Intersector::LIMIT_NEAREST);
             osgUtil::IntersectionVisitor visitor(ray.get());
+            visitor.setNodeMaskOverride(~0u);
             mesh->accept(visitor);
             std::cerr << "REX short double ray hit=" << ray->containsIntersections();
             if (ray->containsIntersections()) {
@@ -120,6 +168,10 @@ TEST(NativeRelief, BuildsElevationModel) {
         } else {
             ADD_FAILURE() << "Cannot transform diagnostic ray to ECEF";
         }
+        MeshInspection inspection;
+        inspection.target.set(0.087890625, 0.10986328125, 2400);
+        if (srs->transform(inspection.target, ecef, inspection.target))
+            mesh->accept(inspection);
         osg::ComputeBoundsVisitor bounds;
         mesh->accept(bounds);
         const auto box = bounds.getBoundingBox();
