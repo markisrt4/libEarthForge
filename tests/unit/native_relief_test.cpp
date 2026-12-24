@@ -21,16 +21,20 @@ class MeshInspection final : public osg::NodeVisitor {
     MeshInspection() : osg::NodeVisitor(TRAVERSE_ALL_CHILDREN) {
         setNodeMaskOverride(~0u);
     }
-    void apply(osg::Geode& geode) override {
+    void apply(osg::Node& node) override {
+        std::cerr << "REX node class=" << node.className()
+                  << " mask=" << node.getNodeMask() << '\n';
+        traverse(node);
+    }
+    void apply(osg::Drawable& drawable) override {
+        std::cerr << "REX drawable class=" << drawable.className() << '\n';
         const auto matrix = osg::computeLocalToWorld(getNodePath());
-        for (unsigned i = 0; i < geode.getNumDrawables(); ++i) {
-            const auto* geometry = geode.getDrawable(i)->asGeometry();
-            if (!geometry)
-                continue;
+        const auto* geometry = drawable.asGeometry();
+        if (geometry) {
             const auto* vertices = geometry->getVertexArray();
             std::cerr << "REX drawable vertices=" << (vertices ? vertices->getNumElements() : 0)
                       << " primitive_sets=" << geometry->getNumPrimitiveSets()
-                      << " mask=" << geode.getNodeMask() << '\n';
+                      << " mask=" << drawable.getNodeMask() << '\n';
             for (unsigned j = 0; j < geometry->getNumPrimitiveSets(); ++j) {
                 const auto* primitive = geometry->getPrimitiveSet(j);
                 std::cerr << "REX primitive mode=" << primitive->getMode()
@@ -52,7 +56,7 @@ class MeshInspection final : public osg::NodeVisitor {
                           << closest.z() << '\n';
             }
         }
-        traverse(geode);
+        traverse(drawable);
     }
     osg::Vec3d target;
 };
