@@ -1081,7 +1081,7 @@ void run(Options options) {
     };
     if (demo_raster.enabled) {
         apply_raster();
-        std::cerr << "Raster demo: F5 toggle, F6 opacity, F7 frame\n";
+        std::cerr << "Raster demo: R/F5 toggle, T/F6 opacity, Y/F7 frame\n";
     }
     const std::string capabilities =
         std::string(caps.offscreen ? "offscreen" : "window") +
@@ -1119,10 +1119,11 @@ void run(Options options) {
         while (SDL_PollEvent(&event)) {
             if (!options.raster_url.empty() && event.type == SDL_KEYDOWN && !event.key.repeat) {
                 const auto key = event.key.keysym.sym;
-                if (key == SDLK_F5 || key == SDLK_F6 || key == SDLK_F7) {
-                    if (key == SDLK_F5)
+                if (key == SDLK_F5 || key == SDLK_r || key == SDLK_F6 ||
+                    key == SDLK_t || key == SDLK_F7 || key == SDLK_y) {
+                    if (key == SDLK_F5 || key == SDLK_r)
                         demo_raster.enabled = !demo_raster.enabled;
-                    else if (key == SDLK_F6)
+                    else if (key == SDLK_F6 || key == SDLK_t)
                         demo_raster.opacity = demo_raster.opacity > 0.5 ? 0.25 : 0.75;
                     else {
                         ++demo_raster.frame_time;
