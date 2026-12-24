@@ -42,6 +42,7 @@ struct Options {
     std::string backend, scenario;                  ///< Engine and optional offline paths.
     std::string boundaries = EARTHFORGE_BOUNDARIES; ///< Directory of attributed GeoJSON files.
     std::string earth_scene;
+    std::string raster_url, raster_next_url; ///< Optional diagnostic XYZ imagery frames.
     double terrain_exaggeration = 1.0;            ///< Visual elevation multiplier.
     bool relative_terrain = false;                ///< Explicit approximate visual relief.
     bool enable_terrain = false;                  ///< Enable strict installed elevation.
@@ -139,6 +140,10 @@ Options parse(int argc, char** argv) {
             throw std::invalid_argument("Missing option value");
         if (key == "--backend")
             options.backend = argv[i];
+        else if (key == "--raster-url")
+            options.raster_url = argv[i];
+        else if (key == "--raster-next-url")
+            options.raster_next_url = argv[i];
         else if (key == "--terrain-exaggeration") {
             std::size_t used = 0;
             const std::string value = argv[i];
@@ -1060,6 +1065,24 @@ void run(Options options) {
     if (gl_window)
         require_sdl(SDL_GL_MakeCurrent(window.get(), context.get()) == 0);
     const auto caps = renderer->capabilities();
+    if ((!options.raster_url.empty() || !options.raster_next_url.empty()) &&
+        (!caps.raster_overlays || options.raster_url.empty()))
+        throw std::invalid_argument("Raster demo requires a supported backend and --raster-url");
+    RasterOverlay demo_raster;
+    demo_raster.id = "viewer-demo";
+    demo_raster.tile_url = options.raster_url;
+    demo_raster.enabled = !options.raster_url.empty();
+    auto apply_raster = [&] {
+        if (!renderer->set_raster_overlay(demo_raster))
+            throw std::runtime_error("Raster demo request rejected");
+        std::cerr << "Raster demo enabled=" << demo_raster.enabled
+                  << " opacity=" << demo_raster.opacity
+                  << " frame=" << demo_raster.frame_time << '\n';
+    };
+    if (demo_raster.enabled) {
+        apply_raster();
+        std::cerr << "Raster demo: F5 toggle, F6 opacity, F7 frame\n";
+    }
     const std::string capabilities =
         std::string(caps.offscreen ? "offscreen" : "window") +
         (caps.styled_boundaries ? " borders" : "") + (caps.overlay_primitives ? " overlays" : "") +
@@ -1094,6 +1117,23 @@ void run(Options options) {
         SDL_GetWindowSize(window.get(), &controls.window_width, &controls.window_height);
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
+            if (!options.raster_url.empty() && event.type == SDL_KEYDOWN && !event.key.repeat) {
+                const auto key = event.key.keysym.sym;
+                if (key == SDLK_F5 || key == SDLK_F6 || key == SDLK_F7) {
+                    if (key == SDLK_F5)
+                        demo_raster.enabled = !demo_raster.enabled;
+                    else if (key == SDLK_F6)
+                        demo_raster.opacity = demo_raster.opacity > 0.5 ? 0.25 : 0.75;
+                    else {
+                        ++demo_raster.frame_time;
+                        if (!options.raster_next_url.empty())
+                            demo_raster.tile_url = demo_raster.tile_url == options.raster_url
+                                ? options.raster_next_url : options.raster_url;
+                    }
+                    apply_raster();
+                    continue;
+                }
+            }
             if (event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym >= SDLK_1 &&
                 event.key.keysym.sym <= SDLK_9 &&
                 renderer->toggle_native_layer(event.key.keysym.sym - SDLK_1))
