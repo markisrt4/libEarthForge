@@ -5,11 +5,8 @@
 #include <limits>
 #include <osg/ComputeBoundsVisitor>
 #include <osg/observer_ptr>
-#include <osg/Geode>
 #include <osg/Geometry>
 #include <osg/Transform>
-#include <osgUtil/IntersectionVisitor>
-#include <osgUtil/LineSegmentIntersector>
 #include <osgEarth/CachePolicy>
 #include <osgEarth/Common>
 #include <osgEarth/MapNode>
@@ -51,6 +48,7 @@ class MeshInspection final : public osg::NodeVisitor {
                         closest = world;
                     }
                 }
+                nearest_distance = std::min(nearest_distance, std::sqrt(nearest));
                 std::cerr << "REX nearest vertex distance_m=" << std::sqrt(nearest)
                           << " world=" << closest.x() << ',' << closest.y() << ','
                           << closest.z() << '\n';
@@ -59,6 +57,7 @@ class MeshInspection final : public osg::NodeVisitor {
         traverse(drawable);
     }
     osg::Vec3d target;
+    double nearest_distance = std::numeric_limits<double>::infinity();
 };
 } // namespace
 
@@ -151,40 +150,23 @@ TEST(NativeRelief, BuildsElevationModel) {
     if (mesh) {
         const auto* srs = key.getProfile()->getSRS();
         const auto* ecef = srs->getGeocentricSRS();
-        osg::Vec3d start(0.087890625, 0.10986328125, 20000);
-        osg::Vec3d end(0.087890625, 0.10986328125, -20000);
-        if (srs->transform(start, ecef, start) && srs->transform(end, ecef, end)) {
-            osg::ref_ptr<osgUtil::LineSegmentIntersector> ray =
-                new osgUtil::LineSegmentIntersector(start, end);
-            ray->setPrecisionHint(osgUtil::Intersector::USE_DOUBLE_CALCULATIONS);
-            ray->setIntersectionLimit(osgUtil::Intersector::LIMIT_NEAREST);
-            osgUtil::IntersectionVisitor visitor(ray.get());
-            visitor.setNodeMaskOverride(~0u);
-            mesh->accept(visitor);
-            std::cerr << "REX short double ray hit=" << ray->containsIntersections();
-            if (ray->containsIntersections()) {
-                auto point = ray->getFirstIntersection().getWorldIntersectPoint();
-                double short_hae = 0;
-                srs->transformFromWorld(point, point, &short_hae);
-                std::cerr << " hae=" << short_hae;
-            }
-            std::cerr << '\n';
-        } else {
-            ADD_FAILURE() << "Cannot transform diagnostic ray to ECEF";
-        }
-        // Probe triangle interiors as well as the exact shared summit vertex.
-        for (const double offset : {0.0, 0.0001, -0.0001, 0.001, -0.001}) {
+        // The upstream intersector can miss an exact shared vertex. Qualify
+        // the vertex independently and intersect triangle interiors on both sides.
+        for (const double offset : {0.0001, -0.0001, 0.001, -0.001}) {
             double probe_hae = 0;
             const bool probe_hit = map->getTerrain()->getHeight(
                 mesh.get(), srs, 0.087890625 + offset,
                 0.10986328125 + offset * 0.5, nullptr, &probe_hae);
-            std::cerr << "REX probe offset_deg=" << offset << " hit=" << probe_hit
-                      << " hae=" << probe_hae << '\n';
+            const double expected = 2400.0 - 600.0 * std::abs(offset) * 1.5 / (0.17578125 / 32);
+            EXPECT_TRUE(probe_hit) << "Triangle interior offset=" << offset;
+            if (probe_hit)
+                EXPECT_NEAR(probe_hae, expected, 1.0) << "Triangle interior offset=" << offset;
         }
         MeshInspection inspection;
         inspection.target.set(0.087890625, 0.10986328125, 2400);
-        if (srs->transform(inspection.target, ecef, inspection.target))
-            mesh->accept(inspection);
+        ASSERT_TRUE(srs->transform(inspection.target, ecef, inspection.target));
+        mesh->accept(inspection);
+        EXPECT_LT(inspection.nearest_distance, 0.1) << "Displaced summit vertex";
         osg::ComputeBoundsVisitor bounds;
         mesh->accept(bounds);
         const auto box = bounds.getBoundingBox();
@@ -192,5 +174,7 @@ TEST(NativeRelief, BuildsElevationModel) {
                   << box.yMin() << ',' << box.zMin() << " max=" << box.xMax() << ',' << box.yMax()
                   << ',' << box.zMax() << '\n';
     }
-    ASSERT_FALSE((!hit || !std::isfinite(hae) || std::abs(hae - 2400) > 5)) << "case 11";
+    ASSERT_TRUE(mesh.valid()) << "Standalone terrain mesh";
+    if (hit)
+        EXPECT_NEAR(hae, 2400.0, 5.0) << "Exact summit intersection";
 }
