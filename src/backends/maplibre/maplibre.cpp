@@ -20,7 +20,9 @@
 #include <mbgl/map/map.hpp>
 #include <mbgl/renderer/renderer.hpp>
 #include <mbgl/style/image.hpp>
+#include <mbgl/style/layers/raster_layer.hpp>
 #include <mbgl/style/layers/symbol_layer.hpp>
+#include <mbgl/style/sources/raster_source.hpp>
 #include <mbgl/style/sources/geojson_source.hpp>
 #include <mbgl/style/style.hpp>
 #include <mbgl/util/async_task.hpp>
@@ -384,6 +386,8 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
                          "MapLibre summary style_reloads=%zu source_updates=%zu source_skips=%zu "
                          "features_uploaded=%zu\n",
                          reloads_, updates_, skips_, features_);
+            std::fprintf(stderr, "MapLibre raster additions=%zu removals=%zu paint_updates=%zu\n",
+                         raster_additions_, raster_removals_, raster_paint_updates_);
             prepare_samples_.report("prepare");
             render_samples_.report("render_readback");
             render_wait_samples_.report("render_wait");
@@ -492,6 +496,68 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
                 .withBearing(std::remainder(pose.bearing_rad, 2 * std::numbers::pi) / radians));
         return true;
     }
+    /** @brief Reconcile only changed raster sources and layers on the owner thread. */
+    void sync_rasters() {
+        auto& style = map_->getStyle();
+        for (const auto& [key, raster] : rasters_) {
+            const auto id = "earthforge-raster-" + key;
+            if (!applied_rasters_.contains(key) &&
+                (style.getSource(id) || style.getLayer(id)))
+                throw std::runtime_error("Raster identifier collision");
+        }
+        for (auto it = applied_rasters_.begin(); it != applied_rasters_.end();) {
+            const auto next = rasters_.find(it->first);
+            if (next != rasters_.end() && next->second.tile_url == it->second.tile_url &&
+                next->second.maximum_zoom == it->second.maximum_zoom) {
+                ++it;
+                continue;
+            }
+            const auto id = "earthforge-raster-" + it->first;
+            style.removeLayer(id);
+            style.removeSource(id);
+            it = applied_rasters_.erase(it);
+            ++raster_removals_;
+        }
+        // Insert in reverse key order before the first semantic overlay, preserving
+        // the same deterministic stacking as the initial style document.
+        std::optional<std::string> before;
+        for (const auto* layer : style.getLayers()) {
+            if (layer->getID().starts_with("earthforge-overlay-")) {
+                before = layer->getID();
+                break;
+            }
+        }
+        for (auto it = rasters_.rbegin(); it != rasters_.rend(); ++it) {
+            const auto& [key, raster] = *it;
+            const auto id = "earthforge-raster-" + key;
+            auto old = applied_rasters_.find(key);
+            if (old == applied_rasters_.end()) {
+                mbgl::Tileset tiles({raster.tile_url},
+                                    {0, static_cast<std::uint8_t>(raster.maximum_zoom)});
+                auto source = std::make_unique<mbgl::style::RasterSource>(id, tiles, 256);
+                auto layer = std::make_unique<mbgl::style::RasterLayer>(id, id);
+                layer->setRasterOpacity(static_cast<float>(raster.opacity));
+                style.addSource(std::move(source));
+                try {
+                    style.addLayer(std::move(layer), before);
+                } catch (...) {
+                    style.removeSource(id);
+                    throw;
+                }
+                ++raster_additions_;
+            } else if (old->second.opacity != raster.opacity) {
+                auto* layer = style.getLayer(id);
+                if (!layer)
+                    throw std::runtime_error("Missing raster layer");
+                static_cast<mbgl::style::RasterLayer*>(layer)->setRasterOpacity(
+                    static_cast<float>(raster.opacity));
+                ++raster_paint_updates_;
+            }
+            applied_rasters_.insert_or_assign(key, raster);
+            before = id;
+        }
+        raster_dirty_ = false;
+    }
     bool submit_frame(Viewport viewport, const BoundarySnapshot* snapshot,
                       std::span<const OverlayPrimitive> primitives,
                       std::size_t boundary_index) override {
@@ -520,7 +586,7 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
         for (auto& layer : next_order)
             if (std::find(visible.begin(), visible.end(), layer) != visible.end())
                 layer = visible.at(next++);
-        const bool reload = !loaded_ || raster_dirty_ || next_order != order_ ||
+        const bool reload = !loaded_ || next_order != order_ ||
                             !same_boundaries(snapshot, boundaries_);
         if (reload) {
             loaded_ = false;
@@ -531,7 +597,10 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
             });
             for (const auto& [key, raster] : rasters_) {
                 const auto id = "earthforge-raster-" + key;
-                if (style["sources"].contains(id))
+                if (style["sources"].contains(id) ||
+                    std::any_of(layers.begin(), layers.end(), [&](const Json& layer) {
+                        return layer.at("id") == id;
+                    }))
                     throw std::runtime_error("Raster source identifier collision");
                 style["sources"][id] = {{"type", "raster"},
                                         {"tiles", {raster.tile_url}},
@@ -564,7 +633,10 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
             order_ = next_order;
             cached_.clear();
             loaded_ = true;
+            applied_rasters_ = rasters_;
             raster_dirty_ = false;
+        } else if (raster_dirty_) {
+            sync_rasters();
         }
         const double zoom = view().zoom_level;
         bindings_.apply(theme(), zoom);
@@ -762,7 +834,10 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
     std::map<std::string, std::shared_ptr<const EntityIcon>>
         images_;                                   ///< Shared artwork indexed by sprite key.
     std::map<std::string, RasterOverlay> rasters_; ///< Active raster requests.
-    bool raster_dirty_ = false;                    ///< Raster style requires rebuilding.
+    std::map<std::string, RasterOverlay> applied_rasters_; ///< Installed raster requests.
+    bool raster_dirty_ = false; ///< Pending native raster reconciliation.
+    std::size_t raster_additions_ = 0, raster_removals_ = 0,
+                raster_paint_updates_ = 0; ///< Incremental raster mutation counts.
     Json base_;                                    ///< Original offline style.
     bool loaded_ = false;                          ///< Whether a style has been installed.
     LayerOrder order_{Layer::boundaries, Layer::route, Layer::pois, Layer::entities,
