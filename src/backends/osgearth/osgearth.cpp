@@ -229,7 +229,7 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
                     float height = oe_terrain_getElevation(oe_layer_tilec.st);
                     float lookup = clamp((height - oe_contour_min) / oe_contour_range, 0.0, 1.0);
                     vec4 texel = texture(oe_contour_xfer, vec2(lookup, 0.5));
-                    color.rgb = mix(color.rgb, texel.rgb, texel.a);
+                    color = texel;
                 }
             )glsl", osgEarth::VirtualProgram::LOCATION_FRAGMENT_COLORING);
         }
