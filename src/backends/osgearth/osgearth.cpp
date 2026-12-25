@@ -15,6 +15,7 @@
 #include <osgDB/ReadFile>
 #include <osgEarth/CachePolicy>
 #include <osgEarth/Common>
+#include <osgEarth/ContourMap>
 #include <osgEarth/GLUtils>
 #include <osgEarth/GeoData>
 #include <osgEarth/Map>
@@ -28,6 +29,27 @@
 
 namespace earthforge {
 namespace {
+// Transparent elevation bands in source metres, mapped to the displayed height field.
+void update_contours(osgEarth::ContourMapLayer& layer, double scale, unsigned interval) {
+    osg::ref_ptr<osg::TransferFunction1D> ramp = new osg::TransferFunction1D;
+    ramp->allocate(8192);
+    const osg::Vec4 clear(0.0f, 0.0f, 0.0f, 0.0f);
+    ramp->setColor(static_cast<float>(-1000 * scale), clear, false);
+    for (int i = -1000 / static_cast<int>(interval) + 1;
+         i < 9000 / static_cast<int>(interval); ++i) {
+        if (i == 0)
+            continue; // Avoid painting the flat ocean and missing-data fallback.
+        const double height = i * static_cast<double>(interval);
+        const double half = i % 5 == 0 ? 3.0 : 1.5;
+        const osg::Vec4 ink(0.12f, 0.09f, 0.05f, i % 5 == 0 ? 0.9f : 0.65f);
+        ramp->setColor(static_cast<float>((height - half) * scale), clear, false);
+        ramp->setColor(static_cast<float>(height * scale), ink, false);
+        ramp->setColor(static_cast<float>((height + half) * scale), clear, false);
+    }
+    ramp->setColor(static_cast<float>(9000 * scale), clear, true);
+    layer.setTransferFunction(ramp.get());
+}
+
 std::optional<double> intersect(osgEarth::MapNode& map, GeographicPoint point) {
     constexpr double degrees = 180 / std::numbers::pi;
     double hae = 0;
@@ -184,12 +206,32 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
             new osg::PolygonMode(osg::PolygonMode::FRONT_AND_BACK, osg::PolygonMode::LINE),
             osg::StateAttribute::ON | osg::StateAttribute::OVERRIDE);
 
+    osg::ref_ptr<osgEarth::ContourMapLayer> contours;
+    if (elevation) {
+        osgEarth::ContourMapLayer::Options contour_options;
+        contour_options.vdatum() = std::string{};
+        contours = new osgEarth::ContourMapLayer(contour_options);
+        contours->setName("Topographic contours");
+        update_contours(*contours, exaggeration, 50);
+        contours->setVisible(false);
+        map->getMap()->addLayer(contours.get());
+    }
+    auto interval = std::make_shared<unsigned>(50);
     auto invalidate = [map, elevation] {
         if (auto* engine = map->getTerrainEngine())
             engine->invalidateRegion({elevation.get()}, osgEarth::GeoExtent::INVALID);
     };
     // Stable product IDs survive removal and replacement of individual GDAL layers.
-    auto toggle = [stream, elevation, invalidate](unsigned index) {
+    auto toggle = [stream, elevation, contours, interval, invalidate](unsigned index) {
+        if (index == 2 && contours) {
+            contours->setVisible(!contours->getVisible());
+            return true;
+        }
+        if (index == 3 && contours) {
+            *interval = *interval == 25 ? 50 : *interval == 50 ? 100 : *interval == 100 ? 250 : 25;
+            update_contours(*contours, elevation->scale(), *interval);
+            return true;
+        }
         if (index == 1 && stream->available()) {
             stream->toggle();
             return true;
@@ -202,7 +244,7 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
         invalidate();
         return elevation->getVisible() == visible;
     };
-    auto enumerate = [stream, elevation, relative_terrain]() {
+    auto enumerate = [stream, elevation, contours, interval, relative_terrain]() {
         std::vector<NativeLayerState> result;
         if (elevation) {
             const bool enabled = elevation->getVisible();
@@ -213,6 +255,10 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
         }
         if (stream->available())
             result.push_back({1, "Satellite / " + stream->status(), stream->enabled(), true});
+        if (contours) {
+            result.push_back({2, "Topographic contours", contours->getVisible(), true});
+            result.push_back({3, "Contour interval: " + std::to_string(*interval) + " m", true, true});
+        }
         return result;
     };
     detail::TerrainHooks hooks;
@@ -220,8 +266,12 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
         hooks.state = [elevation] {
             return TerrainPresentation{elevation->getVisible(), elevation->scale(), 1.0, 10.0};
         };
-        hooks.change = [elevation, invalidate](double value) {
+        hooks.change = [elevation, contours, interval, invalidate](double value) {
+            if (value == elevation->scale())
+                return;
             elevation->set_scale(value);
+            if (contours)
+                update_contours(*contours, value, *interval);
             invalidate();
         };
         hooks.cancel = [elevation] { elevation->cancel(); };
