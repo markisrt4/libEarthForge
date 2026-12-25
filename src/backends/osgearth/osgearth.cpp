@@ -46,7 +46,8 @@ void update_contours(osgEarth::ContourMapLayer& layer, double scale, unsigned in
         ramp->setColor(static_cast<float>(height * scale), ink, false);
         ramp->setColor(static_cast<float>((height + half) * scale), clear, false);
     }
-    ramp->setColor(static_cast<float>(9000 * scale), clear, true);
+    ramp->setColor(static_cast<float>(9000 * scale), clear, false);
+    ramp->updateImage();
     layer.setTransferFunction(ramp.get());
 }
 

@@ -1,9 +1,11 @@
 #pragma once
 #include "imagery_prepare.hpp"
+#include <algorithm>
 #include <map>
 #include <osg/observer_ptr>
 #include <osg/ref_ptr>
 #include <osgEarth/GDAL>
+#include <osgEarth/ContourMap>
 #include <osgEarth/Map>
 #include <string>
 
@@ -64,10 +66,14 @@ class ImageryLayers {
             return false;
         layer->setVisible(visible_);
         layers_.emplace(id, layer);
-        if (finer)
-            map_->insertLayer(layer.get(), map_->getNumLayers() - finer);
-        else
-            map_->addLayer(layer.get());
+        unsigned end = map_->getNumLayers();
+        for (unsigned i = 0; i < end; ++i) {
+            if (dynamic_cast<osgEarth::ContourMapLayer*>(map_->getLayerAt(i))) {
+                end = i;
+                break;
+            }
+        }
+        map_->insertLayer(layer.get(), end - std::min(end, finer));
         return true;
     }
 
