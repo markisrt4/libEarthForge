@@ -15,6 +15,17 @@ on:
         description: Validate ZIP round trip on the runner
         default: false
         type: boolean
+  workflow_call:
+    inputs:
+      specification:
+        required: true
+        type: string
+      jobs:
+        default: "2"
+        type: string
+      package:
+        default: false
+        type: boolean
 permissions:
   contents: read
 jobs:
@@ -77,3 +88,13 @@ jobs:
           "$CLI" export build/assets/result "$RUNNER_TEMP/geographic.zip"
           "$CLI" install "$RUNNER_TEMP/geographic.zip" "$RUNNER_TEMP/installed" --coverage "$COVERAGE"
           "$CLI" validate "$RUNNER_TEMP/installed"
+
+      - name: Upload validated geographic assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: geographic-${{ steps.plan.outputs.key }}
+          path: |
+            build/assets/result/
+            ${{ runner.temp }}/geographic.zip*
+          if-no-files-found: error
+          retention-days: 14
