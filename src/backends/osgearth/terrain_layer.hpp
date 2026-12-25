@@ -58,8 +58,11 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
     void set_scale(double value) {
         if (!std::isfinite(value) || value < 1 || value > 10)
             throw std::invalid_argument("Invalid terrain exaggeration");
+        if (value == scale())
+            return;
         ready_ = false;
         exaggeration_ = value;
+        ++scale_revision_;
         dirty();
     }
     /** @brief Inspect terrain presentation. @return Static visibility or loading status text. */
@@ -140,6 +143,8 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
                 ~Loading() { flag = false; }
             } loading{busy_};
             busy_ = true;
+            const auto revision = scale_revision_.load();
+            const double multiplier = scale();
             const auto bounds = key.getExtent();
             constexpr double rad = std::numbers::pi / 180;
             auto tile = source_->load_partial_extent({{bounds.xMin() * rad, bounds.yMin() * rad},
@@ -164,7 +169,6 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
                 return osgEarth::GeoHeightField::INVALID;
             }
             osg::ref_ptr<osg::HeightField> field = new osg::HeightField;
-            const double multiplier = scale();
             field->allocate(grid.columns, grid.rows);
             field->setOrigin(osg::Vec3(bounds.xMin(), bounds.yMin(), 0));
             field->setXInterval((bounds.xMax() - bounds.xMin()) / (grid.columns - 1));
@@ -177,7 +181,8 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
                                      valid[index] ? static_cast<float>(grid.elevations_m[index] * multiplier)
                                                   : NO_DATA_VALUE);
                 }
-            if (multiplier != scale() || stop_.stop_requested() ||
+            if (revision != scale_revision_.load() || multiplier != scale() ||
+                stop_.stop_requested() ||
                 (progress && progress->isCanceled())) {
                 ++cancelled_;
                 return osgEarth::GeoHeightField::INVALID;
@@ -218,6 +223,7 @@ class TerrainLayer final : public osgEarth::ElevationLayer {
     mutable std::atomic<bool> reported_error_{false};
     std::stop_source stop_;
     std::atomic<double> exaggeration_{1.0};
+    std::atomic<unsigned> scale_revision_{0};
     std::unique_ptr<TerrainPackProviderIf> source_;
 };
 } // namespace earthforge::detail
