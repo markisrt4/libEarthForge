@@ -213,6 +213,26 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
         contour_options.vdatum() = std::string{};
         contours = new osgEarth::ContourMapLayer(contour_options);
         contours->setName("Topographic contours");
+        // REX's non-bindless path uses GLSL 330. VirtualProgram extracts
+        // varyings even from inactive GL4 branches of the stock contour shader.
+        if (!osgEarth::GLUtils::useNVGL()) {
+            auto* vp = osgEarth::VirtualProgram::getOrCreate(contours->getOrCreateStateSet());
+            vp->removeShader("oe_contour_vertex");
+            vp->removeShader("oe_contour_fragment");
+            vp->setFunction("oe_contour_fragment", R"glsl(
+                uniform sampler2D oe_contour_xfer;
+                uniform float oe_contour_min;
+                uniform float oe_contour_range;
+                float oe_terrain_getElevation(in vec2 uv);
+                in vec4 oe_layer_tilec;
+                void oe_contour_fragment(inout vec4 color) {
+                    float height = oe_terrain_getElevation(oe_layer_tilec.st);
+                    float lookup = clamp((height - oe_contour_min) / oe_contour_range, 0.0, 1.0);
+                    vec4 texel = texture(oe_contour_xfer, vec2(lookup, 0.5));
+                    color.rgb = mix(color.rgb, texel.rgb, texel.a);
+                }
+            )glsl", osgEarth::VirtualProgram::LOCATION_FRAGMENT_COLORING);
+        }
         update_contours(*contours, exaggeration, 50);
         contours->setVisible(false);
         map->getMap()->addLayer(contours.get());
