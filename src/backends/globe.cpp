@@ -1,4 +1,5 @@
 #include "globe.hpp"
+#include "globe_stats.hpp"
 #include "building_mesh.hpp"
 #include "earthforge/graphics/vehicle_marker.hpp"
 #include "earthforge/layers/boundary_style.hpp"
@@ -465,6 +466,7 @@ class Globe final : public RendererIf, public CameraIf {
             viewer_.realize();
             if (!viewer_.isRealized())
                 return false;
+            diagnostic_.enable(viewer_);
             size_ = size;
         }
         if (size.width_px != size_.width_px || size.height_px != size_.height_px)
@@ -575,7 +577,9 @@ class Globe final : public RendererIf, public CameraIf {
         }
         credit_(credits(boundaries));
         measure(timings_.overlay_s);
+        diagnostic_.before_draw();
         viewer_.renderingTraversals();
+        diagnostic_.after_draw(viewer_);
         measure(timings_.traversal_s);
         ++timings_.frames;
         return true;
@@ -610,6 +614,7 @@ class Globe final : public RendererIf, public CameraIf {
     std::vector<std::vector<osg::Vec3d>> boundary_world_;
     GlobeStatistics timings_; ///< Cumulative native stage measurements.
     osgViewer::Viewer viewer_;
+    GlobeStats diagnostic_;
 };
 } // namespace
 std::unique_ptr<RendererIf> globe(CreditSink credit, osg::ref_ptr<osg::Node> surface,
