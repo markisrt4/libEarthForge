@@ -204,7 +204,13 @@ compose from coarse to fine regardless of preparation order.
 For images larger than 16 MiB decoded, the catalog also indexes a separate
 2048 × 2048 fallback identity. GDAL generates it only on admission. Source
 metadata stays unchanged even when both versions are resident. Reservations
-remain charged until cancellation or layer retirement completes. GDAL translation\nchecks cooperative cancellation through its progress callback; a driver may still\nneed to finish an uninterruptible read. Request diagnostics report the selected\nasset and approximate view angular sampling intervals and estimated decoded\nbytes. Preparation reports actual source and output raster dimensions and elapsed\ntime. These are not GPU texture dimensions or proof of displayed tile resolution.\nCancelled requests are distinguished from failures.
+remain charged until cancellation or layer retirement completes. GDAL translation
+checks cooperative cancellation through its progress callback; a driver may still
+need to finish an uninterruptible read. Request diagnostics report the selected
+asset and approximate view angular sampling intervals and estimated decoded
+bytes. Preparation reports actual source and output raster dimensions and elapsed
+time. These are not GPU texture dimensions or proof of displayed tile resolution.
+Cancelled requests are distinguished from failures.
 
 ## Independent browser consumer
 
