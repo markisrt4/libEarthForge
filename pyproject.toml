@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "earthforge-assets"
+version = "0.1.0"
+description = "Offline geographic asset generation and management for EarthForge"
+requires-python = ">=3.12"
+license = "MIT"
+
+[project.scripts]
+earthforge-assets = "tools.asset_builder.builder.cli:main"
+
+[project.optional-dependencies]
+quality = ["Pillow"]
+
+[tool.setuptools.packages.find]
+include = ["tools.asset_builder.builder", "tools.asset_builder.builder.*"]
+namespaces = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E9", "F", "B", "I"]
+
+[tool.mypy]
+strict = true
+files = ["tools/asset_builder/builder", "browser", "python/earthforge", "scripts"]
+explicit_package_bases = true
