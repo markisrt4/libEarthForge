@@ -1,8 +1,8 @@
 """Regression coverage for migrated geographic selection and legacy build planning."""
 import pytest
 
-from builder.map_pack_selection import Selection, effective_selection, toggle
-from builder.map_pack_builds import BuildRequest, detail_matrix, plan_builds
+from tools.asset_builder.builder.map_pack_builds import BuildRequest, detail_matrix, plan_builds
+from tools.asset_builder.builder.map_pack_selection import Selection, effective_selection, toggle
 
 
 def test_additive_selection():

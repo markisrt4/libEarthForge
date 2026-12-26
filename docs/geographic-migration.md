@@ -297,7 +297,7 @@ qualification. Generic scene rendering remains blocked by the imagery-specific
 scene exporter and hardcoded viewer boundary discovery. The successful package
 and frame probes above do not establish arbitrary layer composition.
 
-- **EF-A16 remaining tooling** — Resolve pytest import discovery, reconcile
+- **EF-A16 remaining tooling** — Reconcile
   duplicate packaging scripts, standardize viewer help and review external
   adapter naming. Keep pure package qualification fixtures distinct from adapters.
 - **EF-A19 planned** — Backend-independent scene composition with optional
