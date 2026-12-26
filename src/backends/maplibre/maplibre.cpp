@@ -551,7 +551,7 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
             const auto& pixels = vehicle_pixels();
             std::copy(pixels.begin(), pixels.end(), icon.data.get());
             map_->getStyle().addImage(std::make_unique<mbgl::style::Image>(
-                "orc-vehicle-chevron", std::move(icon), 2.0f, false));
+                "earthforge-vehicle-chevron", std::move(icon), 2.0f, false));
             if (base_.contains("glyphs")) {
                 mbgl::PremultipliedImage empty(mbgl::Size{1, 1});
                 std::fill_n(empty.data.get(), 4, 0);
@@ -626,7 +626,7 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
                     if (type == "symbol") {
                         feature.properties.emplace(
                             "icon", p->icon ? "entity-sprite-" + std::string(p->icon_key)
-                                            : std::string(angle ? "orc-vehicle-chevron"
+                                            : std::string(angle ? "earthforge-vehicle-chevron"
                                                                 : "entity-caption"));
                         feature.properties.emplace("label", std::string(p->label));
                     }

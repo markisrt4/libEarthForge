@@ -4,7 +4,7 @@
 #include <numbers>
 #include <stdexcept>
 
-namespace earthforge::detail {
+namespace earthforge::geojson {
 /** @brief Reject unsupported coordinate systems. @param root GeoJSON document. */
 inline void check_crs(const nlohmann::json& root) {
     if (root.contains("crs") &&
@@ -33,4 +33,4 @@ inline Polyline read_path(const nlohmann::json& coordinates) {
         result.push_back(read_point(position));
     return result;
 }
-} // namespace earthforge::detail
+} // namespace earthforge::geojson

@@ -2,7 +2,7 @@
 #include "earthforge/datasets/geojson_boundary_provider.hpp"
 #include "earthforge/layers/boundary_geometry_builder.hpp"
 #include "earthforge/layers/boundary_layer.hpp"
-#include "geojson_coordinates.hpp"
+#include "earthforge/datasets/geojson_coordinates.hpp"
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <set>
@@ -24,7 +24,7 @@ void visit_features(const std::string& text, const auto& visit) {
     const auto root = Json::parse(text);
     if (root.at("type") != "FeatureCollection")
         throw std::invalid_argument("Expected boundary FeatureCollection");
-    detail::check_crs(root);
+    geojson::check_crs(root);
     for (const auto& feature : nonempty_array(root.at("features"))) {
         if (feature.at("type") != "Feature")
             throw std::invalid_argument("Expected boundary Feature");
@@ -43,10 +43,10 @@ void read_lines(const std::string& text, BoundaryRegion& regular,
              feature.at("properties").at("FEATURECLA") != "International boundary (verify)"))
             target = disputed;
         if (type == "LineString") {
-            target->paths.push_back(detail::read_path(coords));
+            target->paths.push_back(geojson::read_path(coords));
         } else if (type == "MultiLineString") {
             for (const auto& line : coords)
-                target->paths.push_back(detail::read_path(line));
+                target->paths.push_back(geojson::read_path(line));
         } else {
             throw std::invalid_argument("Expected boundary line geometry");
         }
@@ -69,7 +69,7 @@ void append_states(const BoundaryDocuments& documents, BoundarySnapshot& snapsho
                        auto& rings = states.emplace_back();
                        auto polygon = [&](const Json& polygon_coords) {
                            for (const auto& ring : nonempty_array(polygon_coords))
-                               rings.push_back(detail::read_path(ring));
+                               rings.push_back(geojson::read_path(ring));
                        };
                        if (type == "Polygon")
                            polygon(coords);
@@ -111,7 +111,7 @@ FeatureLease retain_states(const BoundaryDocuments& documents) {
                 p.area = true;
                 f.data = std::move(p);
                 for (const auto& ring : nonempty_array(rings))
-                    f.paths.push_back(detail::read_path(ring));
+                    f.paths.push_back(geojson::read_path(ring));
                 tile.content.push_back(std::move(f));
             };
             if (type == "Polygon")

@@ -11,7 +11,7 @@ struct StateEmphasis {
     std::string name;  ///< Display name for the outline.
 };
 
-/** @brief Owned UTF-8 GeoJSON collections in the OpenRoadCode boundary schema. */
+/** @brief Owned UTF-8 GeoJSON collections in the supported boundary schema. */
 struct BoundaryDocuments {
     std::string states;                    ///< Census FeatureCollection of state polygons.
     std::string countries;                 ///< World line features classified by FEATURECLA.

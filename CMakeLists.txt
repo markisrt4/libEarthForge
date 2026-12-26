@@ -41,7 +41,7 @@ option(EARTHFORGE_ENABLE_NAVIGATION "Enable Python-hosted libNavigationForge ope
 option(EARTHFORGE_ENABLE_MAPLIBRE "Build the MapLibre Native adapter" OFF)
 option(EARTHFORGE_ENABLE_OSGEARTH "Build the osgEarth viewer" OFF)
 option(EARTHFORGE_ENABLE_CESIUM "Build the Cesium Native ellipsoid viewer" OFF)
-option(EARTHFORGE_ENABLE_ORC "Build ORC camera, position and overlay JSON ingress" ${optional_adapters})
+option(EARTHFORGE_ENABLE_ORC "Legacy ORC protocol compatibility (deprecated)" ${optional_adapters})
 option(EARTHFORGE_BUILD_BENCHMARKS "Build Linux native frame benchmarks" OFF)
 
 # Forge CI configures fresh build trees without preset arguments.

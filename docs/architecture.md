@@ -217,3 +217,13 @@ the adapter nor the JavaScript tests participate in native builds.
 ## Test dependencies
 
 [GoogleTest and GoogleMock](googletest.md) are private to test executables. The production package exports no test framework targets.
+
+### Geographic presentation and transport
+
+VehicleFrame combines WGS84 position and optional heading. VehicleMotion samples
+that pose using injected MotionMath. VehicleFollow owns camera tracking and
+gesture suspension. Aircraft and trails remain typed overlay data with styling
+and camera controls independent of transport. Hosts own telemetry and lifecycle.
+Use earthforge/datasets/geojson_coordinates.hpp with nlohmann_json for CRS,
+point and path decoding. The application maps feature properties to Overlays.
+EarthForge::ORC remains deprecated pending application qualification.

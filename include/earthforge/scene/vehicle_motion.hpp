@@ -14,7 +14,7 @@ struct VehicleFrame {
     bool operator==(const VehicleFrame& other) const = default;
 };
 
-/** @brief Non-owning navigation operations using ORC's visual sphere. */
+/** @brief Non-owning navigation operations for visual motion. */
 struct MotionMath {
     /** @brief Surface separation in metres between two WGS84 points. */
     double (*distance_m)(GeographicPoint, GeographicPoint);
