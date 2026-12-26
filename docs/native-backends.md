@@ -84,3 +84,30 @@ swap behavior. Neither matches GPU timestamp queries. These measurements
 are useful for regressions within each mode. Before ranking engines, match
 output paths, base layers, visual quality, terrain and synchronization, inspect
 rendered frames and repeat stability runs on each target. There are no results yet.
+
+## Offline osgEarth vector probe
+
+Build only the excluded target `osgearth_vector_probe` in an existing verified
+osgEarth configuration. No arguments checks SDK linkage and OSG zlib registration.
+The pinned src/osgEarth/CMakeLists.txt requires SQLite and enables MVT only
+when both Protobuf and protoc are discovered. scripts/sdk/osgearth.sh checks
+MapNode and the shared library without requiring MVT. Symbol construction
+does not qualify graphics, paging or terrain behavior.
+
+Enable EARTHFORGE_ENABLE_VECTOR_PACK for the following offline modes.
+
+- `--fixture` checks plain and gzip MBTiles, XYZ to TMS inversion, missing
+  coverage, zoom limits, Mercator profile, layer filtering, motorway class,
+  multipart polygons, courtyard and height attributes. It creates a temporary
+  SQLite archive and removes it on exit.
+- `archive dataset revision credit z x y` takes the same trusted local inputs
+  as vector_probe. Select a known populated XYZ tile from a validated pack.
+  EarthForge checks archive access and nonempty provenance and reports bounds
+  metadata availability. Only osgEarth decodes the tile. The probe expects
+  transportation lines and building polygons. Zero selected features fails
+  because the pinned cursor cannot distinguish absence from a decode failure.
+
+The pinned MVT.cpp opens SQLite read-only, takes zoom limits from tile rows
+and defaults to spherical Mercator. Its profile extent can cover the world
+even for regional packs. Keep manifest coverage and attribution with the
+caller. This diagnostic does not discover packs or enable viewer layers.

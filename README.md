@@ -12,6 +12,7 @@ Native, offline-first geospatial rendering for embedded Linux and desktop system
 Enable `EARTHFORGE_ENABLE_VECTOR_PACK` for the native SQLite and zlib provider.
 The [qualification guide](docs/shared-geography.md#maintainer-validation) covers the read-only
 `vector_probe`, incremental viewer builds and optional GDAL comparisons.
+See the [osgEarth MVT probe](docs/native-backends.md#offline-osgearth-vector-probe) for native SDK and archive checks.
 
 See [generic entities, themes and maintainer validation](docs/entities-and-styling.md) for the new SDK APIs, backend support and migration requirements.
 
