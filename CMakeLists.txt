@@ -260,7 +260,7 @@ if(EARTHFORGE_ENABLE_OSGEARTH)
   target_include_directories(osgearth_vector_probe PRIVATE ${OPENSCENEGRAPH_INCLUDE_DIRS})
   target_link_libraries(osgearth_vector_probe PRIVATE osgEarth::osgEarth ${OPENSCENEGRAPH_LIBRARIES})
   if(TARGET earthforge_vector)
-    target_link_libraries(osgearth_vector_probe PRIVATE earthforge_vector ${vector_sqlite} ZLIB::ZLIB)
+    target_link_libraries(osgearth_vector_probe PRIVATE earthforge_vector earthforge_geojson ${vector_sqlite} ZLIB::ZLIB)
   endif()
   find_package(GDAL 3.1 REQUIRED)
   add_library(earthforge_osgearth STATIC src/backends/osgearth/osgearth.cpp

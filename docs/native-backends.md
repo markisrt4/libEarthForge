@@ -110,4 +110,10 @@ Enable EARTHFORGE_ENABLE_VECTOR_PACK for the following offline modes.
 The pinned MVT.cpp opens SQLite read-only, takes zoom limits from tile rows
 and defaults to spherical Mercator. Its profile extent can cover the world
 even for regional packs. Keep manifest coverage and attribution with the
-caller. This diagnostic does not discover packs or enable viewer layers.
+caller. The probe does not enable viewer layers.
+
+With VECTOR_PACK enabled, run `osgearth_vector_probe --pack ROOT LAT LON ZOOM`
+with decimal degrees and an integer tile zoom. This opens the regional archive
+through open_map_pack, checks the survey point against declared bounds and
+reports observed layers, transportation classes and building attribute names
+for one tile. Counts describe that sample only. No national fallback or downloads.

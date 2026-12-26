@@ -10,7 +10,11 @@
 #if defined(EARTHFORGE_VECTOR_PACK) && defined(OSGEARTH_HAVE_MVT) && defined(OSGEARTH_HAVE_SQLITE3)
 #include "../tests/fixtures/vector.hpp"
 #include "earthforge/datasets/vector_pack.hpp"
+#include "earthforge/datasets/map_pack.hpp"
 #include <charconv>
+#include <cmath>
+#include <map>
+#include <numbers>
 #include <osgEarth/FeatureCursor>
 #include <osgEarth/Profile>
 #include <osgEarth/Query>
@@ -34,7 +38,7 @@ unsigned number(std::string_view text) {
 }
 
 void inspect(const char* path, const char* dataset, const char* revision, const char* credit,
-             unsigned z, unsigned x, unsigned y, bool fixture) {
+             unsigned z, unsigned x, unsigned y, bool fixture, bool survey = false) {
     require(z <= 30 && x < (1u << z) && y < (1u << z), "XYZ outside Mercator grid");
     const auto archive = std::filesystem::canonical(path);
     // Validate provenance and archive access without requesting any shared decoder tiles.
@@ -44,8 +48,8 @@ void inspect(const char* path, const char* dataset, const char* revision, const 
     require(!fixture || bounds.has_value(), "Missing fixture bounds");
 
     MVTFeatureSource::Options options;
-    options.layers().push_back("transportation");
-    options.layers().push_back("building");
+    if (!survey)
+        options.layers() = {"transportation", "building"};
     osg::ref_ptr<MVTFeatureSource> source = new MVTFeatureSource(options);
     source->setURL(URI(archive.string()));
     require(!source->open().isError(), "Native archive open failed");
@@ -61,12 +65,24 @@ void inspect(const char* path, const char* dataset, const char* revision, const 
 
     auto check = [&](unsigned level, unsigned row, bool missing) {
         auto cursor = source->createFeatureCursor(Query(osgEarth::TileKey(level, x, row, grid)));
+        std::map<std::string, unsigned> counts;
         unsigned roads = 0, buildings = 0;
         while (cursor.valid() && cursor->hasMore()) {
             auto* feature = cursor->nextFeature();
             require(feature && feature->getGeometry(), "Missing native geometry");
             auto* geometry = feature->getGeometry();
             const auto layer = feature->getString("mvt_layer");
+            if (survey) {
+                ++counts["layer." + layer];
+                if (layer == "transportation")
+                    ++counts["class." + feature->getString("class")];
+                if (layer == "building")
+                    for (const auto& attr : feature->getAttrs())
+                        ++counts["building." + attr.first];
+                if ((layer != "transportation" || !geometry->isLineString()) &&
+                    (layer != "building" || !geometry->isPolygon()))
+                    continue;
+            }
             if (layer == "transportation") {
                 require(geometry->isLineString(), "Expected transportation line");
                 require(!fixture || feature->getString("class") == "motorway", "Lost road class");
@@ -84,6 +100,8 @@ void inspect(const char* path, const char* dataset, const char* revision, const 
                 ++buildings;
             }
         }
+        for (const auto& [key, count] : counts)
+            std::cout << key << '=' << count << '\n';
         std::cout << "zoom=" << level << " roads=" << roads << " buildings=" << buildings << '\n';
         if (missing)
             require(!roads && !buildings, "Unexpected missing-row features");
@@ -98,6 +116,40 @@ void inspect(const char* path, const char* dataset, const char* revision, const 
         check(2, 3, true);
     }
     source->close();
+}
+
+double radians(std::string_view text, double limit) {
+    double value{};
+    const auto end = text.data() + text.size();
+    const auto result = std::from_chars(text.data(), end, value);
+    require(result.ec == std::errc{} && result.ptr == end && std::abs(value) <= limit,
+            "Invalid survey coordinate");
+    return value * std::numbers::pi / 180;
+}
+
+void survey_pack(char** argv) {
+    const auto pack = earthforge::open_map_pack(argv[2]);
+    const earthforge::GeographicPoint point{radians(argv[4], 180), radians(argv[3], 85)};
+    const auto zoom = number(argv[5]);
+    require(zoom <= 22, "Invalid survey zoom");
+    const auto bounds = earthforge::vector_pack_bounds(pack.regional);
+    require(bounds && point.latitude_rad >= bounds->first.latitude_rad &&
+                point.latitude_rad <= bounds->second.latitude_rad &&
+                point.longitude_rad >= bounds->first.longitude_rad &&
+                point.longitude_rad <= bounds->second.longitude_rad,
+            "Missing bounds or survey outside regional coverage");
+    const auto key = earthforge::neighbourhood(point, zoom, 0).front();
+    for (const auto& asset : pack.assets) {
+        if (asset.path != pack.regional || asset.format != "mvt-mbtiles")
+            continue;
+        const auto revision = asset.sha256.empty() ? std::to_string(std::filesystem::file_size(asset.path))
+                                                   : asset.sha256;
+        std::cout << "regional attribution=" << pack.regional_credit << '\n';
+        inspect(asset.path.c_str(), asset.id.c_str(), revision.c_str(), pack.regional_credit.c_str(),
+                zoom, key.x, key.y, false, true);
+        return;
+    }
+    throw std::runtime_error("Missing regional MVT descriptor");
 }
 
 void synthetic() {
@@ -159,13 +211,15 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char** argv) try {
 #ifdef EARTHFORGE_VECTOR_PACK
     if (argc == 2 && std::string_view(argv[1]) == "--fixture")
         synthetic();
+    else if (argc == 6 && std::string_view(argv[1]) == "--pack")
+        survey_pack(argv);
     else if (argc == 8)
         inspect(argv[1], argv[2], argv[3], argv[4], number(argv[5]), number(argv[6]),
                 number(argv[7]), false);
     else
 #endif
     if (argc != 1) {
-        std::cerr << "Enable VECTOR_PACK for --fixture or archive dataset revision credit z x y\n";
+        std::cerr << "Enable VECTOR_PACK for --fixture, --pack root lat lon zoom or archive dataset revision credit z x y\n";
         return 2;
     }
     return 0;
