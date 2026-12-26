@@ -251,3 +251,25 @@ standalone qualification executable orc-earthforge-probe. Audit target-name
 collisions with the existing orc_earthforge_adapter library. Do not rename
 external package qualification fixtures as adapters unless they actually adapt.
 Keep protocol extraction isolated from unrelated geographic pipeline changes.
+
+### EF-A16–A18 qualification ledger
+
+Maintainer evidence on Termux ARM64 with Clang 21.1.8 precedes the package
+cleanup. EarthForge f1ec8f8 with ORC disabled passed 41/41 native tests.
+OpenRoadCode 0adf85262 built the adapter against current and legacy packages
+and passed 2/2 protocol cases per package. Both rendered geography and frames
+on hardware Zink/Turnip and software Zink/llvmpipe. The legacy installation
+lacks an exact Git revision, so this establishes compatibility only.
+
+The application owns JSON commands and feedback. Its legacy coordinate fallback
+remains until older packages retire. EarthForge retains optional protocol
+compatibility, explicitly selected reference parity, read-only legacy dataset
+readers and attribution. No application checkout is required for normal builds.
+The external_consumer fixture checks the installed package and keeps its name.
+Public SDK instructions use earthforge-sdk. Underscore aliases and pinned SDK
+recipe paths remain for compatibility. FORGE_* builder variables belong to the
+existing container contract. No new platform dependency was added.
+
+Pending validation covers isolated ON/OFF installs, provenance and incremental
+reinstall, repeat adapter and EGL checks, and Linux window/in-process parity.
+Keep the optional compatibility component until those gaps are reviewed.

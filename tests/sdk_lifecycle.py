@@ -18,6 +18,30 @@ import host
 
 
 class Lifecycle(unittest.TestCase):
+    def test_development_install_reuses_build_and_stops_on_failure(self):
+        with tempfile.TemporaryDirectory() as temp, mock.patch.object(sdk, "run") as run:
+            build = Path(temp).resolve()
+            prefix = build / "prefix"
+            cache = build / "CMakeCache.txt"
+            cache.write_text("CMAKE_HOME_DIRECTORY:INTERNAL=/other\n")
+            with self.assertRaises(ValueError):
+                sdk.install_development(build, prefix, "2")
+            run.assert_not_called()
+            cache.write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={ROOT}\n")
+            run.side_effect = [None, subprocess.CalledProcessError(1, "cmake")]
+            with self.assertRaises(subprocess.CalledProcessError):
+                sdk.install_development(build, prefix, "2")
+            self.assertEqual(run.call_count, 2)
+            run.reset_mock(side_effect=True)
+            sdk.install_development(build, prefix, "2")
+            self.assertEqual(run.call_args_list, [
+                mock.call("cmake", "-S", ROOT, "-B", build),
+                mock.call("cmake", "--build", build, "--target", "earthforge_development",
+                          "--parallel", "2"),
+                mock.call("cmake", "--install", build, "--prefix", prefix,
+                          "--component", "Development"),
+            ])
+
     def test_cpu_profile_selection(self):
         with mock.patch.dict(os.environ, {}, clear=True):
             self.assertEqual(host.select_cpu_profile(), "portable")

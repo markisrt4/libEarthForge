@@ -31,10 +31,10 @@ inside WSL2. Store sources and Ninja outputs on the Linux filesystem.
 
 ```bash
 export EARTHFORGE_NATIVE=1
-scripts/setup_host.sh --maplibre --osgearth --print
+scripts/setup-host.sh --maplibre --osgearth --print
 # Only with explicit system installation approval
-scripts/setup_host.sh --maplibre --osgearth --install
-scripts/setup_native.sh --doctor
+scripts/setup-host.sh --maplibre --osgearth --install
+scripts/earthforge-sdk --doctor
 ```
 
 ### Termux ARM64
@@ -44,14 +44,14 @@ installation enables x11-repo. Termux:X11 and a working GL driver are separate
 display prerequisites for windowed rendering. No display is required for levels 1–4.
 
 ```bash
-scripts/setup_host.sh --maplibre --osgearth --print
+scripts/setup-host.sh --maplibre --osgearth --print
 # Only with explicit package installation approval
-scripts/setup_host.sh --maplibre --osgearth --install
-scripts/setup_native.sh --doctor
-scripts/setup_native.sh --workspaces
+scripts/setup-host.sh --maplibre --osgearth --install
+scripts/earthforge-sdk --doctor
+scripts/earthforge-sdk --workspaces
 ```
 
-The plan in [setup_host.sh](../scripts/setup_host.sh) owns the package names.
+The plan in [setup_host.sh](../scripts/setup-host.sh) owns the package names.
 Use Python 3.11+, CMake 3.25+, Ninja, Git, pkg-config, binutils, GCC with
 libstdc++ or native Termux Clang with libc++. Linux Clang with libstdc++
 can be selected with `export CC=clang CXX=clang++` before setup. The globe
@@ -70,8 +70,8 @@ container for fixed Linux package resolution.
 On the original Termux device inspect the two protected v1 receipts first.
 
 ```bash
-scripts/setup_native.sh --maplibre --legacy --verify
-scripts/setup_native.sh --openscenegraph --legacy --status
+scripts/earthforge-sdk --maplibre --legacy --verify
+scripts/earthforge-sdk --openscenegraph --legacy --status
 ```
 
 These compare the known manifest SHA-256 values, ABI, compiler and inventory.
@@ -102,11 +102,11 @@ Keep the same SDK root and use the ordinary build commands to resume.
     logdir=$(mktemp -d "${TMPDIR:-/tmp}/earthforge-atomic.XXXXXX")
     echo "$logdir"
     for sdk in openscenegraph osgearth; do
-        scripts/setup_native.sh --"$sdk" 2>&1 | tee "$logdir/$sdk-build.log"
-        scripts/setup_native.sh --"$sdk" --qualify 2>&1 | tee "$logdir/$sdk-offline.log"
+        scripts/earthforge-sdk --"$sdk" 2>&1 | tee "$logdir/$sdk-build.log"
+        scripts/earthforge-sdk --"$sdk" --qualify 2>&1 | tee "$logdir/$sdk-offline.log"
     done
     # Start X11 and select a working GL driver before this step.
-    scripts/setup_native.sh --osgearth --qualify --graphics --repeat 10 --seconds 60         2>&1 | tee "$logdir/graphics.log"
+    scripts/earthforge-sdk --osgearth --qualify --graphics --repeat 10 --seconds 60         2>&1 | tee "$logdir/graphics.log"
 )
 ```
 
@@ -138,10 +138,10 @@ prints a fingerprint when the source and cache checks succeed.
 ```bash
 backend=openscenegraph  # then osgearth
 read -r -p 'Managed workspace path: ' work
-scripts/setup_native.sh --"$backend" --adopt-workspace "$work" --max-compile 0
+scripts/earthforge-sdk --"$backend" --adopt-workspace "$work" --max-compile 0
 ninja -C "$work/build" -t commands | less
 read -r -p 'Reviewed command SHA256: ' fingerprint
-scripts/setup_native.sh --"$backend" --adopt-workspace "$work" \
+scripts/earthforge-sdk --"$backend" --adopt-workspace "$work" \
     --commands-sha256 "$fingerprint" --max-compile 0
 ```
 
@@ -160,12 +160,12 @@ The legacy `FORGE_ADOPT_MAX_COMPILE` override remains available.
 ### Fresh setup or reuse on either host
 
 ```bash
-scripts/setup_native.sh --maplibre
-scripts/setup_native.sh --openscenegraph
-scripts/setup_native.sh --osgearth
-scripts/setup_native.sh --osgearth --status
-scripts/setup_native.sh --osgearth --paths
-scripts/setup_native.sh --osgearth --verify
+scripts/earthforge-sdk --maplibre
+scripts/earthforge-sdk --openscenegraph
+scripts/earthforge-sdk --osgearth
+scripts/earthforge-sdk --osgearth --status
+scripts/earthforge-sdk --osgearth --paths
+scripts/earthforge-sdk --osgearth --verify
 ```
 
 A matching receipt reuses the payload after verification. The native osgEarth
@@ -186,8 +186,8 @@ For a completely separate build use a new persistent root.
 ```bash
 (
     export EARTHFORGE_SDK_ROOT="$PWD/.sdk/rebuild-$(date +%s)"
-    scripts/setup_native.sh --openscenegraph --rebuild &&
-    scripts/setup_native.sh --osgearth --rebuild
+    scripts/earthforge-sdk --openscenegraph --rebuild &&
+    scripts/earthforge-sdk --osgearth --rebuild
 )
 ```
 
@@ -199,9 +199,9 @@ EARTHFORGE_TEST_FONT to an absolute TrueType font path if needed.
 
 ```bash
 python3 -IB tests/sdk_lifecycle.py
-scripts/setup_native.sh --maplibre --qualify
-scripts/setup_native.sh --openscenegraph --qualify
-scripts/setup_native.sh --osgearth --qualify
+scripts/earthforge-sdk --maplibre --qualify
+scripts/earthforge-sdk --openscenegraph --qualify
+scripts/earthforge-sdk --osgearth --qualify
 ```
 
 1. `--verify` checks receipts, inventory, safe links and producer ABI. Native
@@ -226,9 +226,9 @@ and Turnip stack, replacing the display number when necessary:
 ```bash
 (
     export DISPLAY="${DISPLAY:-:1}" MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink
-    scripts/setup_native.sh --openscenegraph --qualify --graphics --seconds 15 --repeat 3
-    scripts/setup_native.sh --osgearth --qualify --graphics --seconds 60 --repeat 10
-    EGL_PLATFORM=surfaceless scripts/setup_native.sh --maplibre --qualify --graphics
+    scripts/earthforge-sdk --openscenegraph --qualify --graphics --seconds 15 --repeat 3
+    scripts/earthforge-sdk --osgearth --qualify --graphics --seconds 60 --repeat 10
+    EGL_PLATFORM=surfaceless scripts/earthforge-sdk --maplibre --qualify --graphics
 )
 ```
 
@@ -236,9 +236,9 @@ On Linux use the active X11 or XWayland display. Compare native and Mesa
 software rendering on a VM, WSLg or a workstation.
 
 ```bash
-scripts/setup_native.sh --osgearth --qualify --graphics
-LIBGL_ALWAYS_SOFTWARE=1 scripts/setup_native.sh --osgearth --qualify --graphics
-scripts/setup_native.sh --osgearth --run ./build/viewer-osgearth/earthforge-viewer --backend osgearth
+scripts/earthforge-sdk --osgearth --qualify --graphics
+LIBGL_ALWAYS_SOFTWARE=1 scripts/earthforge-sdk --osgearth --qualify --graphics
+scripts/earthforge-sdk --osgearth --run ./build/viewer-osgearth/earthforge-viewer --backend osgearth
 ```
 
 The viewer example assumes an already built native viewer. `--run` scopes
@@ -262,7 +262,7 @@ capture_sdk_log() {
     fi
     return "$result"
 }
-capture_sdk_log scripts/setup_native.sh --osgearth --qualify --graphics --repeat 10
+capture_sdk_log scripts/earthforge-sdk --osgearth --qualify --graphics --repeat 10
 ```
 
 ## Evidence and open work
@@ -294,10 +294,10 @@ osgEarth on ARM64 hosts reporting HWCAP_ATOMICS through getauxval. CLI selection
 overrides EARTHFORGE_CPU_PROFILE. Unsupported hosts fail before provisioning.
 
 ```sh
-scripts/setup_native.sh --doctor --profile arm64-lse
-scripts/setup_native.sh --openscenegraph --profile arm64-lse --jobs 1
-scripts/setup_native.sh --osgearth --profile arm64-lse --jobs 1
-scripts/setup_native.sh --osgearth --profile arm64-lse --qualify --graphics --repeat 10 --seconds 60
+scripts/earthforge-sdk --doctor --profile arm64-lse
+scripts/earthforge-sdk --openscenegraph --profile arm64-lse --jobs 1
+scripts/earthforge-sdk --osgearth --profile arm64-lse --jobs 1
+scripts/earthforge-sdk --osgearth --profile arm64-lse --qualify --graphics --repeat 10 --seconds 60
 ```
 
 For native CMake consumers select `-DEARTHFORGE_CPU_PROFILE=arm64-lse`
@@ -342,3 +342,34 @@ and weak scene lifetime after detachment. These diagnostics do not
 enumerate all internal child tile caches or prove eviction; per-tile
 release needs a verified upstream traversal/lifecycle API. Expanded
 qualification remains pending physical validation.
+
+## Incremental development package
+
+From the checkout and toolchain environment used to configure the build, run
+
+```sh
+scripts/earthforge-sdk --install-dev "$EF_BUILD" "$EF_PREFIX"
+```
+
+Select the existing CMake build directory and a dedicated installation prefix.
+Keep the original SDK root, native mode and ABI flags. This refreshes CMake
+with its existing cache, checks SDK receipts, builds the exported libraries
+and installs the Development component. Multi-config builds use the first
+configured variant for both steps. It never provisions missing SDKs.
+Use distinct prefixes for EARTHFORGE_ENABLE_ORC=ON and OFF. An OFF install
+rejects a stale compatibility header. The enabled package still exports
+EarthForge::ORC and its header.
+
+EarthForge_PROVENANCE points to EarthForgeProvenance.json beside the installed
+config. It records the configure-time Git revision and dirty state (including
+untracked files), package version, exported components, compiler, target
+processor, configuration, CPU profile and verified SDK manifest SHA-256 values.
+Missing Git metadata yields "unknown" and null. Reconfigure after source
+changes before manual builds. Compare the recorded revision with git rev-parse
+HEAD and require a clean checkout for release qualification. The receipt does
+not replace the installed archive checks or make SDK paths relocatable.
+
+For headless MapLibre probes use EGL_PLATFORM=surfaceless without DISPLAY.
+Select the Mesa and Vulkan drivers in the launch environment only. Record the
+renderer and frame result for hardware and software separately. Window tests
+still require a display.

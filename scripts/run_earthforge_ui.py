@@ -28,7 +28,7 @@ def main() -> int:
                 return 1
     profile = env.get("EARTHFORGE_CPU_PROFILE", "portable")
     command = [
-        "bash", str(root / "scripts/setup_native.sh"), "--osgearth",
+        "bash", str(root / "scripts/earthforge-sdk"), "--osgearth",
         "--profile", profile, "--run",
         str(root / "build/viewer-osgearth/earthforge-viewer"),
         "--backend", "osgearth", *sys.argv[1:],

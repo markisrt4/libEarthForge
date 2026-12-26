@@ -117,7 +117,7 @@ measurement executable per enabled backend. See the [measurement protocol](docs/
 
 ## Host dependencies
 
-Run `scripts/setup_host.sh` on Ubuntu before building. See [host setup](docs/host-setup.md) for optional profiles and SDK requirements.
+Run `scripts/setup-host.sh` on Ubuntu before building. See [host setup](docs/host-setup.md) for optional profiles and SDK requirements.
 
 ## Optional flight and scene services
 

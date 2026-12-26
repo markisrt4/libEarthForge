@@ -23,7 +23,7 @@ if args.job == "parity" and reference.is_dir() and not reference.is_symlink():
     mounts.append((reference, "/workspace/build/orc-reference"))
 env = ["env", "EARTHFORGE_CI_OPTIONAL=1"]
 if args.backend:
-    run(REPO / "scripts/setup_native.sh", "--" + args.backend)
+    run(REPO / "scripts/earthforge-sdk", "--" + args.backend)
     env += ["EARTHFORGE_CI_VECTOR_PACK=1", "EARTHFORGE_SDK_ROOT=/sdk", "EARTHFORGE_CI_NATIVE=" + args.backend]
     mounts.append((ROOT, "/sdk"))
 if args.job == "quality":
@@ -31,7 +31,7 @@ if args.job == "quality":
 elif args.job == "package":
     if not args.backend:
         parser.error("Select --backend for packaging")
-    cmd = ["bash", "scripts/package_viewer.sh", args.backend]
+    cmd = ["bash", "scripts/package-viewer.sh", args.backend]
 else:
     preset = "navigation" if args.job == "parity" else args.job
     source = "-DEARTHFORGE_ORC_SOURCE=/workspace/build/orc-reference" if args.job == "parity" else ""

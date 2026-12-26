@@ -497,6 +497,22 @@ def process(name, args):
         print(f"Verified {folder} SHA256(manifest)={expected}")
 
 
+def install_development(build, prefix, jobs):
+    """Refresh provenance, build the exported libraries and install only development files."""
+    build, prefix = build.resolve(), prefix.resolve()
+    cache = build / "CMakeCache.txt"
+    entries = cache.read_text().splitlines() if cache.is_file() else []
+    if f"CMAKE_HOME_DIRECTORY:INTERNAL={REPO}" not in entries:
+        raise ValueError("Select an existing CMake build configured from this EarthForge checkout")
+    run("cmake", "-S", REPO, "-B", build)
+    # Multi-config generators can default to different build and install configurations.
+    configurations = next((line.split("=", 1)[1] for line in entries
+                           if line.startswith("CMAKE_CONFIGURATION_TYPES:")), "")
+    config = ["--config", configurations.split(";")[0]] if configurations else []
+    run("cmake", "--build", build, "--target", "earthforge_development", "--parallel", jobs, *config)
+    run("cmake", "--install", build, "--prefix", prefix, "--component", "Development", *config)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     global NATIVE, CPU_PROFILE
@@ -520,6 +536,8 @@ def main():
         actions.add_argument("--" + action, action="store_true",
                              help=argparse.SUPPRESS if action in ("seal",) else None)
     actions.add_argument("--run", nargs=argparse.REMAINDER, help="Run a native globe consumer with scoped SDK paths")
+    actions.add_argument("--install-dev", nargs=2, type=Path, metavar=("BUILD", "PREFIX"),
+                         help="Build and install an existing EarthForge development configuration")
     actions.add_argument("--export", type=Path)
     actions.add_argument("--import", dest="source", type=Path)
     parser.add_argument("--sha256")
@@ -539,6 +557,10 @@ def main():
     NATIVE = NATIVE or args.native
     if NATIVE:
         os.environ["EARTHFORGE_NATIVE"] = "1"
+    if args.install_dev and (args.workspaces or args.doctor or args.all or args.dry_run
+                             or args.rebuild or args.adopt_workspace or args.legacy
+                             or any(getattr(args, name) for name in LAYOUT)):
+        parser.error("--install-dev uses the configured build, without SDK actions")
     if args.workspaces:
         for cache in sorted((ROOT / "work").rglob("CMakeCache.txt")):
             if cache.parent.name == "build" and (cache.parent / "build.ninja").is_file():
@@ -558,6 +580,12 @@ def main():
     if not re.fullmatch("[1-9][0-9]*", jobs):
         parser.error("Expected positive --jobs or EARTHFORGE_BUILD_JOBS")
     os.environ["BUILD_JOBS"] = jobs
+    if args.install_dev:
+        try:
+            install_development(*args.install_dev, jobs)
+        except (ValueError, OSError, subprocess.CalledProcessError) as error:
+            parser.error(str(error))
+        return 0
     defaults = ["maplibre", "openscenegraph", "osgearth"] if NATIVE else ["maplibre", "osgearth", "cesium"]
     names = [name for name in ("maplibre", "openscenegraph", "osgearth", "cesium")
              if (args.all and name in defaults) or getattr(args, name)]

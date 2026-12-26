@@ -219,7 +219,7 @@ endif()
 
 if(EARTHFORGE_ENABLE_MAPLIBRE)
   if(TARGET mbgl-core OR EARTHFORGE_MAPLIBRE_CONFIG)
-    message(FATAL_ERROR "Legacy MapLibre targets lack verified SDK metadata. Use scripts/setup_native.sh.")
+    message(FATAL_ERROR "Legacy MapLibre targets lack verified SDK metadata. Use scripts/earthforge-sdk.")
   endif()
   earthforge_maplibre_sdk()
   add_library(earthforge_maplibre STATIC
@@ -278,7 +278,7 @@ if(EARTHFORGE_ENABLE_OSGEARTH)
     if(DEFINED ENV{TERMUX_VERSION} OR "$ENV{PREFIX}" MATCHES "/com.termux/files/usr$")
       # CMake 3.20 uses this launcher for both discovery and execution.
       set_property(TARGET native_relief_test PROPERTY CROSSCOMPILING_EMULATOR
-        "bash;${CMAKE_CURRENT_SOURCE_DIR}/scripts/setup_native.sh;--osgearth;--run")
+        "bash;${CMAKE_CURRENT_SOURCE_DIR}/scripts/earthforge-sdk;--osgearth;--run")
     endif()
     earthforge_test(native_relief native_relief_test PROPERTIES TIMEOUT 180)
   endif()
