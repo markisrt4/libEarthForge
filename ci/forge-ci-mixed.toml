@@ -1,0 +1,45 @@
+schema_version = 1
+policy_version = 1
+language = "mixed"
+profile = "library"
+
+[quality]
+module_roots = ["tools/asset_builder/builder", "python/earthforge", "browser", "scripts"]
+stages = ["check", "types", "docs", "size", "test", "build"]
+
+[documentation]
+doxygen_docstrings = true
+interface_contracts = true
+markdown_links = true
+mermaid_legends = true
+mermaid_legend_class = "forge-diagram-legend"
+
+[testing]
+parallel = false
+distribution = "loadfile"
+
+[diagnostics]
+persist_logs = true
+clipboard_on_failure = true
+
+[consumer]
+extras = ["quality"]
+
+[native]
+source_roots = ["include", "src", "tests", "apps"]
+
+[native.build]
+source_directory = "."
+directory = "build/forge-ci"
+configuration = "Debug"
+compiler = "gcc"
+jobs = 2
+warnings_as_errors = true
+
+[native.documentation]
+config = "Doxyfile"
+
+[native.matrix]
+compilers = ["gcc", "clang"]
+configurations = ["Debug"]
+sanitizers = ["none"]
