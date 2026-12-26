@@ -195,7 +195,7 @@ for EF-A15 where applicable. Add small deterministic fixtures before large
 regional builds. Keep EF-A13 open until pinned upstream format capabilities
 and installed SDK driver evidence have been reconciled.
 
-## EF-A16 Consumer independence and repository standardization
+## EF-A16 Application independence and repository standardization
 
 EarthForge is a standalone product. Consumers adapt to its public contracts;
 EarthForge must not require OpenRoadCode source, imports, installation paths,
@@ -223,3 +223,31 @@ are permitted. Regional fixtures are not core application policy.
 Run A16a/b before expanding A14. Audit actual format readers and writers before
 renaming identifiers. Preserve existing public CLI contracts until replacements
 are qualified. Proposed new public commands are not implemented contracts.
+
+## EF-A17 Geographic entity abstraction
+
+Audit existing VehicleMotion, VehicleFollow, entity and overlay contracts for
+application-specific assumptions. Retain geographic vehicle and aircraft
+presentation capabilities; prefer composable position, orientation, motion,
+tracking and styling contracts over a mandatory entity inheritance hierarchy.
+Do not introduce speculative entity types or break existing APIs without a
+qualified replacement.
+
+## EF-A18 Application protocol adapter extraction
+
+Coordinate with OpenRoadCode feature/earthforge-integration (audited at
+5e32f6a07bca54049daf4f1aa091f0324fadaabc). Its existing EarthForge adapter uses
+native motion and follow directly but calls apply_orc_overlay and requires
+EarthForge::ORC from v0.1.0. Audit all callers before extracting the legacy
+JSON protocol into the application. Retain generic GeoJSON parsing and typed
+presentation services in EarthForge. Preserve attribution and regression parity.
+Remove the application-specific CMake component only after replacement
+integration is qualified against the new package. Keep v0.1.0 intact.
+
+Use adapter, not consumer, in new integration component names. In OpenRoadCode,
+rename apps/map_renderer/earthforge_consumer to earthforge_adapter atomically
+with its build, CI, runtime discovery and documentation references. Name the
+standalone qualification executable orc-earthforge-probe. Audit target-name
+collisions with the existing orc_earthforge_adapter library. Do not rename
+external package qualification fixtures as adapters unless they actually adapt.
+Keep protocol extraction isolated from unrelated geographic pipeline changes.
