@@ -39,7 +39,7 @@ unsigned number(std::string_view text) {
 }
 
 void inspect(const char* path, const char* dataset, const char* revision, const char* credit,
-             unsigned z, unsigned x, unsigned y, bool fixture, bool survey = false) {
+             unsigned z, unsigned x, unsigned y, bool fixture) {
     require(z <= 30 && x < (1u << z) && y < (1u << z), "XYZ outside Mercator grid");
     const auto archive = std::filesystem::canonical(path);
     // Validate provenance and archive access without requesting any shared decoder tiles.
@@ -49,7 +49,7 @@ void inspect(const char* path, const char* dataset, const char* revision, const 
     require(!fixture || bounds.has_value(), "Missing fixture bounds");
 
     MVTFeatureSource::Options options;
-    if (!survey)
+    if (fixture)
         options.layers() = {"transportation", "building"};
     osg::ref_ptr<MVTFeatureSource> source = new MVTFeatureSource(options);
     source->setURL(URI(archive.string()));
@@ -73,25 +73,38 @@ void inspect(const char* path, const char* dataset, const char* revision, const 
             require(feature && feature->getGeometry(), "Missing native geometry");
             auto* geometry = feature->getGeometry();
             const auto layer = feature->getString("mvt_layer");
-            if (survey) {
-                ++counts["layer." + layer];
-                if (layer == "transportation")
-                    ++counts["class." + feature->getString("class")];
-                if (layer == "building")
-                    for (const auto& attr : feature->getAttrs())
-                        ++counts["building." + attr.first];
-                if ((layer != "transportation" || !geometry->isLineString()) &&
-                    (layer != "building" || !geometry->isPolygon()))
-                    continue;
+            const auto shape = earthforge::detail::geometry_summary(*geometry);
+            require(!layer.empty() && shape.parts, "Malformed native feature");
+            const bool road = layer == "transportation" && shape.type == Geometry::TYPE_LINESTRING &&
+                              !earthforge::detail::road_style(*feature, level).empty();
+            const bool building = layer == "building" && shape.type == Geometry::TYPE_POLYGON;
+            const auto kind = (dynamic_cast<MultiGeometry*>(geometry) ? "Multi" : "") +
+                              Geometry::toString(shape.type);
+            auto key = layer + "." + kind;
+            if (layer == "transportation")
+                key += "." + feature->getString("class");
+            ++counts[key + (road || building ? ".supported" : ".skipped")];
+            counts[key + ".components"] += shape.parts;
+            if (!fixture && layer == "building") {
+                for (const auto& attr : feature->getAttrs())
+                    ++counts["building." + attr.first];
+                for (const auto* field : {"render_height", "render_min_height"})
+                    if (feature->hasAttr(field) &&
+                        std::isfinite(feature->getDouble(field, NAN)))
+                        ++counts[std::string("numeric.") + field];
             }
-            if (layer == "transportation") {
-                if (survey && !earthforge::detail::road_style(*feature, level).empty())
-                    ++counts["eligible_road_lines"];
-                require(geometry->isLineString(), "Expected transportation line");
+            if (!road && !building) {
+                if (fixture)
+                    require(level == 3 && layer == "transportation" && geometry->isPointSet(),
+                            "Unexpected fixture geometry");
+                ++counts["skipped"];
+                continue;
+            }
+            if (road) {
+                require(!fixture || shape.parts == (level == 3 ? 2u : 1u), "Lost road component");
                 require(!fixture || feature->getString("class") == "motorway", "Lost road class");
                 ++roads;
             } else {
-                require(layer == "building" && geometry->isPolygon(), "Unexpected layer or geometry");
                 if (fixture) {
                     require(feature->getDouble("height") == 20 && feature->getDouble("min_height") == 3,
                             "Lost building heights");
@@ -107,13 +120,12 @@ void inspect(const char* path, const char* dataset, const char* revision, const 
             std::cout << key << '=' << count << '\n';
         std::cout << "zoom=" << level << " roads=" << roads << " buildings=" << buildings << '\n';
         if (missing)
-            require(!roads && !buildings, "Unexpected missing-row features");
+            require(counts.empty(), "Unexpected missing-row features");
         else if (fixture)
-            require(roads == 1 && buildings == 1, "Incomplete native fixture");
+            require(roads == 1 && buildings == 1 && counts["skipped"] == (level == 3 ? 1u : 0u),
+                    "Incomplete native fixture");
         else
-            require(roads || buildings, "No selected features (coverage, schema or decode)");
-        if (survey)
-            require(counts["eligible_road_lines"] != 0, "No eligible native roads at survey zoom");
+            require(roads != 0, "No eligible native roads (coverage, schema, zoom or decode)");
     };
     check(z, y, false);
     if (fixture) {
@@ -151,7 +163,7 @@ void survey_pack(char** argv) {
                                                    : asset.sha256;
         std::cout << "regional attribution=" << pack.regional_credit << '\n';
         inspect(asset.path.c_str(), asset.id.c_str(), revision.c_str(), pack.regional_credit.c_str(),
-                zoom, key.x, key.y, false, true);
+                zoom, key.x, key.y, false);
         return;
     }
     throw std::runtime_error("Missing regional MVT descriptor");
@@ -191,6 +203,13 @@ void check_roads(const std::string& path) {
         sample->set("brunnel", std::string(tag));
         require(road_style(*sample, 14).empty(), "Unsupported road structure draped");
     }
+    auto mixed = source->createFeatureCursor(Query(osgEarth::TileKey(3, 1, 0, grid)));
+    require(mixed && mixed->hasMore(), "Multipart motorway rejected");
+    auto* multipart = mixed->nextFeature();
+    require(multipart && multipart->getGeometry() &&
+                geometry_summary(*multipart->getGeometry()).parts == 2 && !mixed->hasMore(),
+            "Multipart road lost or non-line accepted");
+    mixed = nullptr;
     auto outside = source->createFeatureCursor(Query(osgEarth::TileKey(2, 1, 3, grid)));
     require(!outside || !outside->hasMore(), "Unexpected road outside sample");
     layer->setVisible(false);
@@ -218,12 +237,12 @@ void synthetic() {
     std::unique_ptr<sqlite3, decltype(&sqlite3_close)> db(raw, sqlite3_close);
     require(status == SQLITE_OK, "Cannot open fixture");
     require(sqlite3_exec(raw, "CREATE TABLE metadata(name TEXT,value TEXT);"
-                              "INSERT INTO metadata VALUES('bounds','-91,60,1,85.05112');"
+                              "INSERT INTO metadata VALUES('bounds','-136,60,1,85.05112');"
                               "CREATE TABLE tiles(zoom_level,tile_column,tile_row,tile_data);",
                          nullptr, nullptr, nullptr) == SQLITE_OK, "Cannot create schema");
     const auto tile = motorway() + shapes();
     for (int z : {2, 3}) {
-        const auto bytes = z == 2 ? tile : gzip(tile);
+        const auto bytes = z == 2 ? tile : gzip(mixed_transportation() + shapes());
         sqlite3_stmt* stmt = nullptr;
         require(sqlite3_prepare_v2(raw, "INSERT INTO tiles VALUES(?,1,?,?)", -1, &stmt,
                                    nullptr) == SQLITE_OK, "Cannot prepare fixture");

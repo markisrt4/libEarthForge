@@ -15,6 +15,35 @@
 
 namespace earthforge::detail {
 #ifdef OSGEARTH_HAVE_MVT
+// Keep each feature intact. A collection is eligible only when all leaves match.
+struct GeometrySummary {
+    osgEarth::Geometry::Type type;
+    unsigned parts;
+};
+
+inline GeometrySummary geometry_summary(const osgEarth::Geometry& geometry) {
+    using G = osgEarth::Geometry;
+    if (auto* multi = dynamic_cast<const osgEarth::MultiGeometry*>(&geometry)) {
+        GeometrySummary result{G::TYPE_UNKNOWN, 0};
+        for (const auto& part : multi->getComponents()) {
+            if (!part)
+                return {G::TYPE_UNKNOWN, 0};
+            const auto child = geometry_summary(*part);
+            if (!child.parts)
+                return {G::TYPE_UNKNOWN, 0};
+            result.type = result.parts && result.type != child.type ? G::TYPE_MULTI : child.type;
+            result.parts += child.parts;
+        }
+        return result;
+    }
+    return {geometry.getType(), geometry.isValid() ? 1u : 0u};
+}
+
+inline bool road_geometry(const osgEarth::Geometry& geometry) {
+    const auto shape = geometry_summary(geometry);
+    return shape.parts && shape.type == osgEarth::Geometry::TYPE_LINESTRING;
+}
+
 inline std::string road_key(MapFeature kind, unsigned level) {
     return "road_" + std::to_string(static_cast<int>(kind)) + "_" + std::to_string(level);
 }
@@ -52,7 +81,7 @@ class RoadSource final : public osgEarth::MVTFeatureSource {
             if (progress && progress->isCanceled())
                 return nullptr;
             auto* line = input->nextFeature();
-            if (!line || !line->getGeometry() || !line->getGeometry()->isLineString())
+            if (!line || !line->getGeometry() || !road_geometry(*line->getGeometry()))
                 continue;
             const auto style = road_style(*line, key.getLOD());
             if (style.empty())
@@ -60,7 +89,7 @@ class RoadSource final : public osgEarth::MVTFeatureSource {
             if (!extent.contains(line->getGeometry()->getBounds())) {
 #ifdef OSGEARTH_HAVE_GEOS
                 osg::ref_ptr<osgEarth::Geometry> clipped = line->getGeometry()->crop(extent.bounds());
-                if (!clipped || !clipped->isValid())
+                if (!clipped || !road_geometry(*clipped))
                     continue;
                 line->setGeometry(clipped.get());
 #else

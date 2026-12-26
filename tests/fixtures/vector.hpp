@@ -15,6 +15,15 @@ inline std::string motorway() {
     return field(26, std::string{120, 2} + field(10, "transportation") + field(18, feature) +
                          field(26, "class") + field(34, field(10, "motorway")));
 }
+// One two-part motorway and one point with the same road class.
+inline std::string mixed_transportation() {
+    const auto tags = field(18, std::string{0, 0});
+    const auto lines = tags + std::string{24, 2} +
+                       field(34, std::string{9, 20, 20, 10, 40, 40, 9, 4, 4, 10, 20, 20});
+    const auto point = tags + std::string{24, 1} + field(34, std::string{9, 20, 20});
+    return field(26, std::string{120, 2} + field(10, "transportation") + field(18, lines) +
+                         field(18, point) + field(26, "class") + field(34, field(10, "motorway")));
+}
 inline std::string gzip(const std::string& input) {
     z_stream stream{};
     if (deflateInit2(&stream, 1, Z_DEFLATED, 31, 8, Z_DEFAULT_STRATEGY) != Z_OK)
