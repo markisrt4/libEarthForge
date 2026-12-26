@@ -319,3 +319,7 @@ and frame probes above do not establish arbitrary layer composition.
   geographic layers and backend-specific exporters. Allow scenes without imagery.
 - **EF-A20 planned** — Catalog-driven native viewer with generic asset-root
   discovery and CLI help. Remove the dependency on fixed boundary locations.
+
+### EF-A14e Termux cache portability correction
+
+Termux Android Python 3.14.10 reported 111 passed, 6 failed, 2 skipped and 10 passing subtests after EF-A14d–e. The first full traceback confirmed that cached derivative assembly depended on unavailable `os.link`. Commits `69efccf` and `c2e99a0` replace internal hard-link materialization with independent copies and add regression coverage for missing hard-link APIs and detached cache entries. This intentionally trades additional storage for portability and isolation during styling and sealing. Existing locking, verification and atomic publication remain unchanged. Local regression and CLI smoke qualification are pending; optimized copy-on-write materialization is deferred.
