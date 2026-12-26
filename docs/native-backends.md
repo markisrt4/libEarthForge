@@ -103,9 +103,14 @@ Enable EARTHFORGE_ENABLE_VECTOR_PACK for the following offline modes.
 - `archive dataset revision credit z x y` takes the same trusted local inputs
   as vector_probe. Select a known populated XYZ tile from a validated pack.
   EarthForge checks archive access and nonempty provenance and reports bounds
-  metadata availability. Only osgEarth decodes the tile. The probe expects
-  transportation lines and building polygons. Zero selected features fails
-  because the pinned cursor cannot distinguish absence from a decode failure.
+  metadata availability. Only osgEarth decodes the tile. Both survey modes
+  count supported and skipped features by layer, geometry and road class,
+  with component totals. Homogeneous multipart lines and polygons count
+  once per feature. Other transportation geometries are skipped. Invalid
+  geometry or no eligible road lines fails the survey. The pinned cursor
+  cannot distinguish missing tiles from decode failures. Building field
+  counts include numeric render_height and render_min_height when present.
+  Polygon support here means schema inspection only.
 
 The pinned MVT.cpp opens SQLite read-only, takes zoom limits from tile rows
 and defaults to spherical Mercator. Its profile extent can cover the world
@@ -120,7 +125,12 @@ for one tile. Counts describe that sample only. No national fallback or download
 
 ### Regional roads in the asset viewer
 
-Use `--backend osgearth --asset-root IMAGERY --map-pack ROOT --native-roads`.
+Use `--backend osgearth --native-roads` with either `--map-pack ROOT` or
+`--road-archive FILE --road-dataset ID --road-revision SHA256 --road-credit CREDIT`.
+Supply trusted local data and its actual credit. The viewer accepts the supplied
+revision as provenance and does not verify the hash. Optional standalone
+`--road-bounds WEST,SOUTH,EAST,NORTH` in degrees supplies missing bounds or
+narrows existing coverage. Add `--asset-root IMAGERY` for imagery.
 Use the Layers panel to toggle Regional roads independently. The viewer
 publishes regional credit while enabled. Shared geography and native roads
 are mutually exclusive to avoid duplicate requests. MapLibre is unchanged.
@@ -130,7 +140,7 @@ transportation thresholds and default paint at that integer LOD, so local
 streets start at 13 and service roads and paths at 14. Styling stops changing
 at the archive maximum. Missing child tiles can inherit coarser roads through
 osgEarth's selector fallback. The source rejects non-Mercator grids and
-requires declared, non-wrapping regional bounds. Without GEOS, the native
+requires non-wrapping regional bounds. Without GEOS, the native
 centroid filter replaces tile cropping and lines crossing the coverage
 boundary are omitted. Expect possible gaps along edges.
 
@@ -139,8 +149,12 @@ wraps each compiled road tile for surface presentation. Marked bridges and
 tunnels are omitted pending vertical placement qualification. Terrain LOD,
 exaggeration and building placement remain separate qualification work.
 
-On Termux, set EARTHFORGE_MAP_PACK and EARTHFORGE_ASSET_ROOT and run
-`bash scripts/validate_osgearth_roads.sh [latitude longitude zoom]` from the
-repository root. The default survey is downtown Detroit at zoom 14. The
-survey requires eligible road lines. Inspect the credit and toggle roads
-while panning and zooming. Exit the viewer to finish validation.
+On Termux, run `bash scripts/validate_osgearth_roads.sh` for the installed
+OpenRoadCode archive. EARTHFORGE_ROAD_ARCHIVE overrides the path and takes
+precedence over EARTHFORGE_MAP_PACK. The script computes the archive SHA-256
+and uses the existing regional OpenStreetMap credit. Override the dataset
+and attribution with EARTHFORGE_ROAD_DATASET and EARTHFORGE_ROAD_CREDIT as
+needed. The standalone survey uses Detroit XYZ 14/4412/6061. For a manifest,
+set only EARTHFORGE_MAP_PACK as the vector input and optionally pass latitude,
+longitude and zoom. EARTHFORGE_ASSET_ROOT is optional in either mode.
+Inspect the credit and toggle roads while panning. Exit the viewer to finish.
