@@ -158,3 +158,5 @@ needed. The standalone survey uses Detroit XYZ 14/4412/6061. For a manifest,
 set only EARTHFORGE_MAP_PACK as the vector input and optionally pass latitude,
 longitude and zoom. EARTHFORGE_ASSET_ROOT is optional in either mode.
 Inspect the credit and toggle roads while panning. Exit the viewer to finish.
+
+See the [EF-R02d performance audit](native-road-performance.md) for source findings, counters and comparison modes.

@@ -23,7 +23,7 @@ cmake --build "$build" --parallel 2 --target osgearth_vector_probe vector_pack_t
 "$build/osgearth_vector_probe" --fixture
 ctest --test-dir "$build" --output-on-failure --no-tests=error \
     -R '^(map_pack|vector_pack|geography)[.]'
-viewer=(--backend osgearth --native-roads --explore --touch-controls --fixed-size
+viewer=(--native-roads --explore --touch-controls --fixed-size
         --width 1050 --height 2100)
 if [[ -n ${EARTHFORGE_ASSET_ROOT:-} ]]; then
     viewer+=(--asset-root "$EARTHFORGE_ASSET_ROOT")
@@ -47,4 +47,21 @@ else
     "$build/osgearth_vector_probe" --pack "$EARTHFORGE_MAP_PACK" "$lat" "$lon" "$zoom"
     viewer+=(--map-pack "$EARTHFORGE_MAP_PACK")
 fi
-"$build/earthforge-viewer" "${viewer[@]}" --latitude "$lat" --longitude "$lon" --zoom "$zoom"
+viewer+=(--latitude "$lat" --longitude "$lon" --zoom "$zoom")
+if [[ ${EARTHFORGE_ROAD_AUDIT:-0} != 1 ]]; then
+    exec "$build/earthforge-viewer" --backend osgearth "${viewer[@]}"
+fi
+
+export EARTHFORGE_ROAD_STATS=1
+seconds=${EARTHFORGE_CASE_SECONDS:-25}
+for mode in off major all small cascade; do
+    unset OSGEARTH_USE_CASCADE_DRAPING OSGEARTH_OVERLAY_TEXTURE_SIZE
+    export EARTHFORGE_ROADS=all
+    case "$mode" in
+        off|major) export EARTHFORGE_ROADS="$mode" ;;
+        small) export OSGEARTH_OVERLAY_TEXTURE_SIZE=1024 ;;
+        cascade) export OSGEARTH_USE_CASCADE_DRAPING=1 ;;
+    esac
+    echo "===== EF-R02d case=$mode seconds=$seconds ====="
+    python3 scripts/runEarthForgeUi.py "${viewer[@]}" --benchmark --seconds "$seconds"
+done

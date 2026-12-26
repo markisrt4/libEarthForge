@@ -49,6 +49,10 @@ def main() -> int:
             stopping = True
 
         previous = {sig: signal.signal(sig, forward) for sig in (signal.SIGINT, signal.SIGTERM)}
+        # Slow audit cases may never meet the 30-frame stability threshold.
+        ready = ("EarthForge startup first_present_ms="
+                 if env.get("EARTHFORGE_ROAD_AUDIT") == "1"
+                 else "EarthForge startup timing_stable_ms=")
         switched = False
         try:
             assert child.stdout is not None
@@ -56,7 +60,7 @@ def main() -> int:
                 print(line, end="", flush=True)
                 if (
                     termux and not switched and not stopping
-                    and line.startswith("EarthForge startup timing_stable_ms=")
+                    and line.startswith(ready)
                     and child.poll() is None
                 ):
                     switched = True
