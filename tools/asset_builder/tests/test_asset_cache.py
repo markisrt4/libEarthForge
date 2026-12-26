@@ -1,6 +1,7 @@
 """Small offline cache and publication regressions."""
 
 import json
+import os
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -69,6 +70,20 @@ def test_concurrent_generation_and_detached_outputs(tmp_path, monkeypatch):
     assert first == second and len(calls) == 1
     (tmp_path / "one/maps/boundaries/square.geojson").write_text("changed")
     assert catalog.inventory(tmp_path / "two", True) == second
+    assert cache.inventory(root, verify=True)["verified"]
+
+
+def test_generation_without_hard_links(tmp_path, monkeypatch):
+    monkeypatch.delattr(os, "link", raising=False)
+    root = tmp_path / "cache"
+    output = tmp_path / "published"
+    generate.generate(SPEC, output, cache_root=root)
+    store = cache.directory(root)
+    dataset = next(store.glob("dataset-*/data/maps/boundaries/square.geojson"))
+    derivative = next(store.glob("derivative-*/data/maps/boundaries/square.geojson"))
+    assert dataset.read_bytes() == derivative.read_bytes()
+    assert not dataset.samefile(derivative)
+    assert not derivative.samefile(output / "maps/boundaries/square.geojson")
     assert cache.inventory(root, verify=True)["verified"]
 
 
