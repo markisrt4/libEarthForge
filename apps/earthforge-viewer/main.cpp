@@ -339,12 +339,12 @@ std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::str
 
 /** @brief Event state shared by map and globe surfaces. */
 // Shared drawing and hit-test geometry, in top-left drawable pixels.
-std::array<SDL_Rect, 8> control_rects(Viewport size, bool explore) {
-    const int height = std::min(48, int(size.height_px) / 10);
+std::array<SDL_Rect, 9> control_rects(Viewport size, bool explore) {
+    const int height = std::min(48, int(size.height_px) / 11);
     const int width = std::min(128, int(size.width_px) / 4);
     const int gap = std::max(1, height / 8);
-    std::array<SDL_Rect, 8> result{};
-    for (int i = 0; i < 8; ++i)
+    std::array<SDL_Rect, 9> result{};
+    for (int i = 0; i < 9; ++i)
         result[i] = {int(size.width_px) - width - gap,
                      gap + (i - int(explore && i > 2)) * (height + gap), width,
                      explore && i == 2 ? 0 : height};
@@ -352,9 +352,9 @@ std::array<SDL_Rect, 8> control_rects(Viewport size, bool explore) {
 }
 template <class Fill> void paint_controls(Viewport size, Fill fill, bool explore) {
     constexpr const char* labels[] = {"+  Zoom in", "-  Zoom out", "Follow", "^  North",
-                                      "Top view",   "3D view",     "Reset",  "=  Layers"};
+                                      "Top view",   "3D view",     "Reset",  "=  Layers", "Exit"};
     const auto rects = control_rects(size, explore);
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < 9; ++i) {
         const auto r = rects[i];
         if (r.w < 20 || r.h < 20)
             continue;
@@ -503,6 +503,7 @@ struct Controls {
     RendererIf* renderer = nullptr; ///< Borrowed presentation contract.
     int window_width = 0, window_height = 0;
     LayerPanel* panel = nullptr; ///< Borrowed frontend panel.
+    bool exit_requested = false; ///< Exit through the normal viewer teardown.
 
     void choose_layer() {
         if (!renderer || !panel)
@@ -559,7 +560,7 @@ struct Controls {
         if (!embedded)
             return false;
         const auto rects = control_rects(size, explore);
-        for (int i = 0; i < 8; ++i) {
+        for (int i = 0; i < 9; ++i) {
             const auto r = rects[i];
             if (r.w < 20 || r.h < 20 || x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h)
                 continue;
@@ -579,6 +580,8 @@ struct Controls {
             }
             if (i == 7)
                 choose_layer();
+            if (i == 8)
+                exit_requested = true;
             if (i == 6 && initial_view) {
                 flight.reset();
                 if (ground.reset_view(*initial_view))
@@ -675,6 +678,8 @@ struct Controls {
         if (event.type == SDL_FINGERDOWN || event.type == SDL_FINGERUP ||
             event.type == SDL_FINGERMOTION)
             touch(event.tfinger, size);
+        if (exit_requested)
+            return false;
         if (event.type != SDL_KEYDOWN)
             return true;
         const auto key = event.key.keysym.sym;
