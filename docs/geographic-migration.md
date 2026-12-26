@@ -164,3 +164,33 @@ or selected by an explicit capability profile. No paid infrastructure without ap
 
 This is an accepted architectural direction, not a completed capability audit.
 No new format support or execution qualification is implied by this ledger.
+
+### EF-A13 initial pinned-backend source audit
+
+Reviewed migration branch at d6f1655. Pins are from dependencies.env, not
+inferred from installed SDKs. Integration findings are source evidence only;
+driver availability, upstream format support and runtime qualification remain open.
+
+| Backend | Pinned revision | Implemented geographic path | Outstanding |
+|---|---|---|---|
+| MapLibre Native | 10453c1ec49199931c3860dd35e8da858ba2a7b4 | Offline style JSON, shared geographic features and HTTP XYZ raster overlays in src/backends/maplibre/maplibre.cpp | Confirm pinned raster-dem support, offline imagery and vector transport, projection and terrain behavior |
+| osgEarth | 161f3b30e690822daa54d381bb4b2d7fd6adbc25 | make_osgearth_assets, custom ElevationLayer over TerrainPackProviderIf, prepared GDALImageLayer imagery/VRT, shared globe geometry | Qualify installed GDAL drivers, direct COG elevation, hierarchical fallback and datum conversion |
+| Cesium Native | c7d37dbf6f058e601f2a771df0afaac8e305e858 | CesiumGeospatial WGS84 projection and shared OSG ellipsoid/geometry | No native terrain, imagery or 3D Tiles loading in current adapter; streaming and renderer integration required |
+| OpenSceneGraph | 3.6.5 / a827840baf0786d72e11ac16d5338a4ee25779db | Shared globe.cpp scene and building_mesh.hpp geometry infrastructure | Audit installed plugins; do not assume an independent geographic paging engine or require separate derivatives |
+
+Evidence: dependencies.env; scripts/sdk.py; scripts/sdk/osgearth.cmake;
+docs/native-backends.md; src/backends/maplibre/maplibre.cpp;
+src/backends/osgearth/{osgearth.cpp,terrain_layer.hpp,imagery_layers.hpp};
+src/backends/cesium_native/cesium_native.cpp; src/backends/globe.cpp.
+
+Prioritize existing terrain packs and georeferenced source rasters for osgEarth,
+and existing vector distribution for MapLibre. Keep quantized mesh, terrain RGB
+and 3D Tiles as candidate derivatives, not mandatory outputs. Do not generate
+large backend-specific datasets before a consumer and format are qualified.
+The initial source audit does not certify any SDK driver or rendering result.
+
+Extend existing map_pack_test, terrain_pack_test, vector_pack_test,
+building_pack_test, native_relief_test, terrain_coverage_test and seam_test
+for EF-A15 where applicable. Add small deterministic fixtures before large
+regional builds. Keep EF-A13 open until pinned upstream format capabilities
+and installed SDK driver evidence have been reconciled.
