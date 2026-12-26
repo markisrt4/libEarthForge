@@ -136,7 +136,7 @@ Preserve legacy packs and CLI contracts until replacement qualification.
 | Work package | Deliverable | Qualification |
 |---|---|---|
 | EF-A13 | Audit pinned MapLibre Native, osgEarth, Cesium Native and OpenSceneGraph SDKs, enabled drivers and EarthForge adapters; distinguish upstream capability from implemented integration | Pending |
-| EF-A14 | Shared source identity and cache; explicit derivative requirements, conversion recipes, versioned catalog and selective installation using existing builder services | A14a–c implemented, local validation pending. A14d–e deferred |
+| EF-A14 | Shared source identity and cache; explicit derivative requirements, conversion recipes, versioned catalog and selective installation using existing builder services | A14a–c locally qualified. A14d–e implemented, validation pending |
 | EF-A15 | Cross-backend fixtures for coordinate alignment, vertical datum, no-data, terrain seams, imagery orientation, building heights and coverage; native and cloud compatibility | Pending |
 
 EF-A13 runs alongside EF-A00 and gates format selection for EF-A08/A09. EF-A14
@@ -286,9 +286,24 @@ Keep the optional compatibility component until those gaps are reviewed.
 - **A14c** — identities.py separates source, geographic dataset and derivative
   keys using the catalog serializer. Manifest and archive identities are unchanged.
 
-A14d–e remain deferred. No new converter, acquisition service, catalog schema,
-installation policy or CLI behavior is introduced here. A13 driver qualification
-and A15 cross-backend alignment checks remain open.
+Maintainer regression for b858819 with the aadb783 import correction recorded
+104 passed, 2 skipped and 10 subtests passed in 6.60 seconds. This evidence
+predates A14d–e. A13 driver qualification and A15 alignment checks remain open.
+
+### EF-A14d–e CLI and reusable processing
+
+- **A14d** exposes the registry, identities and shared planner through
+  earthforge-assets. The root pytest configuration resolves the builder package
+  without a manually exported PYTHONPATH.
+- **A14e** extends generation with opt-in verified reuse. Geofabrik keeps its
+  resumable PBF and index paths with serialized refreshes. The crop, raster
+  and terrain processors retain their recovery logic. Cache entries use the
+  existing input identities, catalog hashes and manifest validation. Workflow
+  restore prefers the exact plan, then the same source. Only the managed cache
+  is saved. Published output directories stay outside it.
+
+See [CLI and cache usage](../tools/asset_builder/README.md#planning-and-verified-reuse).
+No converter, new manifest schema or remote execution provider is introduced.
 
 ### Qualification findings and follow-up
 
