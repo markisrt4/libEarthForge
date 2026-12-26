@@ -331,3 +331,11 @@ At `30bfa89`, Android Python 3.14.10 passed the focused planning/cache suite (14
 ### EF-A19a–b Scene foundation
 
 Commits `8606a08`, `b029f7d`, `c98c8fb` introduce schema-1 scene intent validation and read-only discovery of verified EarthForge manifests, with deterministic identity deduplication and staging exclusion. Layer ordering follows the specification list; imagery is optional. Reference surface, camera, visibility, required flags, opacity and budget are intent only until adapter resolution. Existing osgEarth imagery export is unchanged. Legacy packs without identity manifests remain supported by existing loaders but are not discovered by this new API. Discovery currently verifies complete packs; scalable indexing and coverage selection remain future work. Local regression qualification pending. EF-A19c–e and EF-A20 remain open.
+
+### EF-A19a–b Termux qualification
+
+At `4979ced`, 13 focused tests and 131 full asset-builder tests passed, with two existing skips and ten passing subtests (8.92 s). Scene foundation qualified for tested scope.
+
+### EF-A21 Unified Forge CI quality integration
+
+Target released Forge CI 0.12.4; no intermediate upgrade. A21a: host bootstrap and canonical ci/forge launcher (`08e0e5a`, `90c5433`), pending publication and local qualification. A21b: legitimate Python tooling metadata and dependencies. A21c: mixed-language policy preserving native stages. A21d: TUI qualification and remediation. A21e: hosted workflow consolidation. Existing native container pins and SDK workflows remain unchanged until separately qualified. The current Python policy requires pyproject.toml; packaging responsibilities must be resolved explicitly. New scripts created through the contents API require executable-mode verification. Do not run the bootstrap before release publication.
