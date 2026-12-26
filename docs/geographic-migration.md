@@ -136,7 +136,7 @@ Preserve legacy packs and CLI contracts until replacement qualification.
 | Work package | Deliverable | Qualification |
 |---|---|---|
 | EF-A13 | Audit pinned MapLibre Native, osgEarth, Cesium Native and OpenSceneGraph SDKs, enabled drivers and EarthForge adapters; distinguish upstream capability from implemented integration | Pending |
-| EF-A14 | Shared source identity and cache; explicit derivative requirements, conversion recipes, versioned catalog and selective installation using existing builder services | Pending |
+| EF-A14 | Shared source identity and cache; explicit derivative requirements, conversion recipes, versioned catalog and selective installation using existing builder services | A14a–c implemented, local validation pending. A14d–e deferred |
 | EF-A15 | Cross-backend fixtures for coordinate alignment, vertical datum, no-data, terrain seams, imagery orientation, building heights and coverage; native and cloud compatibility | Pending |
 
 EF-A13 runs alongside EF-A00 and gates format selection for EF-A08/A09. EF-A14
@@ -273,3 +273,34 @@ existing container contract. No new platform dependency was added.
 Pending validation covers isolated ON/OFF installs, provenance and incremental
 reinstall, repeat adapter and EGL checks, and Linux window/in-process parity.
 Keep the optional compatibility component until those gaps are reviewed.
+
+### EF-A14a–c shared foundation
+
+- **A14a** — The asset builder's capabilities.py ties adapter operations to
+  the four A13 pins. Only implemented paths participate in planning.
+  OpenSceneGraph provides shared geometry infrastructure. The Cesium adapter
+  uses shared globe geometry. Neither implies native geographic streaming.
+- **A14b** — derivatives.py matches generation inputs to selected adapters,
+  deduplicates compatible representations and checks installed artifacts
+  through the catalog. See the [planning API](../tools/asset_builder/README.md#geographic-planning-api).
+- **A14c** — identities.py separates source, geographic dataset and derivative
+  keys using the catalog serializer. Manifest and archive identities are unchanged.
+
+A14d–e remain deferred. No new converter, acquisition service, catalog schema,
+installation policy or CLI behavior is introduced here. A13 driver qualification
+and A15 cross-backend alignment checks remain open.
+
+### Qualification findings and follow-up
+
+Standalone generation, validation, export and installation passed in maintainer
+qualification. Generic scene rendering remains blocked by the imagery-specific
+scene exporter and hardcoded viewer boundary discovery. The successful package
+and frame probes above do not establish arbitrary layer composition.
+
+- **EF-A16 remaining tooling** — Resolve pytest import discovery, reconcile
+  duplicate packaging scripts, standardize viewer help and review external
+  adapter naming. Keep pure package qualification fixtures distinct from adapters.
+- **EF-A19 planned** — Backend-independent scene composition with optional
+  geographic layers and backend-specific exporters. Allow scenes without imagery.
+- **EF-A20 planned** — Catalog-driven native viewer with generic asset-root
+  discovery and CLI help. Remove the dependency on fixed boundary locations.

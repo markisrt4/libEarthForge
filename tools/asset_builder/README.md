@@ -177,3 +177,41 @@ can run directly. Use a Linux build host where GDAL or Tilemaker is unavailable.
 
 [Manifest contract and native access](../../docs/geographic-assets.md) ·
 [Migration inventory](../../docs/geographic-migration.md)
+
+### Geographic planning API
+
+From the repository root, use the same validated inputs as generation. The
+planner only reads local files. It never calls acquisition, generation or SDKs.
+
+```python
+from pathlib import Path
+from tools.asset_builder.builder import derivatives, generate
+
+inputs, _ = generate.plan(Path("vector.json"))
+report = derivatives.plan(
+    [inputs], ["maplibre", "osgearth", "cesium"],
+    installed=[Path("installed/vector")], operation="render",
+)
+```
+
+Omit `installed` for an empty inventory. Each requirement specifies one
+representation. Use `capabilities.resolve(backend, kind, format, operation)`
+to check a path before requesting it. Operations distinguish shared geometry
+and native rendering from mesh preparation, HTTP overlays and scene export.
+Implementation means the pinned integration has a code path. Hardware,
+drivers, dataset schema and build features still need qualification.
+
+`required` groups adapters by derivative and reports missing or reusable
+representations, including the selected root, original manifest ID and stored
+artifact bytes when available. `unsupported` records each excluded adapter,
+support status and reason. The planner never infers a converter or estimates
+unknown output sizes. Strict terrain requires explicit WGS84 ellipsoid heights.
+Static crop IDs flagged `pending_receipts` identify requests only. Replan with
+acquired inputs when installed snapshots disagree.
+
+`identities.identify(inputs)` hashes provider revision and source checksums,
+then geographic constraints, then the complete versioned conversion recipe.
+Source order matters for overlapping rasters. Supply tool versions in
+`tool_versions` when known. Aliases normalize for planning only. Existing
+schema-1 IDs remain hashes of the original inputs. Older roots without input
+evidence remain readable through the catalog but cannot prove exact reuse.
