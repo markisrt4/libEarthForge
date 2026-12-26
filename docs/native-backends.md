@@ -117,3 +117,30 @@ with decimal degrees and an integer tile zoom. This opens the regional archive
 through open_map_pack, checks the survey point against declared bounds and
 reports observed layers, transportation classes and building attribute names
 for one tile. Counts describe that sample only. No national fallback or downloads.
+
+### Regional roads in the asset viewer
+
+Use `--backend osgearth --asset-root IMAGERY --map-pack ROOT --native-roads`.
+Use the Layers panel to toggle Regional roads independently. The viewer
+publishes regional credit while enabled. Shared geography and native roads
+are mutually exclusive to avoid duplicate requests. MapLibre is unchanged.
+
+The native pager selects source tile LOD. EarthForge applies the shared
+transportation thresholds and default paint at that integer LOD, so local
+streets start at 13 and service roads and paths at 14. Styling stops changing
+at the archive maximum. Missing child tiles can inherit coarser roads through
+osgEarth's selector fallback. The source rejects non-Mercator grids and
+requires declared, non-wrapping regional bounds. Without GEOS, the native
+centroid filter replaces tile cropping and lines crossing the coverage
+boundary are omitted. Expect possible gaps along edges.
+
+The pinned tiled compiler creates a plain StyleGroup. A native DrapeableNode
+wraps each compiled road tile for surface presentation. Marked bridges and
+tunnels are omitted pending vertical placement qualification. Terrain LOD,
+exaggeration and building placement remain separate qualification work.
+
+On Termux, set EARTHFORGE_MAP_PACK and EARTHFORGE_ASSET_ROOT and run
+`bash scripts/validate_osgearth_roads.sh [latitude longitude zoom]` from the
+repository root. The default survey is downtown Detroit at zoom 14. The
+survey requires eligible road lines. Inspect the credit and toggle roads
+while panning and zooming. Exit the viewer to finish validation.

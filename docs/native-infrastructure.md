@@ -137,3 +137,14 @@ and updating the revision and digest together. Headers are private to
 the adapter. Normal configuration and compilation require no download.
 Globe rendering uses the tessellator from the existing OpenSceneGraph
 distribution through its osgUtil component. No SDK pins or recipes changed.
+
+### Deferred EF-I05 issues
+
+- **Termux benchmark selection.** EARTHFORGE_CI_NATIVE unconditionally enables
+  Linux benchmarks, overriding the viewer preset and explicit OFF. Unset it
+  for local Termux configuration. Verify a future fix with a Termux native
+  selection and a Linux benchmark configuration.
+- **Native runtime paths.** Executables launched directly may miss SDK libraries
+  and OSG plugins. Use the SDK driver's scoped --run environment or verified
+  --paths prefixes for LD_LIBRARY_PATH and OSG_LIBRARY_PATH. Align viewer,
+  probe and test launchers and verify all three from a clean shell.
