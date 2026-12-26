@@ -1,13 +1,20 @@
 #include "imagery_prepare.hpp"
+#include <chrono>
 #include <cstdlib>
 #include <gdal.h>
 #include <gdal_utils.h>
 #include <iostream>
 #include <mutex>
+#include <sstream>
 #include <stdexcept>
 #include <vector>
 
 namespace earthforge::detail {
+namespace {
+int CPL_STDCALL translate_progress(double, const char*, void* data) {
+    return !static_cast<const std::stop_token*>(data)->stop_requested();
+}
+} // namespace
 PreparedImagery::~PreparedImagery() {
     if (!directory.empty()) {
         std::error_code error;
@@ -17,6 +24,7 @@ PreparedImagery::~PreparedImagery() {
 PreparedResource prepare_imagery(const Dataset& asset, std::stop_token stop) {
     if (stop.stop_requested())
         return {};
+    const auto started = std::chrono::steady_clock::now();
     if (!asset.coverage)
         throw std::invalid_argument("Imagery coverage required");
     static std::once_flag registered;
@@ -62,20 +70,37 @@ PreparedResource prepare_imagery(const Dataset& asset, std::stop_token stop) {
     DatasetHandle source(GDALOpen(asset.path.c_str(), GA_ReadOnly), GDALClose);
     if (!source)
         throw std::runtime_error("Cannot open imagery source");
+    const int source_width = GDALGetRasterXSize(source.get());
+    const int source_height = GDALGetRasterYSize(source.get());
     if (stop.stop_requested())
         return {};
     std::unique_ptr<GDALTranslateOptions, decltype(&GDALTranslateOptionsFree)> options(
         GDALTranslateOptionsNew(argv.data(), nullptr), GDALTranslateOptionsFree);
     if (!options)
         throw std::runtime_error("Cannot configure VRT");
+    // A materialized overview can spend seconds decoding and resampling.
+    // Return the worker promptly when GDAL reports progress after cancellation.
+    GDALTranslateOptionsSetProgress(options.get(), translate_progress, &stop);
     int error = 0;
     DatasetHandle output(GDALTranslate(result->vrt.c_str(), source.get(), options.get(), &error),
                          GDALClose);
+    if (stop.stop_requested())
+        return {};
     if (!output || error)
-        throw std::runtime_error("Cannot prepare imagery VRT");
+        throw std::runtime_error("Cannot prepare imagery raster");
+    const int output_width = GDALGetRasterXSize(output.get());
+    const int output_height = GDALGetRasterYSize(output.get());
     output.reset();
     if (stop.stop_requested())
         return {};
+    const auto elapsed = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - started).count();
+    std::ostringstream diagnostic;
+    diagnostic << "EarthForge imagery prepared: " << asset.id << " source_grid="
+               << source_width << 'x' << source_height << " output_grid=" << output_width << 'x'
+               << output_height << " mode=" << (asset.overview_pixels ? "overview" : "vrt")
+               << " prepare_ms=" << elapsed << '\n';
+    std::cerr << diagnostic.str();
     return result;
 }
 } // namespace earthforge::detail

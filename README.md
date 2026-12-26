@@ -30,7 +30,7 @@ System package installation always requires explicit approval.
 
 The [native viewer guide](docs/viewer.md) covers SDK setup, launch commands, keyboard and touch controls, and deterministic replay. The viewer uses SDL2 and the bundled [offline boundary datasets](data/boundaries/README.md). The three backends await maintainer build and display validation.
 
-The osgEarth imagery stream selects [regional overviews](docs/architecture.md#regional-imagery) from visible coverage, resolution and decoded size. Existing ORC imagery packs need no conversion.
+The osgEarth imagery stream selects [regional overviews](docs/architecture.md#regional-imagery) from visible coverage, resolution and decoded size. Existing ORC imagery packs need no conversion. Viewer diagnostics report source and prepared raster sizes, requested sampling and cancellation separately.
 
 ## Build requirements
 

@@ -95,16 +95,24 @@ class ImageryStream {
         }
         for (auto& asset : plan.load) {
             const auto id = asset.id;
+            const auto source_dpp = asset.degrees_per_pixel;
+            const auto estimated_bytes = asset.decoded_bytes;
             if (!executor_.submit(std::move(asset)))
                 residency_.retired(id);
             else {
-                std::cerr << "EarthForge imagery requested: " << id << '\n';
+                std::cerr << "EarthForge imagery requested: " << id
+                          << " asset_deg_per_px=" << source_dpp << " view_deg_per_px=" << dpp
+                          << " estimated_asset_bytes=" << estimated_bytes << '\n';
             }
         }
         while (auto done = executor_.poll()) {
             const auto& id = done->id;
-            if (!done->resource || residency_.phase(id) != ResidencyPhase::loading) {
-                std::cerr << "EarthForge imagery preparation failed or cancelled: " << id << '\n';
+            const auto phase = residency_.phase(id);
+            if (!done->resource || phase != ResidencyPhase::loading) {
+                std::cerr << (phase == ResidencyPhase::releasing
+                                  ? "EarthForge imagery preparation cancelled: "
+                                  : "EarthForge imagery preparation failed: ")
+                          << id << '\n';
                 done->resource.reset();
                 residency_.retired(id);
                 continue;
