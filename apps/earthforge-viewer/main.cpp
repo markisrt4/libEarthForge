@@ -5,6 +5,9 @@
 #include <type_traits>
 #ifdef EARTHFORGE_VECTOR_PACK
 #include "feature_stream.hpp"
+#ifdef EARTHFORGE_OSGEARTH
+#include "../../src/backends/osgearth/road_archive.hpp"
+#endif
 #endif
 #include "earthforge/backends/native.hpp"
 #ifdef EARTHFORGE_OSGEARTH
@@ -60,6 +63,7 @@ struct Options {
     unsigned vehicle_hz = 20, aircraft_hz = 5,
              trail_hz = 2;        ///< Recorded telemetry and trail sample rates.
     unsigned stress_entities = 0; ///< Maximum synthetic traffic inventory.
+    std::string archive, dataset, revision, road_credit, road_bounds;
     bool native_roads = false; ///< Use the regional osgEarth feature layer.
     bool shared = false;          ///< Stream shared feature tiles.
     bool editor = false;          ///< Enable keyboard styling.
@@ -181,6 +185,16 @@ Options parse(int argc, char** argv) {
             options.memory_profile_name = argv[i];
         else if (key == "--asset-root")
             options.asset_root = argv[i];
+        else if (key == "--road-archive")
+            options.archive = argv[i];
+        else if (key == "--road-dataset")
+            options.dataset = argv[i];
+        else if (key == "--road-revision")
+            options.revision = argv[i];
+        else if (key == "--road-credit")
+            options.road_credit = argv[i];
+        else if (key == "--road-bounds")
+            options.road_bounds = argv[i];
         else if (key == "--map-pack")
             options.pack = argv[i];
         else if (key == "--boundaries")
@@ -213,9 +227,13 @@ Options parse(int argc, char** argv) {
         (options.benchmark && options.frames > 18000))
         throw std::invalid_argument("Benchmark requires bounded frames or seconds; maximum 5000 "
                                     "entities, 300 seconds or 18000 frames");
-    if (options.native_roads && (options.backend != "osgearth" || options.asset_root.empty() ||
-                                 options.pack.empty() || options.shared))
-        throw std::invalid_argument("--native-roads requires osgearth, --asset-root and --map-pack without --shared-geography");
+    if (options.native_roads && (options.backend != "osgearth" || !options.earth_scene.empty() ||
+                                 options.pack.empty() == options.archive.empty() || options.shared))
+        throw std::invalid_argument("Native roads need osgEarth and exactly one map pack or archive");
+    if ((!options.archive.empty() && !options.native_roads) ||
+        (options.archive.empty() && (!options.dataset.empty() || !options.revision.empty() ||
+                                    !options.road_credit.empty() || !options.road_bounds.empty())))
+        throw std::invalid_argument("Road archive options require --native-roads --road-archive");
     if (options.enable_terrain && options.asset_root.empty())
         throw std::invalid_argument("--terrain requires --asset-root");
     (void)earthforge::memory_profile(options.memory_profile_name);
@@ -297,7 +315,7 @@ std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::str
                       : make_maplibre(credit, image, style);
 #endif
 #ifdef EARTHFORGE_OSGEARTH
-    if (name == "osgearth" && !options.asset_root.empty())
+    if (name == "osgearth" && (!options.asset_root.empty() || options.native_roads))
         return earthforge::detail::asset_view(
             credit, options.asset_root, options.latitude, options.longitude, options.zoom, true,
             earthforge::memory_profile(options.memory_profile_name), options.enable_terrain, {},
@@ -889,6 +907,14 @@ void run(Options options) {
     if (options.shared && options.pack.empty())
         throw std::invalid_argument("--shared-geography requires --map-pack");
     MapPack pack;
+    if (!options.archive.empty()) {
+#if defined(EARTHFORGE_VECTOR_PACK) && defined(EARTHFORGE_OSGEARTH)
+        pack = earthforge::detail::road_archive(options.archive, options.dataset, options.revision,
+                                               options.road_credit, options.road_bounds);
+#else
+        throw std::invalid_argument("Road archives require osgEarth and vector pack support");
+#endif
+    }
     if (!options.pack.empty()) {
         pack = open_map_pack(options.pack, options.shared);
         if (!pack.boundaries.empty())

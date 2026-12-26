@@ -43,7 +43,7 @@ void inspect(const char* path, const char* dataset, const char* revision, const 
     require(z <= 30 && x < (1u << z) && y < (1u << z), "XYZ outside Mercator grid");
     const auto archive = std::filesystem::canonical(path);
     // Validate provenance and archive access without requesting any shared decoder tiles.
-    earthforge::open_vector_pack(archive, dataset, revision, credit);
+    earthforge::detail::road_archive(archive, dataset, revision, credit, "");
     const auto bounds = earthforge::vector_pack_bounds(archive);
     std::cout << "valid_declared_bounds=" << bounds.has_value() << '\n';
     require(!fixture || bounds.has_value(), "Missing fixture bounds");
@@ -172,8 +172,22 @@ void survey_pack(char** argv) {
 void check_roads(const std::string& path) {
     using namespace earthforge::detail;
     using enum earthforge::MapFeature;
-    earthforge::MapPack pack;
-    pack.regional = path;
+    auto pack = road_archive(path, "fixture", "v1", "Synthetic", "-136,60,1,85.05112");
+    require(pack.regional_credit == "Synthetic", "Lost direct archive credit");
+    bool rejected = false;
+    try {
+        road_archive(path, "fixture", "v1", " ", "");
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "Accepted blank road attribution");
+    rejected = false;
+    try {
+        road_bounds(road_archive(path, "fixture", "v1", "Synthetic", "-140,60,1,85"));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    require(rejected, "Expanded regional coverage");
     auto layer = road_layer(pack);
     auto* source = layer->getFeatureSource();
     const auto* grid = source->getFeatureProfile()->getTilingProfile();

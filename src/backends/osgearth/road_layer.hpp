@@ -1,7 +1,7 @@
 #pragma once
 #include "../../datasets/mvt.hpp"
 #include "../../layers/road_paint.hpp"
-#include "earthforge/datasets/map_pack.hpp"
+#include "road_archive.hpp"
 #include <iostream>
 #include <numbers>
 #include <osgEarth/AltitudeSymbol>
@@ -125,7 +125,7 @@ class DrapedRoadLayer final : public osgEarth::TiledFeatureModelLayer {
 };
 
 inline void regional_profile(osgEarth::MVTFeatureSource& source, const MapPack& pack) {
-    const auto bounds = vector_pack_bounds(pack.regional);
+    const auto bounds = road_bounds(pack);
     if (!bounds || bounds->first.longitude_rad >= bounds->second.longitude_rad ||
         bounds->first.latitude_rad >= bounds->second.latitude_rad || pack.regional_credit.empty())
         throw std::runtime_error("Native roads require regional bounds and attribution");

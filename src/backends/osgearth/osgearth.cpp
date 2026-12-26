@@ -201,7 +201,9 @@ std::unique_ptr<RendererIf> detail::asset_view(CreditSink credit, std::string ro
     std::cerr << "EarthForge pager terrain_workers=" << profile.terrain_workers
               << " node_workers=" << profile.node_workers
               << " merges_per_frame=" << profile.merges_per_frame << '\n';
-    auto stream = std::make_shared<detail::ImageryStream>(discover_imagery(root), *map->getMap(),
+    auto imagery = root.empty() && pack ? Catalog(pack->regional.parent_path(), {})
+                                        : discover_imagery(root);
+    auto stream = std::make_shared<detail::ImageryStream>(std::move(imagery), *map->getMap(),
                                                           profile.imagery_bytes);
     if (elevation) {
         // Shade the displaced surface before REX composites imagery (order 0.5).
