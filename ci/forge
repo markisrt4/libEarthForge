@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+unset PYTHONHOME PYTHONPATH
+export PATH="$PWD/.venv-quality/bin:$PATH"
+if [[ ! -x .venv-quality/bin/forge-ci ]]; then
+    echo "Run bash scripts/setup-quality.sh after Forge CI 0.12.4 is published." >&2
+    exit 2
+fi
+exec .venv-quality/bin/forge-ci "$@"
