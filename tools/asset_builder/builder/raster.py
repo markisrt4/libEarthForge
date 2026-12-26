@@ -1,4 +1,4 @@
-"""ORC-compatible relief and imagery packs from georeferenced rasters."""
+"""Offline relief and imagery packs from georeferenced rasters."""
 
 import math
 import sqlite3

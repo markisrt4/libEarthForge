@@ -117,6 +117,19 @@ def test_imagery(tmp_path, raster_source):
     path = spec(tmp_path, "imagery", minimum_zoom=8, maximum_zoom=10)
     out = tmp_path / "image"
     cli("generate", path, out)
+    manifest = out / "earthforge.json"
+    data = catalog.read(manifest)
+    output = data["inputs"]["output"]
+    assert output["format"] == "earthforge-imagery-pyramid-1"
+    output["format"] = "orc-imagery-pyramid-1"
+    catalog.write(manifest, data)
+    with pytest.raises(ValueError, match="identity"):
+        catalog.inventory(out, True)
+    data["id"] = catalog.identity(data["inputs"])
+    catalog.write(manifest, data)
+    original = manifest.read_bytes()
+    generate.generate(path, out)
+    assert manifest.read_bytes() == original
     pyramid = LocalImageryPyramidPack.load(out / "maps/3d/packs/sample")
     assert pyramid.tile(10, 512, 511)
     assert pyramid.tile(7, 64, 63) is None

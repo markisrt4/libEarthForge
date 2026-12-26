@@ -7,7 +7,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from . import build, catalog, map_3d, poi_index, raster, validate
+from . import build, catalog, formats, map_3d, poi_index, raster, validate
 from .local_imagery_state import LocalImageryState
 
 
@@ -102,23 +102,14 @@ def plan(path):
         raise ValueError("Expected one TIGER archive")
     if kind == "boundaries" and len({p.name for p in sources}) != len(sources):
         raise ValueError("Duplicate boundary filename")
-    formats = {
-        "terrain": "orc-terrain-3",
-        "imagery": "orc-imagery-pyramid-1",
-        "buildings": "orc-buildings-3",
-        "vector": "mvt-mbtiles",
-        "roads": "mvt-mbtiles",
-        "search": "orc-search-sqlite",
-        "boundaries": "geojson",
-    }
     metadata = {
-        "format": formats[kind],
+        "format": formats.OUTPUTS[kind],
         "crs": "EPSG:3857" if kind in ("imagery", "vector", "roads") else "EPSG:4326",
     }
     if kind == "terrain" and "partitions" in spec:
-        metadata["format"] = "terrain-index-1"
+        metadata["format"] = formats.TERRAIN_INDEX
     if overview:
-        metadata = {"format": "orc-imagery-1", "crs": "EPSG:4326"}
+        metadata = {"format": formats.OVERVIEW, "crs": "EPSG:4326"}
     elif kind in ("vector", "roads", "imagery"):
         metadata["tile_scheme"] = "TMS"
     if kind == "terrain":
@@ -213,8 +204,8 @@ def generate(path, output, jobs=1, force=False, dry_run=False):
     if dry_run:
         return {"id": None if staged else key, "inputs": inputs}
     if output.exists():
-        previous = catalog.read(output / "earthforge.json")
-        if force or any(previous["inputs"].get(k) != v for k, v in inputs.items()):
+        previous = formats.comparable(catalog.read(output / "earthforge.json")["inputs"])
+        if force or any(previous.get(k) != v for k, v in inputs.items()):
             raise ValueError(
                 "Choose a new output path to preserve the installed dataset"
             )

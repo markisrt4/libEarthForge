@@ -35,7 +35,7 @@ def _create_poi_database(path, *, include_transit_mode: bool) -> None:
 
 
 def test_validate_search_index_accepts_current_poi_schema(tmp_path) -> None:
-    database = tmp_path / "openroadcode-search.sqlite"
+    database = tmp_path / "earthforge-search.sqlite"
     _create_poi_database(database, include_transit_mode=True)
 
     result = validate_search_index(database)
@@ -45,7 +45,7 @@ def test_validate_search_index_accepts_current_poi_schema(tmp_path) -> None:
 
 
 def test_validate_search_index_rejects_legacy_poi_schema(tmp_path) -> None:
-    database = tmp_path / "openroadcode-search.sqlite"
+    database = tmp_path / "earthforge-search.sqlite"
     _create_poi_database(database, include_transit_mode=False)
 
     with pytest.raises(

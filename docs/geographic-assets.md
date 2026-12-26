@@ -146,3 +146,12 @@ Keep schema-1 ORC imagery packs intact under the imagery root, `map-packs/`
 or `maps/3d/packs/`. The manifest bounds and pixel dimensions determine
 coverage, sampling and decoded size. No regional naming convention or
 prebuilt overview is required.
+
+### Manifest compatibility
+
+New plans use versioned earthforge- identifiers for terrain, paged terrain,
+imagery, pyramids, buildings and search. GeoJSON and MVT MBTiles retain their
+interoperable names. The old orc- identifiers and terrain-index-1 are deprecated
+for writing. Validation hashes the original inputs before interpreting aliases.
+Keep installed manifests unchanged. Generate into a new directory to obtain
+a canonical identifier and new content identity. Payload schemas are unchanged.

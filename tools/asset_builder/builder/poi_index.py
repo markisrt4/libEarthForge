@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Mark G. Russell
 # SPDX-License-Identifier: MIT
 
-"""Build the renderer-independent OpenRoadCode offline search database from OSM."""
+"""Build the renderer-independent EarthForge offline search database from OSM."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from .web_urls import valid_website
 
 
 def _transit_mode(tags: dict[str, str]) -> str | None:
-    """Normalize OSM transit tags into the modes exposed by OpenRoadCode."""
+    """Normalize OSM transit tags into the modes exposed by EarthForge."""
     highway = tags.get("highway", "").casefold()
     railway = tags.get("railway", "").casefold()
     station = tags.get("station", "").casefold()

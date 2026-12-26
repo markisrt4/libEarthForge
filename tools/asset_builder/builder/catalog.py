@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from . import map_3d, validate
+from . import formats, map_3d, validate
 from .local_imagery_pack import LocalImageryPack
 from .local_imagery_pyramid import LocalImageryPyramidPack
 from .local_terrain_pack import load_terrain
@@ -113,7 +113,7 @@ def inventory(root, check=False):
             raise ValueError("Invalid dataset identity")
         if not isinstance(m["artifacts"], dict) or not m["artifacts"]:
             raise ValueError("Missing dataset artifacts")
-        m_output = m["inputs"]["output"]["format"]
+        m_output = formats.canonical(m["inputs"]["output"]["format"])
         if m["inputs"]["algorithm"] != 1:
             raise ValueError("Unsupported algorithm revision")
         config = m["inputs"]["config"]
@@ -219,7 +219,7 @@ def inventory(root, check=False):
         kinds = {
             "roads": "vector",
             "imagery": "imagery-pyramid"
-            if m_output == "orc-imagery-pyramid-1"
+            if m_output == formats.PYRAMID
             else "imagery",
         }
         if kinds.get(category, category) not in found.values():
