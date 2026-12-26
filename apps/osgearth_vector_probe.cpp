@@ -188,7 +188,8 @@ void check_roads(const std::string& path) {
         rejected = true;
     }
     require(rejected, "Expanded regional coverage");
-    auto layer = road_layer(pack);
+    auto stats = std::make_shared<RoadStats>();
+    auto layer = road_layer(pack, false, stats);
     auto* source = layer->getFeatureSource();
     const auto* grid = source->getFeatureProfile()->getTilingProfile();
     auto cursor = source->createFeatureCursor(Query(osgEarth::TileKey(2, 1, 0, grid)));
@@ -213,6 +214,9 @@ void check_roads(const std::string& path) {
     check("residential", 13, residential);
     check("service", 14, service);
     check("path", 14, paths);
+    require(road_style(*sample, 14, true).empty(), "Major mode accepted path");
+    sample->set("class", "tertiary");
+    require(road_style(*sample, 14, true) == road_key(secondary, 14), "Major mode lost tertiary");
     for (const auto* tag : {"bridge", "tunnel"}) {
         sample->set("brunnel", std::string(tag));
         require(road_style(*sample, 14).empty(), "Unsupported road structure draped");
@@ -223,6 +227,14 @@ void check_roads(const std::string& path) {
     require(multipart && multipart->getGeometry() &&
                 geometry_summary(*multipart->getGeometry()).parts == 2 && !mixed->hasMore(),
             "Multipart road lost or non-line accepted");
+    require(stats->reads.load() == 2 && stats->selected.load() == 2 &&
+                stats->vertices.load() == 6, "Unexpected road cursor metrics");
+    {
+        osg::ref_ptr<osg::Group> node = new osg::Group;
+        node->setUserData(new RoadPayloadStats(stats, *node));
+        require(stats->live.load() == 1, "Missing live tile");
+    }
+    require(stats->live.load() == 0 && stats->retired.load() == 1, "Leaked road metric");
     mixed = nullptr;
     auto outside = source->createFeatureCursor(Query(osgEarth::TileKey(2, 1, 3, grid)));
     require(!outside || !outside->hasMore(), "Unexpected road outside sample");

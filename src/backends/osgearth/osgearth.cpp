@@ -256,13 +256,27 @@ std::unique_ptr<RendererIf> detail::asset_view(CreditSink credit, std::string ro
     }
     osg::ref_ptr<osgEarth::VisibleLayer> roads;
     std::string road_credit;
+    std::function<void()> road_report;
     if (pack) {
 #ifdef EARTHFORGE_VECTOR_PACK
-        roads = detail::road_layer(*pack);
-        map->getMap()->addLayer(roads.get());
-        if (roads->getStatus().isError())
-            throw std::runtime_error("Failed to attach native roads");
-        road_credit = pack->regional_credit;
+        const auto* selection = std::getenv("EARTHFORGE_ROADS");
+        const std::string_view mode = selection ? selection : "all";
+        if (mode != "off" && mode != "major" && mode != "all")
+            throw std::invalid_argument("EARTHFORGE_ROADS expects off, major or all");
+        std::cerr << "Native roads mode=" << mode << '\n';
+        if (mode != "off") {
+            std::shared_ptr<detail::RoadStats> stats;
+            const auto* trace = std::getenv("EARTHFORGE_ROAD_STATS");
+            if (trace && std::string_view(trace) == "1")
+                stats = std::make_shared<detail::RoadStats>();
+            roads = detail::road_layer(*pack, mode == "major", stats);
+            map->getMap()->addLayer(roads.get());
+            if (roads->getStatus().isError())
+                throw std::runtime_error("Failed to attach native roads");
+            road_credit = pack->regional_credit;
+            if (stats)
+                road_report = [stats, roads] { stats->report(roads->getVisible()); };
+        }
 #else
         throw std::invalid_argument("Native roads require EARTHFORGE_ENABLE_VECTOR_PACK");
 #endif
@@ -358,7 +372,9 @@ std::unique_ptr<RendererIf> detail::asset_view(CreditSink credit, std::string ro
             credit(attribution);
         }
     };
-    auto update = [stream](const MapCamera& pose, Viewport viewport) {
+    auto update = [stream, road_report](const MapCamera& pose, Viewport viewport) {
+        if (road_report)
+            road_report();
         stream->update(pose, viewport);
     };
     return detail::globe(std::move(attributed), map.get(), world, embedded, true, toggle, enumerate,
