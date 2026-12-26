@@ -1,6 +1,5 @@
 """Apply the existing acquisition, processing and sealing steps to immutable cache entries."""
 
-import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -71,14 +70,6 @@ def _sources(store, inputs, paths, jobs):
     return inputs, [data / str(i) / item["name"] for i, item in enumerate(inputs["sources"])]
 
 
-def _link_or_copy(source, destination):
-    # Links are confined to immutable cache objects. Outputs always get copies.
-    try:
-        os.link(source, destination)
-    except OSError:
-        shutil.copyfile(source, destination)
-
-
 def publish(root, path, output, inputs, paths, jobs):
     store = cache.directory(root)
     if output.resolve().is_relative_to(store) or store.is_relative_to(output.resolve()):
@@ -106,7 +97,9 @@ def publish(root, path, output, inputs, paths, jobs):
                 store, "dataset", keys["dataset"], process,
                 resume=overview or inputs["config"]["type"] == "terrain",
             )
-            shutil.copytree(dataset, data, dirs_exist_ok=True, copy_function=_link_or_copy)
+            # Sealing and styling must not mutate the cached intermediate.
+            # Copies also work on Android, where os.link may be unavailable.
+            shutil.copytree(dataset, data, dirs_exist_ok=True)
             generate.copy_style(path, data, inputs)
             generate.seal(data, inputs, catalog.identity(inputs))
 
