@@ -132,7 +132,7 @@ def plan(path):
     return inputs, sources
 
 
-def process(root, spec, sources, jobs):
+def process(root, spec, sources, jobs, *, overview_cache=None):
     maps = root / "maps"
     name = spec["dataset"]
     pack = maps / "3d/packs" / name
@@ -149,7 +149,7 @@ def process(root, spec, sources, jobs):
             pack,
             bounds=spec["bounds_deg"],
             title=name,
-            cache_directory=root.parent / (".naip-" + catalog.identity(spec)),
+            cache_directory=overview_cache or root.parent / (".naip-" + catalog.identity(spec)),
             image_size=tuple(spec["image_size"]),
         )
     elif kind == "imagery":
@@ -198,7 +198,7 @@ def needs_receipts(inputs):
             and inputs["config"]["provider"] in ("usgs-dem", "usda-naip"))
 
 
-def generate(path, output, jobs=1, force=False, dry_run=False):
+def generate(path, output, jobs=1, force=False, dry_run=False, *, cache_root=None):
     inputs, sources = plan(path)
     key = catalog.identity(inputs)
     if not 1 <= jobs <= min(16, os.cpu_count() or 1):
@@ -214,6 +214,10 @@ def generate(path, output, jobs=1, force=False, dry_run=False):
                 "Choose a new output path to preserve the installed dataset"
             )
         return catalog.inventory(output, True)
+    if cache_root is not None and not force:
+        from .cached_generation import publish
+
+        return publish(cache_root, path, output, inputs, sources, jobs)
     if staged:
         from .static_region_sources import acquire
 
@@ -228,13 +232,23 @@ def generate(path, output, jobs=1, force=False, dry_run=False):
     stage.mkdir(exist_ok=True)
     if stage.is_symlink() or any(p.is_symlink() for p in stage.rglob("*")):
         raise ValueError("Unexpected staging link")
+    copy_style(path, stage, inputs)
+    process(stage, inputs["config"], sources, jobs)
+    result = seal(stage, inputs, key)
+    stage.rename(output)
+    return result
+
+
+def copy_style(path, stage, inputs):
     for name, digest in inputs.get("style_files", {}).items():
         target = stage / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path.parent / name, target)
         if validate.sha256(target) != digest:
             raise ValueError("Style input changed during generation")
-    process(stage, inputs["config"], sources, jobs)
+
+
+def seal(stage, inputs, key):
     catalog.write(
         stage / "earthforge.json",
         {
@@ -244,6 +258,4 @@ def generate(path, output, jobs=1, force=False, dry_run=False):
             "artifacts": catalog.artifacts(stage),
         },
     )
-    result = catalog.inventory(stage, True)
-    stage.rename(output)
-    return result
+    return catalog.inventory(stage, True)

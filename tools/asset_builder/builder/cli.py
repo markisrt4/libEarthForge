@@ -11,9 +11,15 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import archive, build, catalog, geofabrik, selection, tui
-from . import capabilities, derivatives, identities, reports
+from . import cache, cached_generation, capabilities, derivatives, identities, reports
 from .generate import generate, needs_receipts, plan
 from .scene import scene
+
+
+def cache_options(cmd):
+    group = cmd.add_mutually_exclusive_group()
+    group.add_argument("--cache", type=Path, help="reuse verified work under this directory")
+    group.add_argument("--use-cache", action="store_true", help="use the platform cache directory")
 
 
 def main():
@@ -23,11 +29,19 @@ def main():
         ("capabilities", "inspect pinned adapter operations"),
         ("identities", "show source, dataset and derivative keys"),
         ("plan", "resolve shared derivatives without building"),
+        ("cache", "inspect, verify or explicitly remove cached work"),
     ):
         cmd = subs.add_parser(name, help=help_text)
         display = cmd.add_mutually_exclusive_group()
         display.add_argument("--human", action="store_true")
         display.add_argument("--json", action="store_true", help="JSON output (default)")
+        if name == "cache":
+            cmd.add_argument("command", choices=("inventory", "verify", "clean"))
+            cmd.add_argument("--cache", type=Path)
+            cmd.add_argument("--layer", choices=cache.LAYERS)
+            cmd.add_argument("--key")
+            cmd.add_argument("--confirm", action="store_true")
+            continue
         if name != "identities":
             cmd.add_argument("--backend", choices=sorted(capabilities.BACKENDS),
                              action="append", required=name == "plan", help="repeat for multiple adapters")
@@ -36,6 +50,7 @@ def main():
             cmd.add_argument("--kind")
             cmd.add_argument("--format")
         elif name == "plan":
+            cache_options(cmd)
             cmd.add_argument("specs", type=Path, nargs="+")
             cmd.add_argument("--installed", type=Path, action="append", default=[])
         else:
@@ -75,6 +90,7 @@ def main():
             cmd.add_argument("previous", type=Path)
         cmd.add_argument("spec", type=Path)
         cmd.add_argument("output", type=Path)
+        cache_options(cmd)
         cmd.add_argument("--jobs", type=int, default=1)
         cmd.add_argument(
             "--force", action="store_true", help="ignore partial work for a new output"
@@ -107,6 +123,17 @@ def main():
 
 def execute(args):
     action = args.action
+    if action == "cache":
+        root = args.cache or cache.default_root()
+        if args.command == "clean":
+            if not (args.layer and args.key and args.confirm):
+                raise ValueError("Cleaning requires --layer, --key and --confirm")
+            return cache.clean(root, args.layer, args.key)
+        if args.layer or args.key or args.confirm:
+            raise ValueError("Selection flags apply only to clean")
+        return cache.inventory(root, verify=args.command == "verify")
+    if action in ("generate", "update", "plan"):
+        root = cache.default_root() if args.use_cache else args.cache
     if action == "capabilities":
         return capabilities.inspect_backends(args.backend, kind=args.kind,
                                              representation=args.format, operation=args.operation)
@@ -118,8 +145,11 @@ def execute(args):
             inputs, _ = plan(args.spec)
         return asdict(identities.identify(inputs)) | {"pending_receipts": needs_receipts(inputs)}
     if action == "plan":
-        return derivatives.plan((plan(path)[0] for path in args.specs), args.backend,
-                                installed=args.installed, operation=args.operation or "render")
+        requirements = [plan(path)[0] for path in args.specs]
+        operation = args.operation or "render"
+        if root is not None:
+            return cached_generation.plan(root, requirements, args.backend, args.installed, operation)
+        return derivatives.plan(requirements, args.backend, installed=args.installed, operation=operation)
     if action == "scene":
         return scene(args.source, args.destination, args.dry_run,
                      center=args.center, budget_mib=args.budget_mib,
@@ -146,7 +176,7 @@ def execute(args):
         if args.output.resolve().is_relative_to(args.previous.resolve()):
             raise ValueError("Use a separate version directory")
     if action in ("generate", "update"):
-        return generate(args.spec, args.output, args.jobs, args.force, args.dry_run)
+        return generate(args.spec, args.output, args.jobs, args.force, args.dry_run, cache_root=root)
     if action == "status":
         return {p: catalog.inventory(Path(p)) for p in catalog.read(args.catalog)}
     if action in ("inventory", "import", "validate"):

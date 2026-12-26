@@ -73,7 +73,16 @@ def load_index(path: Path) -> list[Region]:
 def fetch_index(path: Path, *, refresh: bool = False) -> list[Region]:
     if path.exists() and not refresh:
         return load_index(path)
+    from .cache import directory_lock
+
     path.parent.mkdir(parents=True, exist_ok=True)
+    with directory_lock(path.parent):
+        return _refresh_index(path, refresh)
+
+
+def _refresh_index(path: Path, refresh: bool) -> list[Region]:
+    if path.exists() and not refresh:
+        return load_index(path)
     request = Request(INDEX_URL, headers={"User-Agent": "EarthForge-assets/1.0"})
     with urlopen(request, timeout=60) as response:
         data = response.read()
