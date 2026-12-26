@@ -7,16 +7,39 @@ import subprocess
 import sys
 import zipfile
 from contextlib import redirect_stdout
+from dataclasses import asdict
 from pathlib import Path
 
 from . import archive, build, catalog, geofabrik, selection, tui
-from .generate import generate, plan
+from . import capabilities, derivatives, identities, reports
+from .generate import generate, needs_receipts, plan
 from .scene import scene
 
 
 def main():
     parser = argparse.ArgumentParser(prog="earthforge-assets")
     subs = parser.add_subparsers(dest="action", required=True)
+    for name, help_text in (
+        ("capabilities", "inspect pinned adapter operations"),
+        ("identities", "show source, dataset and derivative keys"),
+        ("plan", "resolve shared derivatives without building"),
+    ):
+        cmd = subs.add_parser(name, help=help_text)
+        display = cmd.add_mutually_exclusive_group()
+        display.add_argument("--human", action="store_true")
+        display.add_argument("--json", action="store_true", help="JSON output (default)")
+        if name != "identities":
+            cmd.add_argument("--backend", choices=sorted(capabilities.BACKENDS),
+                             action="append", required=name == "plan", help="repeat for multiple adapters")
+            cmd.add_argument("--operation")
+        if name == "capabilities":
+            cmd.add_argument("--kind")
+            cmd.add_argument("--format")
+        elif name == "plan":
+            cmd.add_argument("specs", type=Path, nargs="+")
+            cmd.add_argument("--installed", type=Path, action="append", default=[])
+        else:
+            cmd.add_argument("spec", type=Path, help="generation spec or installed root")
     for name in ("inventory", "validate", "import"):
         cmd = subs.add_parser(name)
         cmd.add_argument("root", type=Path)
@@ -61,7 +84,10 @@ def main():
     try:
         with redirect_stdout(sys.stderr):
             result = execute(args)
-        print(json.dumps(result, indent=2))
+        if getattr(args, "human", False):
+            print("\n".join(reports.human(args.action, result)))
+        else:
+            print(json.dumps(result, indent=2))
     except KeyboardInterrupt:
         return 130
     except (
@@ -81,6 +107,19 @@ def main():
 
 def execute(args):
     action = args.action
+    if action == "capabilities":
+        return capabilities.inspect_backends(args.backend, kind=args.kind,
+                                             representation=args.format, operation=args.operation)
+    if action == "identities":
+        if args.spec.is_dir():
+            catalog.inventory(args.spec, check=True)
+            inputs = catalog.read(args.spec / "earthforge.json")["inputs"]
+        else:
+            inputs, _ = plan(args.spec)
+        return asdict(identities.identify(inputs)) | {"pending_receipts": needs_receipts(inputs)}
+    if action == "plan":
+        return derivatives.plan((plan(path)[0] for path in args.specs), args.backend,
+                                installed=args.installed, operation=args.operation or "render")
     if action == "scene":
         return scene(args.source, args.destination, args.dry_run,
                      center=args.center, budget_mib=args.budget_mib,

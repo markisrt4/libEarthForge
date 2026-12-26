@@ -1,0 +1,29 @@
+"""Text presentation of the same records returned to JSON clients."""
+
+
+def human(action, result):
+    if action == "capabilities":
+        for name, backend in result.items():
+            yield f"{name} @ {backend['revision']}"
+            for entry in backend["capabilities"]:
+                yield (f"  {entry['kind']} {entry['format']} {entry['operation']} "
+                       f"[{entry['support'].value}] {entry['evidence']}")
+            if not backend["capabilities"]:
+                yield "  No registered paths match"
+    elif action == "identities":
+        for key, value in result.items():
+            yield f"{key}  {value}"
+    elif action == "plan":
+        yield f"Operation  {result['operation']}"
+        for row in result["required"]:
+            yield (f"{row['status']}  {row['kind']} {row['format']} "
+                   f"({', '.join(row['backends'])})")
+            for key in ("source", "dataset", "derivative"):
+                yield f"  {key}  {row[key]}"
+            if row["pending_receipts"]:
+                yield "  Provisional until acquisition receipts are available"
+            if match := row["installed"]:
+                yield f"  {match['root']} ({match['bytes']} bytes)"
+        for row in result["unsupported"]:
+            yield (f"{row['support']}  {row['backend']} {row['kind']} "
+                   f"{row['format']}  {row['reason']}")

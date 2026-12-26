@@ -93,3 +93,26 @@ def resolve(backend: str, kind: str, representation: str, operation: str = "rend
                               "EF-A19 optional geographic layers")
     return Capability(kind, name, operation, Support.UNSUPPORTED,
                       "No adapter path" if adapter else "Unknown backend")
+
+
+def inspect_backends(backends=(), *, kind=None, representation=None, operation=None):
+    """List audited paths, or resolve an explicit request even when absent."""
+    from dataclasses import asdict
+
+    result = {}
+    for name in sorted(set(backends or BACKENDS)):
+        adapter = BACKENDS[name]
+        if kind and representation:
+            entries = [resolve(name, kind, representation, operation or "render")]
+        else:
+            entries = [
+                entry for entry in adapter.capabilities
+                if (not kind or kind == entry.kind)
+                and (not operation or operation == entry.operation)
+                and (not representation or formats.canonical(representation) == entry.format)
+            ]
+        result[name] = {
+            "revision": adapter.revision,
+            "capabilities": [asdict(entry) for entry in entries],
+        }
+    return result
