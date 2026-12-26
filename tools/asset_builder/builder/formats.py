@@ -31,3 +31,13 @@ def comparable(inputs):
     """Compare plans without changing the manifest used for identity or export."""
     output = inputs["output"]
     return inputs | {"output": output | {"format": canonical(output["format"])}}
+
+
+def output_crs(name):
+    """Return the CRS used by the existing writer, if any."""
+    name = canonical(name)
+    if name in (PYRAMID, OUTPUTS["vector"]):
+        return "EPSG:3857"
+    if name in (OVERVIEW, TERRAIN_INDEX, *OUTPUTS.values()):
+        return "EPSG:4326"
+    return None

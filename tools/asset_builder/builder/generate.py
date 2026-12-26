@@ -102,15 +102,13 @@ def plan(path):
         raise ValueError("Expected one TIGER archive")
     if kind == "boundaries" and len({p.name for p in sources}) != len(sources):
         raise ValueError("Duplicate boundary filename")
-    metadata = {
-        "format": formats.OUTPUTS[kind],
-        "crs": "EPSG:3857" if kind in ("imagery", "vector", "roads") else "EPSG:4326",
-    }
+    representation = formats.OUTPUTS[kind]
     if kind == "terrain" and "partitions" in spec:
-        metadata["format"] = formats.TERRAIN_INDEX
+        representation = formats.TERRAIN_INDEX
     if overview:
-        metadata = {"format": formats.OVERVIEW, "crs": "EPSG:4326"}
-    elif kind in ("vector", "roads", "imagery"):
+        representation = formats.OVERVIEW
+    metadata = {"format": representation, "crs": formats.output_crs(representation)}
+    if not overview and kind in ("vector", "roads", "imagery"):
         metadata["tile_scheme"] = "TMS"
     if kind == "terrain":
         metadata.update(units="m", order="north-first")
@@ -194,13 +192,19 @@ def process(root, spec, sources, jobs):
                 poi_index.build_search_index(pbf, output)
 
 
+def needs_receipts(inputs):
+    """Static regional crops become content-addressable after acquisition."""
+    return (not inputs["sources"] and not inputs.get("receipts")
+            and inputs["config"]["provider"] in ("usgs-dem", "usda-naip"))
+
+
 def generate(path, output, jobs=1, force=False, dry_run=False):
     inputs, sources = plan(path)
     key = catalog.identity(inputs)
     if not 1 <= jobs <= min(16, os.cpu_count() or 1):
         raise ValueError("Invalid worker count")
     spec = inputs["config"]
-    staged = not sources and spec["provider"] in ("usgs-dem", "usda-naip")
+    staged = needs_receipts(inputs)
     if dry_run:
         return {"id": None if staged else key, "inputs": inputs}
     if output.exists():

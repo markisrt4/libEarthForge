@@ -58,3 +58,15 @@ def test_source_and_conversion_changes():
         changed = identities.identify(inputs)
         assert original.dataset == changed.dataset and original.source == changed.source
         assert original.derivative != changed.derivative
+
+
+def test_crop_identity_uses_receipt_evidence_without_transfer_diagnostics():
+    inputs = terrain()
+    inputs["sources"] = []
+    receipt = {"spec": {"revision": 1}, "sha256": "a" * 64, "cached_bytes": 100}
+    inputs["receipts"] = [{"receipt": receipt}]
+    original = identities.identify(inputs)
+    receipt["cached_bytes"] = 200
+    assert identities.identify(inputs) == original
+    receipt["sha256"] = "b" * 64
+    assert identities.identify(inputs).source != original.source
