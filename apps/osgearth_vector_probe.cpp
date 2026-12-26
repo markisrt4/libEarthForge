@@ -9,6 +9,7 @@
 
 #if defined(EARTHFORGE_VECTOR_PACK) && defined(OSGEARTH_HAVE_MVT) && defined(OSGEARTH_HAVE_SQLITE3)
 #include "../tests/fixtures/vector.hpp"
+#include "../src/backends/osgearth/road_layer.hpp"
 #include "earthforge/datasets/vector_pack.hpp"
 #include "earthforge/datasets/map_pack.hpp"
 #include <charconv>
@@ -84,6 +85,8 @@ void inspect(const char* path, const char* dataset, const char* revision, const 
                     continue;
             }
             if (layer == "transportation") {
+                if (survey && !earthforge::detail::road_style(*feature, level).empty())
+                    ++counts["eligible_road_lines"];
                 require(geometry->isLineString(), "Expected transportation line");
                 require(!fixture || feature->getString("class") == "motorway", "Lost road class");
                 ++roads;
@@ -109,6 +112,8 @@ void inspect(const char* path, const char* dataset, const char* revision, const 
             require(roads == 1 && buildings == 1, "Incomplete native fixture");
         else
             require(roads || buildings, "No selected features (coverage, schema or decode)");
+        if (survey)
+            require(counts["eligible_road_lines"] != 0, "No eligible native roads at survey zoom");
     };
     check(z, y, false);
     if (fixture) {
@@ -152,6 +157,52 @@ void survey_pack(char** argv) {
     throw std::runtime_error("Missing regional MVT descriptor");
 }
 
+void check_roads(const std::string& path) {
+    using namespace earthforge::detail;
+    using enum earthforge::MapFeature;
+    earthforge::MapPack pack;
+    pack.regional = path;
+    auto layer = road_layer(pack);
+    auto* source = layer->getFeatureSource();
+    const auto* grid = source->getFeatureProfile()->getTilingProfile();
+    auto cursor = source->createFeatureCursor(Query(osgEarth::TileKey(2, 1, 0, grid)));
+    require(cursor.valid() && cursor->hasMore(), "Missing native road");
+    auto* line = cursor->nextFeature();
+    require(line && !cursor->hasMore() && line->getString("class") == "motorway",
+            "Road selection changed source attributes");
+    auto* sheet = layer->getStyleSheet();
+    const auto style = line->getString("ef_road_style");
+    require(style == road_key(freeway, 2) && sheet->getStyle(style, false) &&
+                sheet->getSelectors().size() == 1, "Missing road style");
+    osg::ref_ptr<Feature> sample = new Feature(*line);
+    auto check = [&](const char* name, unsigned z, earthforge::MapFeature kind) {
+        sample->set("class", std::string(name));
+        require(road_style(*sample, z - 1).empty() && road_style(*sample, z) == road_key(kind, z),
+                "Incorrect road visibility threshold");
+    };
+    check("trunk", 2, freeway);
+    check("primary", 8, primary);
+    check("secondary", 10, secondary);
+    check("tertiary", 10, secondary);
+    check("residential", 13, residential);
+    check("service", 14, service);
+    check("path", 14, paths);
+    for (const auto* tag : {"bridge", "tunnel"}) {
+        sample->set("brunnel", std::string(tag));
+        require(road_style(*sample, 14).empty(), "Unsupported road structure draped");
+    }
+    auto outside = source->createFeatureCursor(Query(osgEarth::TileKey(2, 1, 3, grid)));
+    require(!outside || !outside->hasMore(), "Unexpected road outside sample");
+    layer->setVisible(false);
+    require(!layer->getVisible(), "Cannot hide roads");
+    layer->setVisible(true);
+    require(layer->getVisible(), "Cannot show roads");
+    cursor = nullptr;
+    layer->close();
+    require(!layer->isOpen(), "Road layer did not close");
+    std::cout << "Native road selection, styles and visibility OK\n";
+}
+
 void synthetic() {
     using namespace earthforge::fixtures;
     auto path = (std::filesystem::temp_directory_path() / "ef-mvt-XXXXXX").string();
@@ -167,7 +218,7 @@ void synthetic() {
     std::unique_ptr<sqlite3, decltype(&sqlite3_close)> db(raw, sqlite3_close);
     require(status == SQLITE_OK, "Cannot open fixture");
     require(sqlite3_exec(raw, "CREATE TABLE metadata(name TEXT,value TEXT);"
-                              "INSERT INTO metadata VALUES('bounds','-180,-85,180,85');"
+                              "INSERT INTO metadata VALUES('bounds','-91,60,1,85.05112');"
                               "CREATE TABLE tiles(zoom_level,tile_column,tile_row,tile_data);",
                          nullptr, nullptr, nullptr) == SQLITE_OK, "Cannot create schema");
     const auto tile = motorway() + shapes();
@@ -183,6 +234,7 @@ void synthetic() {
         require(sqlite3_step(stmt) == SQLITE_DONE, "Cannot insert fixture");
     }
     db.reset();
+    check_roads(path);
     inspect(path.c_str(), "fixture", "v1", "Synthetic", 2, 1, 0, true);
 }
 } // namespace
