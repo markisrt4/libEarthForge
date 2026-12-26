@@ -194,3 +194,32 @@ building_pack_test, native_relief_test, terrain_coverage_test and seam_test
 for EF-A15 where applicable. Add small deterministic fixtures before large
 regional builds. Keep EF-A13 open until pinned upstream format capabilities
 and installed SDK driver evidence have been reconciled.
+
+## EF-A16 Consumer independence and repository standardization
+
+EarthForge is a standalone product. Consumers adapt to its public contracts;
+EarthForge must not require OpenRoadCode source, imports, installation paths,
+release infrastructure or application-specific defaults. Historical migration
+documentation, attribution, license notices and generic legacy format readers
+are permitted. Regional fixtures are not core application policy.
+
+- EF-A16a: inventory consumer references, paths, dependencies, format identifiers and public tools.
+- EF-A16b: establish canonical naming conventions: kebab-case public executables
+  with earthforge- prefix, verb-first kebab-case shell scripts, snake_case Python
+  modules and C++ files/targets, EARTHFORGE_ environment variables, kebab-case
+  workflows/configuration and versioned format identifiers.
+- EF-A16c: consolidate public tooling around discoverable commands; retain
+  compatibility wrappers where required. Audit existing entry points first.
+- EF-A16d: reconcile repository organization without gratuitous file moves.
+- EF-A16e: introduce canonical EarthForge-owned format identifiers for new
+  outputs; preserve standard interoperable identifiers and existing manifest hashes.
+- EF-A16f: isolate legacy format aliases in generic compatibility readers;
+  document deprecation and migration without rewriting installed datasets.
+- EF-A16g: add configurable convention checks, aligned with future Forge CI
+  0.13 policies without requiring an unreleased Forge CI version.
+- EF-A16h: qualify standalone provisioning, generation, validation, installation
+  and rendering without consumer repositories present.
+
+Run A16a/b before expanding A14. Audit actual format readers and writers before
+renaming identifiers. Preserve existing public CLI contracts until replacements
+are qualified. Proposed new public commands are not implemented contracts.
