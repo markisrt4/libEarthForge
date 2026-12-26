@@ -11,7 +11,7 @@ Native, offline-first geospatial rendering for embedded Linux and desktop system
 [Shared geographic features](docs/shared-geography.md) cover retained roads, political boundaries, building geometry, spatial queries and optional offline MVT streaming.
 Enable `EARTHFORGE_ENABLE_VECTOR_PACK` for the native SQLite and zlib provider.
 The [qualification guide](docs/shared-geography.md#maintainer-validation) covers the read-only
-`vector_probe`, incremental viewer builds and optional GDAL comparisons.
+`earthforge-vector-probe`, incremental viewer builds and optional GDAL comparisons.
 
 See [generic entities, themes and maintainer validation](docs/entities-and-styling.md) for the new SDK APIs, backend support and migration requirements.
 
@@ -111,7 +111,7 @@ The core also provides `Overlays` for aircraft, routes and POI hit state and
 See [native backend setup and limitations](docs/native-backends.md) for the
 optional offline boundary and overlay prototypes and host graphics requirements.
 
-The optional `EARTHFORGE_ENABLE_ORC` JSON adapter accepts camera, vehicle and GeoJSON overlay
+The deprecated optional `EARTHFORGE_ENABLE_ORC` JSON adapter accepts camera, vehicle and GeoJSON overlay
 commands without a broker. `EARTHFORGE_BUILD_BENCHMARKS` adds a Linux
 measurement executable per enabled backend. See the [measurement protocol](docs/native-backends.md#linux-measurement-protocol).
 
@@ -127,3 +127,20 @@ ordered, independently visible layers, incremental track updates, projection-bas
 picking, attributed tile contracts and renderer statistics. See the
 [architecture](docs/architecture.md#flight-and-scene-extensions) and
 [host setup](docs/host-setup.md) for dependencies and unsupported operations.
+
+## Standalone tools
+
+Use `scripts/earthforge-assets --help` for planning, generation, validation,
+installation and scene export. Use `scripts/earthforge-sdk --help` for SDK
+selection and `scripts/earthforge-ui` for the managed viewer. The Termux
+launcher `scripts/run-termux.sh` accepts optional EARTHFORGE_MAP_PACK and
+EARTHFORGE_SCENARIO paths. EARTHFORGE_BUILD_JOBS supersedes BUILD_JOBS.
+Previous script paths remain available, including those pinned by SDK recipes.
+
+Public binaries use earthforge- and kebab-case. Shell entry points start with
+a verb. Workflows and configuration use kebab-case, Python modules and C++
+files and targets use snake_case, and environment overrides use EARTHFORGE_.
+The earthforge_viewer target produces earthforge-viewer. Benchmark and vector
+probe builds retain the old executable paths. Forge CI owns source naming.
+The asset suite checks published paths and formats against
+`tools/asset_builder/tests/public-contracts.json` with the current toolchain.

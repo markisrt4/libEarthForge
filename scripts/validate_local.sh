@@ -21,6 +21,7 @@ if [[ "$preset" == navigation ]]; then
     args+=("-DPython3_EXECUTABLE=$python")
 fi
 jobs=()
+BUILD_JOBS="${EARTHFORGE_BUILD_JOBS:-${BUILD_JOBS:-}}"
 if [[ -n "${BUILD_JOBS:-}" ]]; then
     [[ "$BUILD_JOBS" =~ ^[1-9][0-9]*$ ]] || { echo "BUILD_JOBS must be positive" >&2; exit 2; }
     jobs+=(--parallel "$BUILD_JOBS")

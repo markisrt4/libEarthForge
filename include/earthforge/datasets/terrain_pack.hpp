@@ -34,7 +34,7 @@ inline std::optional<double> approximate_relief_height(std::string_view datum,
  */
 std::vector<GeographicExtent> terrain_pack_coverage(const TerrainPackProviderIf& provider);
 
-/** @brief Read a trusted, previously validated ORC relief pack (schema 1–3).
+/** @brief Read a trusted, previously validated relief pack (schema 1–3).
  * @param directory Immutable pack containing manifest.json for the provider lifetime.
  * @param id Caller-assigned nonempty dataset identity.
  * @param convert Owned callback required for every datum except "WGS84 ellipsoid".

@@ -2,14 +2,20 @@
 # SPDX-License-Identifier: MIT
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+assets=()
+if [[ -n "${EARTHFORGE_MAP_PACK:-}" ]]; then
+    assets+=(--map-pack "$EARTHFORGE_MAP_PACK")
+fi
+if [[ -n "${EARTHFORGE_SCENARIO:-}" ]]; then
+    assets+=(--scenario "$EARTHFORGE_SCENARIO")
+fi
 viewer=(env -u LIBGL_ALWAYS_SOFTWARE \
     DISPLAY="${DISPLAY:-:1}" EGL_PLATFORM=surfaceless SDL_VIDEODRIVER=x11 \
     MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink \
     ./build/viewer-termux/earthforge-viewer --backend maplibre \
-    --map-pack "${EARTHFORGE_MAP_PACK:-$HOME/.local/share/openroadcode}" \
-    --scenario data/detroit.scenario --fit-display --width 1280 --height 720 "$@")
+    "${assets[@]}" --fit-display --width 1280 --height 720 "$@")
 
-# Match runOrcUi: launch the viewer, then foreground the existing X11 activity.
+# Launch the viewer, then foreground the existing X11 activity.
 # Keep a direct execution path for unattended benchmarks or remote sessions.
 if [[ "${EARTHFORGE_FOREGROUND_X11:-1}" == 0 ||
       ( -z "${TERMUX_VERSION:-}" && "${PREFIX:-}" != *com.termux* ) ]]; then

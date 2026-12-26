@@ -552,9 +552,11 @@ def main():
         parser.error("Expected Linux or native Termux")
     if ARCH not in ("amd64", "arm64") or (TERMUX and ARCH != "arm64"):
         parser.error("Unsupported native architecture")
-    jobs = str(args.jobs) if args.jobs is not None else os.getenv("BUILD_JOBS", str(resources(ROOT)["recommended_jobs"]))
+    jobs = str(args.jobs) if args.jobs is not None else os.getenv(
+        "EARTHFORGE_BUILD_JOBS", os.getenv("BUILD_JOBS", str(resources(ROOT)["recommended_jobs"]))
+    )
     if not re.fullmatch("[1-9][0-9]*", jobs):
-        parser.error("Expected positive --jobs or BUILD_JOBS")
+        parser.error("Expected positive --jobs or EARTHFORGE_BUILD_JOBS")
     os.environ["BUILD_JOBS"] = jobs
     defaults = ["maplibre", "openscenegraph", "osgearth"] if NATIVE else ["maplibre", "osgearth", "cesium"]
     names = [name for name in ("maplibre", "openscenegraph", "osgearth", "cesium")

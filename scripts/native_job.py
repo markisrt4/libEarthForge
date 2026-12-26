@@ -19,7 +19,7 @@ if build.is_symlink():
     parser.error("Unsafe build directory")
 mounts = [(build, "/workspace/build")]
 reference = build / "orc-reference"
-if reference.is_dir() and not reference.is_symlink():
+if args.job == "parity" and reference.is_dir() and not reference.is_symlink():
     mounts.append((reference, "/workspace/build/orc-reference"))
 env = ["env", "EARTHFORGE_CI_OPTIONAL=1"]
 if args.backend:

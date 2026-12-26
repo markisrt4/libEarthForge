@@ -312,7 +312,7 @@ For an incremental viewer build select one verified preset. Substitute
 ```bash
 preset=viewer-maplibre
 cmake --preset "$preset" -DEARTHFORGE_ENABLE_VECTOR_PACK=ON -DEARTHFORGE_GDAL_REFERENCE=OFF &&
-cmake --build --preset "$preset" --parallel 2 --target earthforge-viewer vector_pack_test vector_probe &&
+cmake --build --preset "$preset" --parallel 2 --target earthforge_viewer vector_pack_test vector_probe &&
 ctest --preset "$preset" --output-on-failure -R '^vector_pack[.]'
 ```
 

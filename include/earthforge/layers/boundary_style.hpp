@@ -14,7 +14,7 @@ struct BoundaryStyle {
     std::uint16_t dash_pattern;  ///< Repeating coverage bits.
     bool clamp_to_ground = true; ///< Request draping onto the ground surface.
 
-    /** @brief Resolve the contiguous on-bits of the ORC mask.
+    /** @brief Resolve the contiguous on-bits of the dash mask.
      * @return Length of the visible portion of one cycle in pixels.
      */
     constexpr double visible_px() const noexcept {

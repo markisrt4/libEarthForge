@@ -50,7 +50,7 @@ struct Options {
     bool explore = false;
     double latitude = 42.8, longitude = -83.0, zoom = 2;
     bool initial_camera = false;
-    std::string pack;         ///< Optional complete ORC map-builder output directory.
+    std::string pack;         ///< Optional validated offline map pack.
     Viewport size{1280, 720}; ///< Fixed drawable dimensions in pixels.
     unsigned seconds = 0;     ///< Wall-clock benchmark duration.
     unsigned vehicle_hz = 20, aircraft_hz = 5,

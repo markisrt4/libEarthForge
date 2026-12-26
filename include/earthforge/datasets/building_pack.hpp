@@ -4,7 +4,7 @@
 #include <stop_token>
 
 namespace earthforge {
-/** @brief Import one named ORC building tile into a shared geographic snapshot.
+/** @brief Import one named building tile into a shared geographic snapshot.
  * @param directory Immutable, trusted pack previously validated by earthforge-assets.
  * @param id Stable dataset identity.
  * @param tile_id Identifier from manifest.json. This is an adaptive cell, independent of XYZ.
