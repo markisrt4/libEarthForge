@@ -1,0 +1,173 @@
+#pragma once
+#include "../../datasets/mvt.hpp"
+#include "../../layers/road_paint.hpp"
+#include "earthforge/datasets/map_pack.hpp"
+#include <iostream>
+#include <numbers>
+#include <osgEarth/AltitudeSymbol>
+#include <osgEarth/DrapeableNode>
+#include <osgEarth/FeatureCursor>
+#include <osgEarth/LineSymbol>
+#include <osgEarth/MVT>
+#include <osgEarth/Query>
+#include <osgEarth/StyleSheet>
+#include <osgEarth/TiledFeatureModelLayer>
+
+namespace earthforge::detail {
+#ifdef OSGEARTH_HAVE_MVT
+inline std::string road_key(MapFeature kind, unsigned level) {
+    return "road_" + std::to_string(static_cast<int>(kind)) + "_" + std::to_string(level);
+}
+
+inline std::string road_style(const osgEarth::Feature& line, unsigned level) {
+    GeographicFeature tags;
+    for (const auto* name : {"class", "brunnel", "bridge", "tunnel"})
+        tags.attributes.emplace(name, line.getString(name));
+    if (!mvt::classify(tags, "transportation", false) || level < tags.minimum_zoom)
+        return {};
+    const auto& road = std::get<RoadFeature>(tags.data);
+    if (road.bridge || road.tunnel || line.getBool("bridge") || line.getBool("tunnel"))
+        return {};
+    return road_key(road.classification, level);
+}
+
+// Only annotate native cursor results. SQLite, decompression and geometry stay in osgEarth.
+class RoadSource final : public osgEarth::MVTFeatureSource {
+  public:
+    explicit RoadSource(const Options& options) : MVTFeatureSource(options) {}
+
+    osgEarth::FeatureCursor* createFeatureCursorImplementation(
+        const osgEarth::Query& query, osgEarth::ProgressCallback* progress) const override {
+        if (!query.tileKey().isSet() || (progress && progress->isCanceled()))
+            return nullptr;
+        const auto& key = *query.tileKey();
+        const auto& extent = getFeatureProfile()->getExtent();
+        if (key.getLOD() < static_cast<unsigned>(getFeatureProfile()->getFirstLevel()) ||
+            !extent.intersects(key.getExtent()))
+            return nullptr;
+        osg::ref_ptr<osgEarth::FeatureCursor> input =
+            MVTFeatureSource::createFeatureCursorImplementation(query, progress);
+        osgEarth::FeatureList lines;
+        while (input.valid() && input->hasMore()) {
+            if (progress && progress->isCanceled())
+                return nullptr;
+            auto* line = input->nextFeature();
+            if (!line || !line->getGeometry() || !line->getGeometry()->isLineString())
+                continue;
+            const auto style = road_style(*line, key.getLOD());
+            if (style.empty())
+                continue;
+            if (!extent.contains(line->getGeometry()->getBounds())) {
+#ifdef OSGEARTH_HAVE_GEOS
+                osg::ref_ptr<osgEarth::Geometry> clipped = line->getGeometry()->crop(extent.bounds());
+                if (!clipped || !clipped->isValid())
+                    continue;
+                line->setGeometry(clipped.get());
+#else
+                // Without a native clipper never expose geometry past declared coverage.
+                continue;
+#endif
+            }
+            line->set("ef_road_style", style);
+            lines.push_back(line);
+        }
+        return lines.empty() ? nullptr : new osgEarth::FeatureListCursor(std::move(lines));
+    }
+};
+
+// The pinned tiled compiler creates plain StyleGroups. Apply osgEarth's drape
+// traversal to each completed payload, leaving tile creation and paging upstream.
+class DrapedRoadLayer final : public osgEarth::TiledFeatureModelLayer {
+  public:
+    explicit DrapedRoadLayer(const Options& options) : TiledFeatureModelLayer(options) {}
+
+  protected:
+    osg::ref_ptr<osg::Node> createTileImplementation(
+        const osgEarth::TileKey& key, osgEarth::ProgressCallback* progress) const override {
+        if (!getExtent().intersects(key.getExtent()))
+            return {};
+        auto payload = TiledFeatureModelLayer::createTileImplementation(key, progress);
+        if (!payload)
+            return {};
+        osg::ref_ptr<osgEarth::DrapeableNode> drape = new osgEarth::DrapeableNode;
+        drape->addChild(payload.get());
+        return drape.get();
+    }
+};
+
+inline void regional_profile(osgEarth::MVTFeatureSource& source, const MapPack& pack) {
+    const auto bounds = vector_pack_bounds(pack.regional);
+    if (!bounds || bounds->first.longitude_rad >= bounds->second.longitude_rad ||
+        bounds->first.latitude_rad >= bounds->second.latitude_rad || pack.regional_credit.empty())
+        throw std::runtime_error("Native roads require regional bounds and attribution");
+    source.setURL(osgEarth::URI(pack.regional.string()));
+    if (source.open().isError() || !source.getFeatureProfile())
+        throw std::runtime_error("Cannot open regional MVT source");
+    osg::ref_ptr<osgEarth::FeatureProfile> fp = new osgEarth::FeatureProfile(*source.getFeatureProfile());
+    const auto* grid = fp->getTilingProfile();
+    if (!grid || !grid->isEquivalentTo(osgEarth::Profile::create(osgEarth::Profile::SPHERICAL_MERCATOR)) ||
+        fp->getFirstLevel() < 0 || fp->getMaxLevel() < fp->getFirstLevel() || fp->getMaxLevel() > 30)
+        throw std::runtime_error("Unsupported regional tile profile");
+    constexpr double deg = 180.0 / std::numbers::pi;
+    const osgEarth::GeoExtent region(grid->getSRS()->getGeographicSRS(),
+        bounds->first.longitude_rad * deg, bounds->first.latitude_rad * deg,
+        bounds->second.longitude_rad * deg, bounds->second.latitude_rad * deg);
+    fp->setExtent(region.transform(grid->getSRS()));
+    if (!fp->getExtent().isValid())
+        throw std::runtime_error("Invalid regional Mercator coverage");
+    source.setFeatureProfile(fp.get());
+    std::cerr << "Native transportation min_zoom=" << fp->getFirstLevel()
+              << " max_zoom=" << fp->getMaxLevel() << '\n';
+}
+
+inline osg::ref_ptr<osgEarth::StyleSheet> road_styles(int maximum) {
+    using namespace osgEarth;
+    osg::ref_ptr<StyleSheet> sheet = new StyleSheet;
+    for (int z = 2; z <= maximum; ++z) {
+        for (auto kind : {MapFeature::paths, MapFeature::service, MapFeature::residential,
+                          MapFeature::secondary, MapFeature::primary, MapFeature::freeway}) {
+            const auto paint = road_paint(kind, z, nullptr);
+            const auto rgb = paint.rgb;
+            Style style(road_key(kind, z));
+            auto* line = style.getOrCreate<LineSymbol>();
+            line->stroke()->color() = Color(((rgb >> 16) & 255) / 255.f, ((rgb >> 8) & 255) / 255.f,
+                                            (rgb & 255) / 255.f, static_cast<float>(paint.opacity));
+            line->stroke()->width() = Expression<Distance>(Distance(paint.width_px, Units::PIXELS));
+            auto* altitude = style.getOrCreate<AltitudeSymbol>();
+            altitude->clamping() = AltitudeSymbol::CLAMP_TO_TERRAIN;
+            altitude->technique() = AltitudeSymbol::TECHNIQUE_DRAPE;
+            sheet->addStyle(style);
+        }
+    }
+    sheet->addSelector(StyleSelector("roads", StringExpression(std::string("[ef_road_style]"))));
+    return sheet;
+}
+#endif
+
+inline osg::ref_ptr<osgEarth::TiledFeatureModelLayer> road_layer(const MapPack& pack) {
+#ifdef OSGEARTH_HAVE_MVT
+    osgEarth::MVTFeatureSource::Options options;
+    options.layers().push_back("transportation");
+    osg::ref_ptr<RoadSource> source = new RoadSource(options);
+    regional_profile(*source, pack);
+    auto styles = road_styles(source->getFeatureProfile()->getMaxLevel());
+    osgEarth::TiledFeatureModelLayer::Options model;
+#ifdef OSGEARTH_HAVE_GEOS
+    model.cropFeaturesToTile() = true;
+#else
+    std::cerr << "Native roads using centroid tile selection (SDK lacks GEOS)\n";
+#endif
+    osg::ref_ptr<osgEarth::TiledFeatureModelLayer> layer = new DrapedRoadLayer(model);
+    layer->setName("Regional roads");
+    layer->setFeatureSource(source.get());
+    layer->setStyleSheet(styles.get());
+    layer->setEnableLighting(false);
+    layer->setAlphaBlending(true);
+    if (layer->open().isError())
+        throw std::runtime_error("Cannot open native road model");
+    return layer;
+#else
+    throw std::runtime_error("Native roads require osgEarth MVT support");
+#endif
+}
+} // namespace earthforge::detail

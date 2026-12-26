@@ -1,4 +1,8 @@
 #include "../globe.hpp"
+#include "asset_view.hpp"
+#ifdef EARTHFORGE_VECTOR_PACK
+#include "road_layer.hpp"
+#endif
 #include "earthforge/datasets/imagery_catalog.hpp"
 #include "earthforge/datasets/residency_coordinator.hpp"
 #include "imagery_layers.hpp"
@@ -130,6 +134,17 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
                                                  bool embedded, MemoryProfile profile,
                                                  bool enable_terrain, HeightConversion convert,
                                                  double exaggeration, bool relative_terrain) {
+    return detail::asset_view(std::move(credit), std::move(root), latitude, longitude, zoom,
+                              embedded, profile, enable_terrain, std::move(convert), exaggeration,
+                              relative_terrain, nullptr);
+}
+
+std::unique_ptr<RendererIf> detail::asset_view(CreditSink credit, std::string root,
+                                                 double latitude, double longitude, double zoom,
+                                                 bool embedded, MemoryProfile profile,
+                                                 bool enable_terrain, HeightConversion convert,
+                                                 double exaggeration, bool relative_terrain,
+                                                 const MapPack* pack) {
     if (!std::isfinite(exaggeration) || exaggeration < 1 || exaggeration > 10)
         throw std::invalid_argument("Terrain exaggeration must be between 1 and 10");
     if (!profile.imagery_bytes || !profile.terrain_workers || !profile.node_workers ||
@@ -237,13 +252,30 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
         contours->setVisible(false);
         map->getMap()->addLayer(contours.get());
     }
+    osg::ref_ptr<osgEarth::VisibleLayer> roads;
+    std::string road_credit;
+    if (pack) {
+#ifdef EARTHFORGE_VECTOR_PACK
+        roads = detail::road_layer(*pack);
+        map->getMap()->addLayer(roads.get());
+        if (roads->getStatus().isError())
+            throw std::runtime_error("Failed to attach native roads");
+        road_credit = pack->regional_credit;
+#else
+        throw std::invalid_argument("Native roads require EARTHFORGE_ENABLE_VECTOR_PACK");
+#endif
+    }
     auto interval = std::make_shared<unsigned>(50);
     auto invalidate = [map, elevation] {
         if (auto* engine = map->getTerrainEngine())
             engine->invalidateRegion({elevation.get()}, osgEarth::GeoExtent::INVALID);
     };
     // Stable product IDs survive removal and replacement of individual GDAL layers.
-    auto toggle = [stream, elevation, contours, interval, invalidate](unsigned index) {
+    auto toggle = [stream, elevation, contours, interval, invalidate, roads](unsigned index) {
+        if (index == 4 && roads) {
+            roads->setVisible(!roads->getVisible());
+            return true;
+        }
         if (index == 2 && contours) {
             contours->setVisible(!contours->getVisible());
             return true;
@@ -265,7 +297,7 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
         invalidate();
         return elevation->getVisible() == visible;
     };
-    auto enumerate = [stream, elevation, contours, interval, relative_terrain]() {
+    auto enumerate = [stream, elevation, contours, interval, relative_terrain, roads]() {
         std::vector<NativeLayerState> result;
         if (elevation) {
             const bool enabled = elevation->getVisible();
@@ -274,6 +306,8 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
                                   elevation->status(),
                               enabled, true});
         }
+        if (roads)
+            result.push_back({4, "Regional roads", roads->getVisible(), true});
         if (stream->available())
             result.push_back({1, "Satellite / " + stream->status(), stream->enabled(), true});
         if (contours) {
@@ -307,10 +341,12 @@ std::unique_ptr<RendererIf> make_osgearth_assets(CreditSink credit, std::string 
             return result;
         };
     }
-    auto attributed = [credit = std::move(credit), stream, terrain_credit](std::string_view value) {
+    auto attributed = [credit = std::move(credit), stream, terrain_credit, roads, road_credit](std::string_view value) {
         if (credit) {
             std::string attribution = stream->attribution();
-            for (const auto part : {std::string_view(terrain_credit), value}) {
+            for (const auto part : {std::string_view(terrain_credit),
+                                    roads && roads->getVisible() ? std::string_view(road_credit)
+                                                                 : std::string_view{}, value}) {
                 if (!part.empty()) {
                     if (!attribution.empty())
                         attribution += " | ";

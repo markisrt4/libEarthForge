@@ -7,6 +7,9 @@
 #include "feature_stream.hpp"
 #endif
 #include "earthforge/backends/native.hpp"
+#ifdef EARTHFORGE_OSGEARTH
+#include "../../src/backends/osgearth/asset_view.hpp"
+#endif
 #include "earthforge/camera/camera_controls.hpp"
 #include "earthforge/camera/gesture.hpp"
 #include "earthforge/camera/navigation_runtime.hpp"
@@ -57,6 +60,7 @@ struct Options {
     unsigned vehicle_hz = 20, aircraft_hz = 5,
              trail_hz = 2;        ///< Recorded telemetry and trail sample rates.
     unsigned stress_entities = 0; ///< Maximum synthetic traffic inventory.
+    bool native_roads = false; ///< Use the regional osgEarth feature layer.
     bool shared = false;          ///< Stream shared feature tiles.
     bool editor = false;          ///< Enable keyboard styling.
     bool benchmark = false;       ///< Emit aggregate timing report.
@@ -94,6 +98,10 @@ Options parse(int argc, char** argv) {
         }
         if (key == "--explore") {
             options.explore = true;
+            continue;
+        }
+        if (key == "--native-roads") {
+            options.native_roads = true;
             continue;
         }
         if (key == "--shared-geography") {
@@ -205,6 +213,9 @@ Options parse(int argc, char** argv) {
         (options.benchmark && options.frames > 18000))
         throw std::invalid_argument("Benchmark requires bounded frames or seconds; maximum 5000 "
                                     "entities, 300 seconds or 18000 frames");
+    if (options.native_roads && (options.backend != "osgearth" || options.asset_root.empty() ||
+                                 options.pack.empty() || options.shared))
+        throw std::invalid_argument("--native-roads requires osgearth, --asset-root and --map-pack without --shared-geography");
     if (options.enable_terrain && options.asset_root.empty())
         throw std::invalid_argument("--terrain requires --asset-root");
     (void)earthforge::memory_profile(options.memory_profile_name);
@@ -277,7 +288,8 @@ void require_sdl(bool success) {
 
 std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::string& style,
                                          CreditSink credit, ImageSink image,
-                                         std::optional<MapWindow> window, const Options& options) {
+                                         std::optional<MapWindow> window, const Options& options,
+                                         [[maybe_unused]] const MapPack& pack) {
     const auto& earth_scene = options.earth_scene;
 #ifdef EARTHFORGE_MAPLIBRE
     if (name == "maplibre")
@@ -286,10 +298,11 @@ std::unique_ptr<RendererIf> renderer_for(const std::string& name, const std::str
 #endif
 #ifdef EARTHFORGE_OSGEARTH
     if (name == "osgearth" && !options.asset_root.empty())
-        return make_osgearth_assets(
+        return earthforge::detail::asset_view(
             credit, options.asset_root, options.latitude, options.longitude, options.zoom, true,
             earthforge::memory_profile(options.memory_profile_name), options.enable_terrain, {},
-            options.terrain_exaggeration, options.relative_terrain);
+            options.terrain_exaggeration, options.relative_terrain,
+            options.native_roads ? &pack : nullptr);
     if (name == "osgearth")
         return earth_scene.empty() ? make_osgearth(credit, true)
                                    : make_osgearth_scene(credit, earth_scene, true);
@@ -1040,7 +1053,7 @@ void run(Options options) {
             }
             require_sdl(SDL_UpdateWindowSurface(window.get()) == 0);
         },
-        std::move(host), options);
+        std::move(host), options, pack);
     auto* camera = renderer->camera();
     constexpr double radians = std::numbers::pi / 180;
     const bool positioned = options.explore || options.initial_camera;
