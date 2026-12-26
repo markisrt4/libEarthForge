@@ -125,3 +125,42 @@ map_pack_test executable when running test_generated_style. It uses the
 shared specification helper and synthetic SQLite tiles in place of the
 external PBF compiler. Real tile production, GPU rendering and consumer
 cutover still require separate acceptance. No ORC deletion is implied.
+
+## v0.2.0 backend-independent asset migration
+
+Acquire once, generate selectively, render anywhere. EarthForge owns source acquisition,
+provenance, coverage, catalogs, build planning, validation, distribution and installation.
+Renderers consume supported representations; they do not own separate acquisition pipelines.
+Preserve legacy packs and CLI contracts until replacement qualification.
+
+| Work package | Deliverable | Qualification |
+|---|---|---|
+| EF-A13 | Audit pinned MapLibre Native, osgEarth, Cesium Native and OpenSceneGraph SDKs, enabled drivers and EarthForge adapters; distinguish upstream capability from implemented integration | Pending |
+| EF-A14 | Shared source identity and cache; explicit derivative requirements, conversion recipes, versioned catalog and selective installation using existing builder services | Pending |
+| EF-A15 | Cross-backend fixtures for coordinate alignment, vertical datum, no-data, terrain seams, imagery orientation, building heights and coverage; native and cloud compatibility | Pending |
+
+EF-A13 runs alongside EF-A00 and gates format selection for EF-A08/A09. EF-A14
+extends EF-A01/A02/A03/A04/A10 rather than duplicating their services. EF-A15
+feeds EF-A05/A11 and gates removal under EF-A12.
+
+Candidate formats (not yet qualified): COG/GeoTIFF elevation and imagery,
+OSM PBF source and MVT distribution, GeoPackage/GeoParquet footprints,
+glTF/GLB models, 3D Tiles, quantized mesh and encoded RGB elevation.
+Use standard formats and upstream tools where supported. Do not require
+every backend to consume every format or generate every derivative.
+Preserve existing EarthForge packs as supported representations.
+
+A derivative identity must account for source checksums, coverage, resolution,
+CRS, vertical datum, no-data policy, conversion parameters and tool versions.
+Share identical compatible derivatives across backends. Keep acquisition and
+conversion separate so a new backend does not trigger unnecessary downloads.
+Unknown or incompatible vertical datums must not be silently combined.
+
+Extend the existing earthforge-assets CLI and TUI through shared planning
+services to report required, reusable, missing and unsupported representations,
+estimated storage and execution options when known. Local and cloud execution
+must consume the same build specification. Backend-specific output is opt-in
+or selected by an explicit capability profile. No paid infrastructure without approval.
+
+This is an accepted architectural direction, not a completed capability audit.
+No new format support or execution qualification is implied by this ledger.
