@@ -1,4 +1,4 @@
-# EF-R02d native road performance audit
+# Native road performance audit
 
 ## Evidence
 
@@ -6,7 +6,22 @@ The maintainer reports about 60 FPS before roads and 3–15 FPS with roads on
 Termux at 1050×2100. Toggling layers isolated roads. In Detroit tile
 14/4412/6061, paths and service roads account for 2,936 of 3,748 eligible
 features (78%). This is one source tile, not a count of visible drawables.
-No new hardware measurements accompany this audit.
+The maintainer measured these EF-R02d results before the paging changes.
+
+| Case | FPS | Peak RSS (MiB) |
+| --- | ---: | ---: |
+| Off | 51.24 | 181 |
+| Major | 34.70 | 914 |
+| All | 14.12 | 1653 |
+| 1024 | 20.61 | 1937 |
+| Cascade | 11.87 | 2129 |
+
+The cascade sample ended with 1,151 requests, 1,019 live payloads, 132 empty
+results and zero destroyed payloads. It counted 140,814 selected features,
+373,495 line references and 1,728,510 logical vertices. Sampled cull, CPU
+draw and GPU timings were 38.64, 116.66 and 19.96 ms. These samples can
+overlap and cover different intervals. They suggest CPU submission or driver
+waiting deserves investigation. They do not establish the bottleneck.
 
 ## Confirmed source behavior
 
@@ -38,22 +53,57 @@ Source references below use the dependencies.env pins for osgEarth
   A 2048 square color target costs 16 MiB, a 1024 target 4 MiB, before other
   attachments or mipmaps. CascadeDrapingDecorator uses texture-array layers
   and multiple pre-render cameras. Availability and cost depend on the driver.
-- **Paging.** TiledModelLayer defaults to camera distance with range factor
-  6 and replacement refinement. SimplePager uses tile radius times the
-  factor. Camera zoom and tile LOD can differ. The profile caps this archive
-  at 14. Closer views reuse the finest payload and its paint. SimplePager
-  checks cancellation around child creation and EarthForge checks between
-  features. The pinned MVT.cpp SQLite step and readTile do not poll progress.
-  PagedNode2 supports automatic unloading, but in-range pages can remain.
-- **Visibility.** VisibleLayer defaults to a cull callback when hidden.
-  That blocks normal rendering and new cull-driven refinement under the
-  layer. It does not close the source, flush pages or synchronously cancel
-  pending work. For a clean baseline use off, which never attaches the layer.
+- **Paging.** The EF-R02d camera-distance default refines when distance to
+  the near side of the page sphere is at most six radii. At one 512-pixel
+  source tile per map zoom, a near-nadir view can therefore request a wide
+  neighborhood if frustum tests are disabled. SimplePager creates four
+  siblings together and will subdivide empty parents for sparse datasets.
+- **Visibility.** CullingUtils.cpp ToggleVisibleCullCallback traverses hidden
+  layers in an empty bin. PagedNode2 can still start loads and refresh page
+  lifetimes. This corrects the earlier assumption that hiding stops paging.
 - **Optimization controls.** GeometryCompiler defaults include state sharing,
   geometry merging and vertex ordering. Their effect varies by geometry path.
   SimplifyFilter supports topology preservation through GEOS when built in.
   Resampling and explicit tessellation can add vertices. Neither is a
   substitute for reducing the number of short independent strips.
+
+## EF-R02e paging corrections
+
+- DrapeableNode disables culling by default. OSG Node.cpp propagates that
+  state up the graph and Node::isCullingActive checks the descendant count.
+  This bypasses normal CullVisitor sphere rejection for affected branches.
+  EarthForge restores culling on bounded road tile wrappers. DrapingCullSet
+  accepts their **children** in the overlay pass. This path does not walk
+  back up through SimplePager, so extra drape cameras alone do not explain
+  the request count.
+- The layer now uses native SCREEN_SPACE refinement. CullingUtils::getPixelSize
+  estimates projected sphere diameter using near-side depth. PagedNode2
+  divides by LOD scale and compares against 1,024 pixels plus native screen
+  error. At nadir a nominal tile has a diagonal near 724 pixels and its
+  parent near 1,448 before perspective adjustment. This initial threshold
+  is a tuning choice. Check high pitch, viewport edges and displaced terrain
+  for clipping. SimplePager masks disjoint descendant pages before traversal.
+  Intersecting sparse pages can still refine. All classes remain available
+  through archive LOD 14 and the finest payload remains available on overzoom.
+- REFINE_REPLACE was already the default and is now explicit. PagedNode2
+  traverses the static parent until the child group merges, then traverses
+  that group instead. Parent storage persists for fallback. Source retries
+  for empty keys can still use coarser geometry. There is no evidence that
+  both complete levels draw simultaneously in the same view.
+- PagingManager flushes untouched entries within its per-frame budget when
+  the object releaser is available. The pin comments out
+  KEEP_NODES_THAT_ARE_CULLED_BUT_IN_RANGE. Auto-unload defaults on with a
+  zero-second timeout. In-range visited nodes are touched every frame.
+  Unload advances a revision to invalidate stale completions. SimplePager
+  checks cancellation between siblings and rejects partial replacements.
+  SQLite and MVT decode are not preemptible mid-read. TiledModelLayer also
+  keeps a 32-entry local cache. Zero retirements in a stationary view are
+  consistent with continued touches and retained references. Only final
+  wrapper destruction increments retired. This cannot diagnose a leak alone.
+- Hiding now masks the road root and showing restores its prior mask. Pending
+  work may drain. The geographic gate, projected-size threshold, native
+  expiration and archive maximum bound refinement, without a hard RSS or
+  tile-count guarantee. No global terrain or imagery pager settings changed.
 
 ## Reproduction and interpretation
 
@@ -92,21 +142,27 @@ restoring the layer. Check visual quality and motorway widths at equal zoom.
   reads and requests differ. Counts are cumulative and concurrent.
 - Live tiles count retained drape wrappers including pending and retiring
   payloads. Live line counts come from one walk at compilation. Estimated
-  bytes cover position arrays only. Compare with benchmark process peak RSS.
+  bytes cover position arrays only. EF-R02d counted graph occurrences.
+  EF-R02e reports those as live_line_refs and deduplicates pointer identities
+  within each payload for live_line_drawables and position estimates. These
+  totals do not deduplicate across separate payloads. road_lod lists each
+  level as requests/live/retired. Requests exclude L2 hits. Compare a pan
+  away and back as well as stationary viewing. Compare with benchmark process peak RSS.
   Compare late samples separately from startup and note any interrupted run.
   Repeat without counters to assess instrumentation cost.
 
-## Hypotheses and priorities
+## EF-R02f batching candidates
 
-1. **EF-R02e** If major reduces steady cull/draw time and drawable counts,
-   first gate paths and service roads by view scale or explicit detail policy.
-   A higher source LOD threshold alone would hide them permanently at max 14.
-   Test narrower freeway paint separately. Drape texture pixels can project
-   wider than screen pixels. Compare the same location across drape modes.
-2. **EF-R02e** If GPU time follows overlay resolution, tune native draping
-   against sharpness and stability. If it follows line vertices, compare
-   native simplified geometry and GL lines with the default GPU strips.
-3. **EF-R02f** If requests and build latency dominate during motion, compare
-   native range factors and screen-space LOD before changing residency.
-   If steady draw submission dominates, qualify upstream batching options
-   for pixel lines before changing the rendering path.
+1. Compare live_line_refs and live_line_drawables after paging settles.
+   If submissions still dominate, evaluate BuildGeometryFilter's native
+   polygonized world-width lines. This path creates mergeable osg::Geometry,
+   runs MergeGeometryVisitor and supports vertex ordering. It changes width
+   semantics and can add join geometry. Compare motorway widths at matched
+   zoom, latitude and pitch before adopting it.
+2. LineSymbol useGLLines disables shader expansion but retains LineDrawable
+   wrappers. Test driver width limits and visual quality. Do not assume this
+   reduces draw calls. SimplifyFilter can reduce vertices on GEOS builds,
+   but many short independent parts may remain.
+3. Compare the 1024 overlay again after paging changes. A smaller target
+   improved the previous FPS while peak RSS rose. Resolve CPU and memory
+   effects separately before changing default texture quality.
