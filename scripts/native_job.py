@@ -8,6 +8,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sdk import LAYOUT, REPO, ROOT, container, run
+sys.path.insert(0, str(Path(__file__).resolve().parent / "sdk"))
+from mathforge import provision_container, root as mathforge_root
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("job", choices=["quality", "parity", "core", "extended", "release", "asan", "ubsan", "package"])
@@ -26,6 +28,11 @@ if args.backend:
     run(REPO / "scripts/setup_native.sh", "--" + args.backend)
     env += ["EARTHFORGE_CI_VECTOR_PACK=1", "EARTHFORGE_SDK_ROOT=/sdk", "EARTHFORGE_CI_NATIVE=" + args.backend]
     mounts.append((ROOT, "/sdk"))
+if args.backend or args.job in ("quality", "parity"):
+    store = mathforge_root()
+    provision_container(args.backend or "extended", store, 2)
+    mounts.append((store, "/mathforge-sdk"))
+    env.append("MATHFORGE_SDK_ROOT=/mathforge-sdk")
 if args.job == "quality":
     cmd = ["forge-ci", "validate"]
 elif args.job == "package":

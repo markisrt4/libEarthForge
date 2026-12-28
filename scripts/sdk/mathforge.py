@@ -13,7 +13,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sdk import LOCK, abi, compiler_version, inventory, digest, TERMUX, CXX
+from sdk import LOCK, abi, compiler_version, inventory, digest, TERMUX, CXX, container
 
 URL = "git@github.com:markisrt4/libMathForge.git"
 
@@ -58,16 +58,19 @@ def run(*args):
     subprocess.run(args, check=True, stdout=sys.stderr, env=env)
 
 
-def provision(folder, meta, compiler, jobs):
+def provision(folder, meta, compiler, jobs, snapshot=None):
     store = root()
     work = store / "work" / folder.name
     work.mkdir(parents=True, exist_ok=True)
     source = work / "source"
-    if not source.exists():
+    if snapshot is not None:
+        source = snapshot
+    elif not source.exists():
         run("git", "clone", "--no-checkout", source_url(), str(source))
-    run("git", "-C", str(source), "remote", "set-url", "origin", source_url())
-    run("git", "-C", str(source), "fetch", "origin", meta["revision"])
-    run("git", "-C", str(source), "checkout", "--detach", meta["revision"])
+    if snapshot is None:
+        run("git", "-C", str(source), "remote", "set-url", "origin", source_url())
+        run("git", "-C", str(source), "fetch", "origin", meta["revision"])
+        run("git", "-C", str(source), "checkout", "--detach", meta["revision"])
     actual = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
     if actual != meta["revision"] or subprocess.check_output(
             ["git", "-C", str(source), "status", "--porcelain"], text=True).strip():
@@ -100,18 +103,39 @@ def provision(folder, meta, compiler, jobs):
             raise
 
 
+def provision_container(profile, store, jobs):
+    """Acquire pinned sources on the host; compile in the offline native image."""
+    store.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="mathforge-source-") as temporary:
+        source = Path(temporary) / "source"
+        run("git", "clone", "--no-checkout", source_url(), str(source))
+        run("git", "-C", str(source), "fetch", "origin", LOCK["MATHFORGE_REV"])
+        run("git", "-C", str(source), "checkout", "--detach", LOCK["MATHFORGE_REV"])
+        container(profile, [(store, "/out"), (source, "/mathforge-source")],
+                  ["env", "MATHFORGE_SDK_ROOT=/out", "GIT_CONFIG_COUNT=1",
+                   "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=/mathforge-source",
+                   "python3", "-I", "scripts/sdk/mathforge.py", "--native",
+                   "--snapshot", "/mathforge-source", "--jobs", str(jobs)],
+                  network=False)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_mutually_exclusive_group()
     for action in ("verify", "paths", "dry-run"):
         actions.add_argument("--" + action, action="store_true")
     parser.add_argument("--native", action="store_true")
+    parser.add_argument("--container-profile", default="extended", choices=["extended", "maplibre", "osgearth", "cesium"])
+    parser.add_argument("--snapshot", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--compiler", default=CXX)
     parser.add_argument("--flags", default=os.getenv("CXXFLAGS", ""))
     parser.add_argument("--jobs", type=int, default=2)
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
+    if not (TERMUX or args.native or args.verify or args.paths or args.dry_run):
+        provision_container(args.container_profile, root(), args.jobs)
+        return
     meta = identity(args.compiler, args.flags)
     key = hashlib.sha256(json.dumps(meta, sort_keys=True).encode()).hexdigest()
     folder = root() / "sdk" / meta["version"] / key
@@ -122,15 +146,13 @@ def main():
         verify(folder, meta)
         print(folder if args.paths else "PASS MathForge SDK")
         return
-    if not (TERMUX or args.native):
-        parser.error("Linux native provisioning requires --native; container producer pending")
     folder.parent.mkdir(parents=True, exist_ok=True)
     with (folder.parent / (key + ".lock")).open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if folder.exists() or folder.with_suffix(".sha256").exists():
             verify(folder, meta)
         else:
-            provision(folder, meta, args.compiler, args.jobs)
+            provision(folder, meta, args.compiler, args.jobs, args.snapshot)
     print(folder)
 
 
