@@ -8,4 +8,8 @@ python=python3
 if [[ -n ${PREFIX:-} && -x "$PREFIX/bin/python3" && -n ${TERMUX_VERSION:-} ]]; then
     python="$PREFIX/bin/python3"
 fi
+if [[ ${1:-} == --mathforge ]]; then
+    shift
+    exec "$python" -I "$(dirname "${BASH_SOURCE[0]}")/sdk/mathforge.py" "$@"
+fi
 exec "$python" -I "$(dirname "${BASH_SOURCE[0]}")/sdk.py" "$@"

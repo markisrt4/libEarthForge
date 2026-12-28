@@ -1,0 +1,3 @@
+# MathForge SDK migration
+
+The pinned v0.1.0 native SDK is provisioned explicitly with `scripts/setup_native.sh --mathforge` on Termux or `scripts/setup_native.sh --mathforge --native` on Linux. Use `--verify` or `--paths` for offline verification, and `--dry-run` to preview the selected location. The default shared store is `$XDG_DATA_HOME/mathforge` (or `$HOME/.local/share/mathforge`); override with `MATHFORGE_SDK_ROOT`. Use the same compiler and flags for selection and provisioning. No system packages are installed. Linux container production and EarthForge CMake linkage remain pending. Existing graphics recipes and NavigationForge behavior are unchanged.
