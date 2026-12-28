@@ -135,3 +135,47 @@ TEST(VehicleMotion, TrajectoryAndHeading) {
                   std::abs(math.distance_m({}, east) - 100) > 1e-6))
         << "case 17";
 }
+
+#ifndef EARTHFORGE_NAVIGATION
+TEST(VehicleMotion, NativeGeodesyEdges) {
+    constexpr double pi = std::numbers::pi;
+    constexpr double radius = 6378137.0;
+    const auto math = native_motion_math();
+    for (double seam : {-pi, pi}) {
+        const GeographicPoint point{seam, 0.7};
+        EXPECT_EQ(math.destination(point, 0, 0), point);
+        const auto north = math.destination(point, 0, 100);
+        EXPECT_DOUBLE_EQ(north.longitude_rad, seam);
+        EXPECT_NEAR(north.latitude_rad, 0.7 + 100 / radius, 1e-12);
+    }
+    EXPECT_NEAR(math.distance_m({pi, 0}, {-pi, 0}), 0, 1e-6);
+    EXPECT_NEAR(math.distance_m({}, {pi, 0}), pi * radius, 1e-6);
+    for (double sign : {-1.0, 1.0}) {
+        const GeographicPoint start{sign * (pi - 1e-6), 0};
+        const auto end = math.destination(start, sign * pi / 2, 100);
+        EXPECT_TRUE(valid_point(end));
+        EXPECT_LT(sign * end.longitude_rad, 0);
+        EXPECT_NEAR(math.distance_m(start, end), 100, 1e-6);
+        const GeographicPoint pole{0, sign * pi / 2};
+        const auto away = math.destination(pole, pi / 2, 1000);
+        EXPECT_TRUE(valid_point(away));
+        EXPECT_NEAR(away.latitude_rad, sign * (pi / 2 - 1000 / radius), 1e-9);
+    }
+    const GeographicPoint start{0.3, 0.7};
+    const auto expected = math.destination(start, 0.5, 100);
+    const auto wrapped = math.destination(start, 0.5 + 20 * pi, 100 + 20 * pi * radius);
+    EXPECT_NEAR(wrapped.latitude_rad, expected.latitude_rad, 1e-12);
+    EXPECT_NEAR(wrapped.longitude_rad, expected.longitude_rad, 1e-12);
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    for (const GeographicPoint invalid : {GeographicPoint{nan, 0},
+                                          GeographicPoint{0, inf},
+                                          GeographicPoint{0, pi}}) {
+        EXPECT_THROW(math.distance_m(start, invalid), std::invalid_argument);
+        EXPECT_THROW(math.destination(invalid, 0, 100), std::invalid_argument);
+    }
+    EXPECT_THROW(math.destination(start, nan, 100), std::invalid_argument);
+    EXPECT_THROW(math.destination(start, 0, inf), std::invalid_argument);
+    EXPECT_THROW(math.destination(start, 0, -1), std::invalid_argument);
+}
+#endif
