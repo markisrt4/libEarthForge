@@ -23,6 +23,8 @@ find_package(MathForge 0.1.0 EXACT CONFIG REQUIRED COMPONENTS Core Geometry Geod
   PATHS "${MathForge_DIR}" NO_DEFAULT_PATH)
 file(SHA256 "${mathforge_prefix}/manifest.json" EARTHFORGE_MATHFORGE_MANIFEST_SHA)
 set(EARTHFORGE_MATHFORGE_PREFIX "${mathforge_prefix}")
+file(WRITE "${CMAKE_BINARY_DIR}/mathforge-package-provenance.txt"
+  "${mathforge_prefix}\n${EARTHFORGE_MATHFORGE_MANIFEST_SHA}\n")
 add_custom_target(earthforge_verify_mathforge
   COMMAND "${CMAKE_COMMAND}" -E env "MATHFORGE_SDK_ROOT=${mathforge_prefix}/../../.."
     "${Python3_EXECUTABLE}" -I "${mathforge_driver}" --verify

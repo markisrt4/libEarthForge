@@ -14,9 +14,17 @@ mkdir -p "$stage"/{bin,lib,share}
 cp "build/$preset/earthforge-viewer" "$stage/bin/"
 cp -R data/boundaries "$stage/share/"
 cp LICENSE docs/OpenRoadCode-LICENSE docs/MathForge-LICENSE "$stage/share/"
-mathforge="$(python3 -I scripts/sdk/mathforge.py --paths --compiler "${CXX:?Expected container compiler}" --flags=)"
-cp "$mathforge/manifest.json" "$stage/share/mathforge-manifest.json"
-cp "$mathforge.sha256" "$stage/share/mathforge-manifest.sha256"
+mapfile -t provenance < "build/$preset/mathforge-package-provenance.txt"
+if [[ "${#provenance[@]}" != 2 || ! "${provenance[1]}" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "Invalid configured MathForge provenance" >&2
+    exit 1
+fi
+cp "${provenance[0]}/manifest.json" "$stage/share/mathforge-manifest.json"
+(
+    cd "$stage/share"
+    printf '%s  mathforge-manifest.json\n' "${provenance[1]}" > mathforge-manifest.sha256
+    sha256sum -c mathforge-manifest.sha256
+)
 mkdir -p "$stage/share/sdk-protozero"
 cp third_party/protozero/LICENSE* "$stage/share/sdk-protozero/"
 paths="$(scripts/setup_native.sh "--$backend" --paths)"
