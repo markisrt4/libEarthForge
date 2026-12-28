@@ -62,6 +62,6 @@ for mode in off major all small cascade; do
         small) export OSGEARTH_OVERLAY_TEXTURE_SIZE=1024 ;;
         cascade) export OSGEARTH_USE_CASCADE_DRAPING=1 ;;
     esac
-    echo "===== EF-R02d case=$mode seconds=$seconds ====="
+    echo "===== EF-R02e case=$mode seconds=$seconds ====="
     python3 scripts/runEarthForgeUi.py "${viewer[@]}" --benchmark --seconds "$seconds"
 done

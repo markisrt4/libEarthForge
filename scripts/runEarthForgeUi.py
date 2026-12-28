@@ -33,54 +33,71 @@ def main() -> int:
         str(root / "build/viewer-osgearth/earthforge-viewer"),
         "--backend", "osgearth", *sys.argv[1:],
     ]
-    with subprocess.Popen(
-        command, cwd=root, env=env, stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT, text=True, errors="replace",
-        start_new_session=True,
-    ) as child:
-        stopping = False
+    child = None
+    stopping = 0
 
-        def forward(signum: int, _frame: object) -> None:
-            nonlocal stopping
+    def terminate_group(signum: int) -> None:
+        if child is not None and child.returncode is None:
             try:
-                os.killpg(child.pid, signal.SIGKILL if stopping else signum)
+                os.killpg(child.pid, signum)
             except ProcessLookupError:
                 pass
-            stopping = True
 
-        previous = {sig: signal.signal(sig, forward) for sig in (signal.SIGINT, signal.SIGTERM)}
+    def forward(signum: int, _frame: object) -> None:
+        nonlocal stopping
+        if stopping:
+            terminate_group(signal.SIGKILL)
+            return
+        stopping = signum
+        terminate_group(signum)
+        # Bound shutdown even when the viewer stops producing output.
+        signal.alarm(5)
+
+    previous = {sig: signal.signal(sig, forward)
+                for sig in (signal.SIGALRM, signal.SIGINT, signal.SIGTERM)}
+    try:
+        child = subprocess.Popen(
+            command, cwd=root, env=env, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True, errors="replace",
+            start_new_session=True,
+        )
+        if stopping:
+            terminate_group(stopping)
         # Slow audit cases may never meet the 30-frame stability threshold.
         ready = ("EarthForge startup first_present_ms="
                  if env.get("EARTHFORGE_ROAD_AUDIT") == "1"
                  else "EarthForge startup timing_stable_ms=")
         switched = False
-        try:
-            assert child.stdout is not None
-            for line in child.stdout:
-                print(line, end="", flush=True)
-                if (
-                    termux and not switched and not stopping
-                    and line.startswith(ready)
-                    and child.poll() is None
-                ):
-                    switched = True
-                    try:
-                        subprocess.run(
-                            ["am", "start", "-n", "com.termux.x11/.MainActivity"],
-                            env=env, check=True, timeout=10,
-                        )
-                    except (OSError, subprocess.SubprocessError) as error:
-                        print(f"EarthForge: X11 foreground switch failed: {error}", file=sys.stderr)
-            status = child.wait()
-            return status if status >= 0 else 128 - status
-        finally:
-            if child.poll() is None:
+        assert child.stdout is not None
+        for line in child.stdout:
+            print(line, end="", flush=True)
+            if (
+                termux and not switched and not stopping
+                and line.startswith(ready)
+                and child.poll() is None
+            ):
+                switched = True
                 try:
-                    os.killpg(child.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-            for sig, handler in previous.items():
-                signal.signal(sig, handler)
+                    subprocess.run(
+                        ["am", "start", "-n", "com.termux.x11/.MainActivity"],
+                        env=env, check=True, timeout=10,
+                    )
+                except (OSError, subprocess.SubprocessError) as error:
+                    print(f"EarthForge: X11 foreground switch failed: {error}", file=sys.stderr)
+        status = child.wait()
+        # SDL may handle SIGINT with a normal exit. Stop the benchmark loop anyway.
+        if stopping:
+            return 128 + stopping
+        return status if status >= 0 else 128 - status
+    finally:
+        signal.alarm(0)
+        if child is not None:
+            terminate_group(signal.SIGKILL)
+            child.wait()
+            if child.stdout is not None:
+                child.stdout.close()
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
 
 
 if __name__ == "__main__":
