@@ -21,18 +21,22 @@ def _keys(inputs):
         versions["roads_template"] = validate.sha256(generate.build.NATIONAL_FREEWAYS_PROCESS)
         versions["roads_vintage"] = generate.build.CENSUS_PRIMARY_ROADS_VINTAGE
     return {
-        "dataset": catalog.identity(versions | {"dataset": ids.dataset,
-                                                "processing": identify(recipe).derivative}),
+        "dataset": catalog.identity(
+            versions | {"dataset": ids.dataset, "processing": identify(recipe).derivative}
+        ),
         "derivative": catalog.identity(versions | {"derivative": ids.derivative}),
     }
 
 
 def _source_key(inputs):
-    return catalog.identity({
-        "acquisition": 1, "source": identify(inputs).source,
-        "crop_kind": inputs["config"]["type"] if generate.needs_receipts(inputs) else None,
-        "names": [item["name"] for item in inputs["sources"]],
-    })
+    return catalog.identity(
+        {
+            "acquisition": 1,
+            "source": identify(inputs).source,
+            "crop_kind": inputs["config"]["type"] if generate.needs_receipts(inputs) else None,
+            "names": [item["name"] for item in inputs["sources"]],
+        }
+    )
 
 
 def _sources(store, inputs, paths, jobs):
@@ -94,7 +98,10 @@ def publish(root, path, output, inputs, paths, jobs):
 
         def assemble(data):
             dataset = cache.materialize(
-                store, "dataset", keys["dataset"], process,
+                store,
+                "dataset",
+                keys["dataset"],
+                process,
                 resume=overview or inputs["config"]["type"] == "terrain",
             )
             # Sealing and styling must not mutate the cached intermediate.

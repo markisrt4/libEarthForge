@@ -152,15 +152,12 @@ class NationalTerrainIndex:
                 0,
                 minimum,
             )
-            selected.append(
-                state.document() | {"url": "/data/terrain-chunk/" + self.prefix + key}
-            )
+            selected.append(state.document() | {"url": "/data/terrain-chunk/" + self.prefix + key})
         # Dense overlapping state envelopes may exceed the transport budget.
         # Closer zooms narrow the page and expose the remaining grids.
         selected.sort(
             key=lambda row: abs(
-                (row["west_rad"] + row["east_rad"]) / 2
-                - math.radians((west + east) / 2)
+                (row["west_rad"] + row["east_rad"]) / 2 - math.radians((west + east) / 2)
             )
         )
         return {"tiles": selected[:64], "truncated": len(selected) > 64}

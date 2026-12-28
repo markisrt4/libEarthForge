@@ -1,20 +1,21 @@
 """Offline manifest and host protection regressions. No SDK, apt or engine needed."""
+
 import importlib.util
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("sdk", ROOT / "scripts/sdk.py")
 sdk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sdk)
-from host import native_termux
 import host
+from host import native_termux
 
 
 class Lifecycle(unittest.TestCase):
@@ -34,13 +35,30 @@ class Lifecycle(unittest.TestCase):
             self.assertEqual(run.call_count, 2)
             run.reset_mock(side_effect=True)
             sdk.install_development(build, prefix, "2")
-            self.assertEqual(run.call_args_list, [
-                mock.call("cmake", "-S", ROOT, "-B", build),
-                mock.call("cmake", "--build", build, "--target", "earthforge_development",
-                          "--parallel", "2"),
-                mock.call("cmake", "--install", build, "--prefix", prefix,
-                          "--component", "Development"),
-            ])
+            self.assertEqual(
+                run.call_args_list,
+                [
+                    mock.call("cmake", "-S", ROOT, "-B", build),
+                    mock.call(
+                        "cmake",
+                        "--build",
+                        build,
+                        "--target",
+                        "earthforge_development",
+                        "--parallel",
+                        "2",
+                    ),
+                    mock.call(
+                        "cmake",
+                        "--install",
+                        build,
+                        "--prefix",
+                        prefix,
+                        "--component",
+                        "Development",
+                    ),
+                ],
+            )
 
     def test_cpu_profile_selection(self):
         with mock.patch.dict(os.environ, {}, clear=True):
@@ -62,21 +80,29 @@ class Lifecycle(unittest.TestCase):
 
     def test_lse_compiler_flags(self):
         sdk.globe.check_lse_flags(["-O3", "-march=armv8-a+lse"])
-        for flags in ([], ["-march=armv8-a"],
-                      ["-march=armv8-a+lse", "-mcpu=cortex-a53"],
-                      ["-march=armv8-a+lse", "-march=armv8-a"]):
+        for flags in (
+            [],
+            ["-march=armv8-a"],
+            ["-march=armv8-a+lse", "-mcpu=cortex-a53"],
+            ["-march=armv8-a+lse", "-march=armv8-a"],
+        ):
             with self.assertRaises(ValueError):
                 sdk.globe.check_lse_flags(flags)
 
     def test_cpu_profile_identity(self):
-        with mock.patch.object(sdk, "NATIVE", True), mock.patch.object(sdk, "abi", return_value={}), \
-                mock.patch.object(sdk, "compiler_version", return_value="test"), \
-                mock.patch.object(sdk, "query", return_value="1"):
+        with (
+            mock.patch.object(sdk, "NATIVE", True),
+            mock.patch.object(sdk, "abi", return_value={}),
+            mock.patch.object(sdk, "compiler_version", return_value="test"),
+            mock.patch.object(sdk, "query", return_value="1"),
+        ):
             with mock.patch.object(sdk, "CPU_PROFILE", "portable"):
                 portable = sdk.key("openscenegraph")
                 self.assertNotIn("cpu_profile", sdk.identity("openscenegraph"))
-            with mock.patch.object(sdk, "CPU_PROFILE", "arm64-lse"), \
-                    mock.patch.object(sdk, "select_cpu_profile", return_value="arm64-lse"):
+            with (
+                mock.patch.object(sdk, "CPU_PROFILE", "arm64-lse"),
+                mock.patch.object(sdk, "select_cpu_profile", return_value="arm64-lse"),
+            ):
                 self.assertNotEqual(portable, sdk.key("openscenegraph"))
                 self.assertEqual(sdk.identity("openscenegraph")["cpu_profile"], "arm64-lse")
                 with self.assertRaises(ValueError):
@@ -97,23 +123,29 @@ class Lifecycle(unittest.TestCase):
 
     def test_termux_plan(self):
         env = dict(os.environ, PREFIX="/data/data/com.termux/files/usr", TERMUX_VERSION="test")
-        plan = subprocess.check_output([ROOT / "scripts/setup_host.sh", "--osgearth", "--print"],
-                                       text=True, env=env)
+        plan = subprocess.check_output(
+            [ROOT / "scripts/setup_host.sh", "--osgearth", "--print"], text=True, env=env
+        )
         self.assertIn("Plan only", plan)
         self.assertIn("libxinerama", plan)
         self.assertNotIn("build-essential", plan)
         self.assertNotIn("sudo", plan)
 
     def test_isolated_identities(self):
-        with mock.patch.object(sdk, "NATIVE", True), mock.patch.object(sdk, "abi", return_value={}), \
-                mock.patch.object(sdk, "compiler_version", return_value="test"), \
-                mock.patch.object(sdk, "query", return_value="1"):
+        with (
+            mock.patch.object(sdk, "NATIVE", True),
+            mock.patch.object(sdk, "abi", return_value={}),
+            mock.patch.object(sdk, "compiler_version", return_value="test"),
+            mock.patch.object(sdk, "query", return_value="1"),
+        ):
             first = sdk.key("openscenegraph")
             with mock.patch.dict(sdk.LOCK, FORGE_CI_VERSION="other", OSGEARTH_REV="other"):
                 self.assertEqual(first, sdk.key("openscenegraph"))
             with mock.patch.dict(sdk.LOCK, OPENSCENEGRAPH_REV="other"):
                 self.assertNotEqual(first, sdk.key("openscenegraph"))
-            with mock.patch.object(sdk, "osg_dependency", return_value={"manifest_sha256": "a"}) as dep:
+            with mock.patch.object(
+                sdk, "osg_dependency", return_value={"manifest_sha256": "a"}
+            ) as dep:
                 earth = sdk.key("osgearth")
                 dep.return_value = {"manifest_sha256": "b"}
                 self.assertNotEqual(earth, sdk.key("osgearth"))
@@ -122,17 +154,24 @@ class Lifecycle(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             header = Path(tmp) / "Config"
             define = "#define _OPENTHREADS_ATOMIC_USE_"
-            for text in ("", "/* #undef _OPENTHREADS_ATOMIC_USE_GCC_BUILTINS */",
-                         define + "MUTEX", define + "GCC_BUILTINS\n" + define + "SUN"):
+            for text in (
+                "",
+                "/* #undef _OPENTHREADS_ATOMIC_USE_GCC_BUILTINS */",
+                define + "MUTEX",
+                define + "GCC_BUILTINS\n" + define + "SUN",
+            ):
                 header.write_text(text)
                 with self.assertRaisesRegex(ValueError, "atomic configuration"):
                     sdk.globe.atomic_config(header)
 
     def test_atomic_provenance_and_downstream_identity(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sdk, "NATIVE", True), \
-                mock.patch.object(sdk, "abi", return_value={}), \
-                mock.patch.object(sdk, "compiler_version", return_value="test"), \
-                mock.patch.object(sdk, "query", return_value="1"):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(sdk, "NATIVE", True),
+            mock.patch.object(sdk, "abi", return_value={}),
+            mock.patch.object(sdk, "compiler_version", return_value="test"),
+            mock.patch.object(sdk, "query", return_value="1"),
+        ):
             folder = Path(tmp)
             header = folder / "prefix/include/OpenThreads/Config"
             header.parent.mkdir(parents=True)
@@ -160,8 +199,11 @@ class Lifecycle(unittest.TestCase):
             self.assertFalse((build / ".forge-openthreads").exists())
 
     def test_absent_osg_receipt(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sdk, "ROOT", Path(tmp)), \
-                mock.patch.object(sdk, "key", return_value="fixture"):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(sdk, "ROOT", Path(tmp)),
+            mock.patch.object(sdk, "key", return_value="fixture"),
+        ):
             with self.assertRaisesRegex(ValueError, "receipt"):
                 sdk.osg_dependency()
 
@@ -191,8 +233,10 @@ class Lifecycle(unittest.TestCase):
             self.assertFalse(sdk.globe.same_file(candidate, sealed))
             prefix = work / "prefix"
             prefix.mkdir()
-            cache = {lib.upper() + "_LIBRARY_RELEASE": str(work / f"lib{lib}.so")
-                     for lib in sdk.globe.COMPONENTS}
+            cache = {
+                lib.upper() + "_LIBRARY_RELEASE": str(work / f"lib{lib}.so")
+                for lib in sdk.globe.COMPONENTS
+            }
             target = prefix / "targets.cmake"
             target.write_text(str(candidate))
             sdk.globe.relocate(prefix, cache, work, work / "osg")
@@ -210,7 +254,8 @@ class Lifecycle(unittest.TestCase):
             work = Path(tmp)
             (work / "test.cpp").write_text("int value;\n")
             (work / "build.ninja").write_text(
-                "rule cc\n  command = c++ -std=c++17 -c $in -o $out\nbuild test.o: cc test.cpp\n")
+                "rule cc\n  command = c++ -std=c++17 -c $in -o $out\nbuild test.o: cc test.cpp\n"
+            )
             with self.assertRaisesRegex(ValueError, "budget"):
                 sdk.globe.inspect_graph(work, 0)
             signature = sdk.globe.inspect_graph(work, 1)
@@ -228,68 +273,104 @@ class Lifecycle(unittest.TestCase):
             self.assertEqual(hierarchy["refine"], "REPLACE")
             self.assertGreater(hierarchy["geometricError"], 0)
             self.assertEqual(hierarchy["children"][0]["geometricError"], 0)
-            self.assertEqual((directory / hierarchy["children"][0]["content"]["uri"]).read_bytes()[:4], b"glTF")
+            self.assertEqual(
+                (directory / hierarchy["children"][0]["content"]["uri"]).read_bytes()[:4], b"glTF"
+            )
             args = mock.Mock(seconds=1, repeat=2)
-            with mock.patch.object(subprocess, "run", side_effect=[
-                    mock.Mock(returncode=status, stdout="") for status in (0, -11, 0, 0, 0, 0)]) as run:
+            with mock.patch.object(
+                subprocess,
+                "run",
+                side_effect=[
+                    mock.Mock(returncode=status, stdout="") for status in (0, -11, 0, 0, 0, 0)
+                ],
+            ) as run:
                 with self.assertRaisesRegex(ValueError, "--tiles.*-11"):
                     sdk.qualification.graphics(["probe", "--graphics"], args, {}, directory)
-                self.assertEqual([call.args[0][1] for call in run.call_args_list],
-                                 ["--graphics", "--tiles", "--hierarchy"] * 2)
+                self.assertEqual(
+                    [call.args[0][1] for call in run.call_args_list],
+                    ["--graphics", "--tiles", "--hierarchy"] * 2,
+                )
 
     def test_streaming_acceptance(self):
-        paths = ["/stream.json", "/root.glb", "/left.glb", "/right.glb",
-                 "/left-leaf.glb", "/right-leaf.glb"]
-        requests = list(zip(paths, (99., 99.1, 110.1, 110.2, 120.1, 120.2)))
-        transfers = [(p, 10, t, t+.1) for p, t in requests]
+        paths = [
+            "/stream.json",
+            "/root.glb",
+            "/left.glb",
+            "/right.glb",
+            "/left-leaf.glb",
+            "/right-leaf.glb",
+        ]
+        requests = list(zip(paths, (99.0, 99.1, 110.1, 110.2, 120.1, 120.2)))
+        transfers = [(p, 10, t, t + 0.1) for p, t in requests]
         sizes = dict.fromkeys(paths, 10)
         log = "\n".join(
-            f"STREAM phase={i} monotonic_s={100+i*10}.0\n"
+            f"STREAM phase={i} monotonic_s={100 + i * 10}.0\n"
             f"PASS hierarchy phase={i} refinement_ms=100.0\n"
-            f"phase_end={i} VmRSS: 1000 kB" for i in range(9))
+            f"phase_end={i} VmRSS: 1000 kB"
+            for i in range(9)
+        )
         validate = sdk.qualification.validate_streaming
         self.assertEqual(validate(log, requests, transfers, sizes, 0), 0)
-        for bad in (requests + [requests[-1]], requests[:-1],
-                    requests[:2] + [(paths[2], 105.)] + requests[3:],
-                    requests[:2] + [(paths[2], 150.)] + requests[3:],
-                    requests[:-1] + [("/unexpected", 120.)]):
+        for bad in (
+            requests + [requests[-1]],
+            requests[:-1],
+            requests[:2] + [(paths[2], 105.0)] + requests[3:],
+            requests[:2] + [(paths[2], 150.0)] + requests[3:],
+            requests[:-1] + [("/unexpected", 120.0)],
+        ):
             with self.assertRaises(ValueError):
                 validate(log, bad, transfers, sizes, 0)
         with self.assertRaisesRegex(ValueError, "Incomplete"):
             validate(log, requests, transfers[:-1] + [(paths[-1], 9, 120.2, 120.3)], sizes, 0)
         with self.assertRaisesRegex(ValueError, "RSS growth"):
-            validate(log.replace("phase_end=6 VmRSS: 1000", "phase_end=6 VmRSS: 1100"),
-                     requests, transfers, sizes, 99)
+            validate(
+                log.replace("phase_end=6 VmRSS: 1000", "phase_end=6 VmRSS: 1100"),
+                requests,
+                transfers,
+                sizes,
+                99,
+            )
 
     def test_shader_failure_rejects_successful_exit(self):
         args = mock.Mock(seconds=1, repeat=1)
-        for log in ("VERTEX glCompileShader \"main(vertex)\" FAILED",
-                    "glLinkProgram GDALImageLayer FAILED",
-                    "[VirtualProgram] Program will not link!",
-                    "ASSERTION FAILURE (createMains @ ShaderFactory.cpp:360)"):
+        for log in (
+            'VERTEX glCompileShader "main(vertex)" FAILED',
+            "glLinkProgram GDALImageLayer FAILED",
+            "[VirtualProgram] Program will not link!",
+            "ASSERTION FAILURE (createMains @ ShaderFactory.cpp:360)",
+        ):
             with self.subTest(log=log):
-                with mock.patch.object(subprocess, "run", return_value=
-                                       subprocess.CompletedProcess(["probe"], 0, stdout=log)):
+                with mock.patch.object(
+                    subprocess,
+                    "run",
+                    return_value=subprocess.CompletedProcess(["probe"], 0, stdout=log),
+                ):
                     with self.assertRaisesRegex(ValueError, "shader/state failure"):
                         sdk.qualification.graphics(["probe"], args, {}, ROOT)
-        with mock.patch.object(subprocess, "run", return_value=
-                               subprocess.CompletedProcess(["probe"], 0, stdout="fps=60")):
+        with mock.patch.object(
+            subprocess,
+            "run",
+            return_value=subprocess.CompletedProcess(["probe"], 0, stdout="fps=60"),
+        ):
             sdk.qualification.graphics(["probe"], args, {}, ROOT)
 
     def test_shutdown_failure_is_not_hidden_by_retry(self):
         args = mock.Mock(seconds=1, repeat=2)
-        with mock.patch.object(subprocess, "run", side_effect=[mock.Mock(returncode=-11, stdout=""),
-                                                              mock.Mock(returncode=0, stdout="")]) as run:
+        with mock.patch.object(
+            subprocess,
+            "run",
+            side_effect=[mock.Mock(returncode=-11, stdout=""), mock.Mock(returncode=0, stdout="")],
+        ) as run:
             with self.assertRaisesRegex(ValueError, "-11"):
                 sdk.qualification.graphics(["probe"], args, {}, ROOT)
             self.assertEqual(run.call_count, 2)
 
     @unittest.skipIf(sdk.NATIVE, "Container identity fixture")
     def test_workspace_identity(self):
-        first = sdk.workspace("maplibre", "sha256:" + "a"*64)
-        self.assertEqual(first, sdk.workspace("maplibre", "sha256:" + "a"*64))
-        self.assertNotEqual(first, sdk.workspace("maplibre", "sha256:" + "b"*64))
-        self.assertNotEqual(first, sdk.workspace("osgearth", "sha256:" + "a"*64))
+        first = sdk.workspace("maplibre", "sha256:" + "a" * 64)
+        self.assertEqual(first, sdk.workspace("maplibre", "sha256:" + "a" * 64))
+        self.assertNotEqual(first, sdk.workspace("maplibre", "sha256:" + "b" * 64))
+        self.assertNotEqual(first, sdk.workspace("osgearth", "sha256:" + "a" * 64))
         self.assertTrue(first.is_relative_to(sdk.ROOT / "work"))
 
     @unittest.skipIf(sdk.NATIVE, "Container ABI fixture")
@@ -300,8 +381,12 @@ class Lifecycle(unittest.TestCase):
             env = dict(os.environ, EARTHFORGE_SDK_ROOT=str(cache), CONTAINER_ENGINE="forbidden")
 
             def invoke(*args, success=True):
-                result = subprocess.run([ROOT / "scripts/setup_native.sh", "--osgearth", *args],
-                                        env=env, text=True, capture_output=True)
+                result = subprocess.run(
+                    [ROOT / "scripts/setup_native.sh", "--osgearth", *args],
+                    env=env,
+                    text=True,
+                    capture_output=True,
+                )
                 self.assertEqual(result.returncode == 0, success, result.stderr)
 
             invoke("--dry-run")
@@ -309,14 +394,26 @@ class Lifecycle(unittest.TestCase):
             (source / "prefix").mkdir(parents=True)
             (source / "prefix/lib").write_text("fixture")
             manifest = source / "manifest.json"
-            (source / "OpenThreads.Config").write_text("#define _OPENTHREADS_ATOMIC_USE_GCC_BUILTINS\n")
-            meta = dict(identity=sdk.sealed_identity("osgearth", source), files=sdk.inventory(source),
-                        abi={"__x86_64__" if sdk.ARCH == "amd64" else "__aarch64__": "1",
-                             "__linux__": "1", "__GLIBC__": "2", "__GLIBC_MINOR__": "39",
-                             "__SIZEOF_POINTER__": "8", "_GLIBCXX_RELEASE": "13",
-                             "_GLIBCXX_USE_CXX11_ABI": "1"}, version="13.3.0", image="sha256:" + "a"*64)
+            (source / "OpenThreads.Config").write_text(
+                "#define _OPENTHREADS_ATOMIC_USE_GCC_BUILTINS\n"
+            )
+            meta = dict(
+                identity=sdk.sealed_identity("osgearth", source),
+                files=sdk.inventory(source),
+                abi={
+                    "__x86_64__" if sdk.ARCH == "amd64" else "__aarch64__": "1",
+                    "__linux__": "1",
+                    "__GLIBC__": "2",
+                    "__GLIBC_MINOR__": "39",
+                    "__SIZEOF_POINTER__": "8",
+                    "_GLIBCXX_RELEASE": "13",
+                    "_GLIBCXX_USE_CXX11_ABI": "1",
+                },
+                version="13.3.0",
+                image="sha256:" + "a" * 64,
+            )
             manifest.write_text(json.dumps(meta))
-            invoke("--import", str(source), "--sha256", "0"*64, success=False)
+            invoke("--import", str(source), "--sha256", "0" * 64, success=False)
             invoke("--import", str(source), "--sha256", sdk.digest(manifest))
             invoke("--verify")
             invoke("--export", str(Path(tmp) / "export"))

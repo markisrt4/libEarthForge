@@ -19,8 +19,10 @@ def discover(root: Path):
     seen = set()
     for path in sorted(root.rglob("earthforge.json")):
         relative = path.relative_to(root)
-        if any(part.startswith(".") or part.endswith((".download", ".artifacts"))
-               for part in relative.parts):
+        if any(
+            part.startswith(".") or part.endswith((".download", ".artifacts"))
+            for part in relative.parts
+        ):
             continue
         if path.is_symlink() or not path.resolve().is_relative_to(root):
             raise ValueError(f"Unsafe scene manifest: {path}")
@@ -35,16 +37,18 @@ def discover(root: Path):
         if identity in seen:
             continue
         seen.add(identity)
-        rows.append({
-            "manifest_id": identity,
-            "root": str(pack),
-            "dataset": config["dataset"],
-            "kind": config["type"],
-            "format": formats.canonical(inputs["output"]["format"]),
-            "bounds_deg": config.get("bounds_deg"),
-            "attribution": config["attribution"],
-            "license": config["license"],
-            "inputs": inputs,
-            "bytes": sum(item["size"] for item in manifest["artifacts"].values()),
-        })
+        rows.append(
+            {
+                "manifest_id": identity,
+                "root": str(pack),
+                "dataset": config["dataset"],
+                "kind": config["type"],
+                "format": formats.canonical(inputs["output"]["format"]),
+                "bounds_deg": config.get("bounds_deg"),
+                "attribution": config["attribution"],
+                "license": config["license"],
+                "inputs": inputs,
+                "bytes": sum(item["size"] for item in manifest["artifacts"].values()),
+            }
+        )
     return sorted(rows, key=lambda row: (row["kind"], row["manifest_id"]))

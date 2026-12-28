@@ -9,8 +9,12 @@ def terrain():
     return {
         "algorithm": 1,
         "config": {
-            "type": "terrain", "provider": "fixture", "revision": "1",
-            "bounds_deg": [0, 0, 1, 1], "spacing_m": 30, "vertical_datum": "WGS84 ellipsoid",
+            "type": "terrain",
+            "provider": "fixture",
+            "revision": "1",
+            "bounds_deg": [0, 0, 1, 1],
+            "spacing_m": 30,
+            "vertical_datum": "WGS84 ellipsoid",
         },
         "sources": [{"name": "sample.tif", "sha256": "a" * 64}],
         "output": {"format": formats.OUTPUTS["terrain"], "crs": "EPSG:4326"},
@@ -28,10 +32,16 @@ def test_legacy_hash_is_separate_from_planning_identity():
     assert len({ids.source, ids.dataset, ids.derivative, original}) == 4
 
 
-@pytest.mark.parametrize("field,value", [
-    ("bounds_deg", [0, 0, 2, 1]), ("spacing_m", 10), ("vertical_datum", "NAVD88"),
-    ("nodata_policy", "mask"), ("crs", "EPSG:3857"),
-])
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("bounds_deg", [0, 0, 2, 1]),
+        ("spacing_m", 10),
+        ("vertical_datum", "NAVD88"),
+        ("nodata_policy", "mask"),
+        ("crs", "EPSG:3857"),
+    ],
+)
 def test_geographic_changes_preserve_source(field, value):
     inputs = terrain()
     before = identities.identify(inputs)
@@ -50,8 +60,11 @@ def test_source_and_conversion_changes():
         changed = identities.identify(inputs)
         assert original.source != changed.source and original.dataset != changed.dataset
         assert original.derivative != changed.derivative
-    for field, value in [("algorithm", 2), ("tool_versions", {"gdal": "3.9"}),
-                         ("format", "different-1")]:
+    for field, value in [
+        ("algorithm", 2),
+        ("tool_versions", {"gdal": "3.9"}),
+        ("format", "different-1"),
+    ]:
         inputs = terrain()
         target = inputs["output"] if field == "format" else inputs
         target[field] = value

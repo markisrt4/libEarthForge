@@ -10,16 +10,19 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
-from .roads import LocalRoadOverlay
-from tools.asset_builder.builder.local_us_terrain import NationalTerrainIndex
 from tools.asset_builder.builder import catalog, map_3d
-from tools.asset_builder.builder.terrain_mesh_sampler import TerrainMeshSampler
 from tools.asset_builder.builder.local_imagery_state import LocalImageryState
 from tools.asset_builder.builder.local_map_tiles_state import LocalMapTile, LocalMapTilesState
+from tools.asset_builder.builder.local_us_terrain import NationalTerrainIndex
+from tools.asset_builder.builder.terrain_mesh_sampler import TerrainMeshSampler
+
+from .roads import LocalRoadOverlay
 
 HERE = Path(__file__).resolve().parent
 SQUARE = HERE.parent / "tools/asset_builder/tests/fixtures/square.geojson"
-EMPTY = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=")
+EMPTY = b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII="
+)
 
 
 def resolve_file(root, relative):
@@ -71,8 +74,16 @@ class Assets:
         for _ in catalog.files(root):
             pass
         inventory = catalog.inventory(root)
-        supported = {"imagery", "imagery-pyramid", "terrain", "vector", "buildings",
-                     "boundaries", "terrain-index", "us-terrain-index"}
+        supported = {
+            "imagery",
+            "imagery-pyramid",
+            "terrain",
+            "vector",
+            "buildings",
+            "boundaries",
+            "terrain-index",
+            "us-terrain-index",
+        }
         if not supported.intersection(inventory.values()):
             raise ValueError("No supported browser layers")
         credit = None
@@ -87,9 +98,11 @@ class Assets:
                 first = self.index.state(next(iter(self.index.rows)))
                 self.reference = first.reference_height_m
                 self.scene["terrain"] = {
-                    "tiles": [], "attribution": self.index.attribution,
+                    "tiles": [],
+                    "attribution": self.index.attribution,
                     "page_url": "/data/terrain-page/{z}/{x}/{y}",
-                    "page_minimum_zoom": 0, "maximum_zoom": 16,
+                    "page_minimum_zoom": 0,
+                    "maximum_zoom": 16,
                     "display_mode": "relative-relief",
                 }
                 continue
@@ -100,8 +113,12 @@ class Assets:
             if kind == "imagery":
                 image = catalog.LocalImageryPack.load(pack)
                 layers = self.scene["imagery_layers"]
-                layers.append(dict(image.state.document(), url=self.register(
-                    f"/data/images/{len(layers)}", image.image)))
+                layers.append(
+                    dict(
+                        image.state.document(),
+                        url=self.register(f"/data/images/{len(layers)}", image.image),
+                    )
+                )
             elif kind == "imagery-pyramid":
                 pyramid = catalog.LocalImageryPyramidPack.load(pack)
                 url = f"/data/imagery-detail/{len(self.pyramids)}/{{z}}/{{x}}/{{y}}"
@@ -125,13 +142,19 @@ class Assets:
                 manifest = catalog.read(path)
                 tiles = []
                 for item in manifest["tiles"]:
-                    tile = LocalMapTile(item["id"], coverage({**manifest, **item}),
-                                        item["buildings_count"], "imagery.jpg" in item["sha256"])
+                    tile = LocalMapTile(
+                        item["id"],
+                        coverage({**manifest, **item}),
+                        item["buildings_count"],
+                        "imagery.jpg" in item["sha256"],
+                    )
                     tiles.append(tile)
                     for name in item["sha256"]:
                         key = f"{tile.tile_id}/{name}"
                         self.register("/data/tiles/" + key, resolve_file(pack, key))
-                self.scene["map_tiles"] = LocalMapTilesState(coverage(manifest), tuple(tiles)).document()
+                self.scene["map_tiles"] = LocalMapTilesState(
+                    coverage(manifest), tuple(tiles)
+                ).document()
             elif kind == "boundaries":
                 layers = self.scene["boundaries"]
                 url = self.register(f"/data/boundaries/{len(layers)}", path)
@@ -144,7 +167,9 @@ class Assets:
         if self.index and url.startswith("/data/terrain-chunk/" + self.index.prefix):
             key = url.removeprefix("/data/terrain-chunk/" + self.index.prefix)
             return "application/json", self.index.chunk(key)
-        address = re.fullmatch(r"/data/(roads|terrain-mesh|terrain-page)/([0-9]{1,2})/([0-9]{1,6})/([0-9]{1,6})", url)
+        address = re.fullmatch(
+            r"/data/(roads|terrain-mesh|terrain-page)/([0-9]{1,2})/([0-9]{1,6})/([0-9]{1,6})", url
+        )
         if address:
             kind, *coords = address.groups()
             if kind == "roads" and self.roads:
@@ -156,7 +181,9 @@ class Assets:
             else:
                 raise KeyError(url)
             return "application/json", json.dumps(data, allow_nan=False).encode()
-        match = re.fullmatch(r"/data/imagery-detail/([0-9]{1,5})/([0-9]{1,2})/([0-9]{1,6})/([0-9]{1,6})", url)
+        match = re.fullmatch(
+            r"/data/imagery-detail/([0-9]{1,5})/([0-9]{1,2})/([0-9]{1,6})/([0-9]{1,6})", url
+        )
         if match:
             index, z, x, y = map(int, match.groups())
             pyramid = self.pyramids[index]
@@ -208,8 +235,9 @@ def main():
         parser.error("Expected a local Build/Cesium directory")
     for path in args.cesium.rglob("*"):
         key = path.relative_to(args.cesium).as_posix()
-        if path.is_file() and (key == "Cesium.js" or key.startswith(
-                ("Assets/", "Widgets/", "Workers/", "ThirdParty/"))):
+        if path.is_file() and (
+            key == "Cesium.js" or key.startswith(("Assets/", "Widgets/", "Workers/", "ThirdParty/"))
+        ):
             assets.register("/cesium/" + key, resolve_file(args.cesium, key))
     if args.reference:
         assets.register("/data/world-reference.png", args.reference.resolve(strict=True))
@@ -218,10 +246,12 @@ def main():
     for pack in args.pack:
         assets.mount(pack)
     if not args.pack:
-        assets.scene["boundaries"].append({
-            "url": assets.register("/data/square.geojson", SQUARE),
-            "attribution": "EarthForge synthetic fixture",
-        })
+        assets.scene["boundaries"].append(
+            {
+                "url": assets.register("/data/square.geojson", SQUARE),
+                "attribution": "EarthForge synthetic fixture",
+            }
+        )
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler(assets)) as server:
         print(f"http://127.0.0.1:{server.server_port}/", flush=True)
         server.serve_forever()

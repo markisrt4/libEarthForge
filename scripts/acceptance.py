@@ -1,7 +1,6 @@
 """Run existing EarthForge acceptance suites without provisioning dependencies."""
 
 import argparse
-from collections import Counter
 import json
 import math
 import platform
@@ -9,8 +8,9 @@ import re
 import shutil
 import subprocess
 import sys
-import time
 import tempfile
+import time
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,7 +35,10 @@ def run_step(name, command, timeout, benchmark=False):
     result = {"name": name, "command": command}
     try:
         completed = subprocess.run(
-            command, cwd=ROOT, timeout=timeout, check=False,
+            command,
+            cwd=ROOT,
+            timeout=timeout,
+            check=False,
             stdout=subprocess.PIPE if benchmark else sys.stderr,
             stderr=subprocess.STDOUT if benchmark else None,
             text=True,
@@ -60,23 +63,38 @@ def run_step(name, command, timeout, benchmark=False):
 
 def offline(build, timeout):
     steps = [
-        ("native", ["ctest", "--test-dir", str(build), "--output-on-failure",
-                    "--no-tests=error"]),
-        ("python", [sys.executable, "-m", "pytest", "-q", "-rs",
-                    "tools/asset_builder/tests", "browser", "tests/test_acceptance.py"]),
+        ("native", ["ctest", "--test-dir", str(build), "--output-on-failure", "--no-tests=error"]),
+        (
+            "python",
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                "-rs",
+                "tools/asset_builder/tests",
+                "browser",
+                "tests/test_acceptance.py",
+            ],
+        ),
     ]
     results = [run_step(name, command, timeout) for name, command in steps]
     if shutil.which("node"):
         files = sorted((ROOT / "browser/js/unit_test").glob("*.js"))
-        results.append(run_step(
-            "javascript",
-            ["node", "--test", "tests/fixtures/locations.test.mjs",
-             *(str(path) for path in files)],
-            timeout,
-        ))
+        results.append(
+            run_step(
+                "javascript",
+                [
+                    "node",
+                    "--test",
+                    "tests/fixtures/locations.test.mjs",
+                    *(str(path) for path in files),
+                ],
+                timeout,
+            )
+        )
     else:
-        results.append({"name": "javascript", "status": "skipped",
-                        "reason": "Node.js unavailable"})
+        results.append({"name": "javascript", "status": "skipped", "reason": "Node.js unavailable"})
     return results
 
 
@@ -94,8 +112,9 @@ def benchmark_metrics(output):
         prefix = ""
         if line.startswith("EarthForge startup "):
             prefix = "startup_"
-        elif in_report and line.startswith(("stage_mean_ms ", "warm_processing ",
-                                              "presentation_interval ")):
+        elif in_report and line.startswith(
+            ("stage_mean_ms ", "warm_processing ", "presentation_interval ")
+        ):
             prefix = line.split()[0] + "_"
         elif in_report and line.startswith("regional "):
             prefix = "regional_"
@@ -124,21 +143,35 @@ def valid_benchmark(metrics):
 
 def rendering(args, build, configured):
     if configured.get(args.backend) is not True:
-        return {"name": "rendering", "status": "failed",
-                "reason": "requested backend not enabled in CMake"}
+        return {
+            "name": "rendering",
+            "status": "failed",
+            "reason": "requested backend not enabled in CMake",
+        }
     viewer = build / "earthforge-viewer"
     command = [
-        str(viewer), "--backend", args.backend, "--benchmark",
-        "--seconds", str(args.seconds), "--width", str(args.width),
-        "--height", str(args.height), "--longitude", str(args.longitude),
-        "--latitude", str(args.latitude), "--zoom", str(args.zoom),
+        str(viewer),
+        "--backend",
+        args.backend,
+        "--benchmark",
+        "--seconds",
+        str(args.seconds),
+        "--width",
+        str(args.width),
+        "--height",
+        str(args.height),
+        "--longitude",
+        str(args.longitude),
+        "--latitude",
+        str(args.latitude),
+        "--zoom",
+        str(args.zoom),
     ]
     if args.scenario:
         command.extend(["--scenario", str(args.scenario.resolve())])
     else:
         command.append("--explore")
-    for option, value in (("--map-pack", args.map_pack),
-                          ("--asset-root", args.asset_root)):
+    for option, value in (("--map-pack", args.map_pack), ("--asset-root", args.asset_root)):
         if value:
             command.extend([option, str(value.resolve())])
     if args.shared_geography:
@@ -156,15 +189,24 @@ def threshold_failures(metrics, args):
     for key, limit, minimum in (
         ("warm_presentation_fps", args.min_fps, True),
         ("warm_processing_p99_ms", args.max_p99_ms, False),
-        ("process_peak_rss_kib", None if args.max_rss_mib is None
-         else args.max_rss_mib * 1024, False),
+        (
+            "process_peak_rss_kib",
+            None if args.max_rss_mib is None else args.max_rss_mib * 1024,
+            False,
+        ),
     ):
         if limit is None:
             continue
         value = metrics.get(key)
         if value is None or (value < limit if minimum else value > limit):
-            failures.append({"metric": key, "actual": value, "limit": limit,
-                             "comparison": "minimum" if minimum else "maximum"})
+            failures.append(
+                {
+                    "metric": key,
+                    "actual": value,
+                    "limit": limit,
+                    "comparison": "minimum" if minimum else "maximum",
+                }
+            )
     return failures
 
 
@@ -172,6 +214,7 @@ def validate_assets(args):
     sys.path.insert(0, str(ROOT / "tools/asset_builder"))
     try:
         from builder.catalog import inventory
+
         assets = {}
         for path in (args.map_pack, args.asset_root):
             if path:
@@ -181,14 +224,17 @@ def validate_assets(args):
                 assets[str(path.resolve())] = {
                     "counts": dict(Counter(found.values())),
                     "hidden_path_count": sum(
-                        any(part.startswith(".") for part in Path(name).parts)
-                        for name in found
+                        any(part.startswith(".") for part in Path(name).parts) for name in found
                     ),
                 }
                 if args.detailed_inventory:
                     assets[str(path.resolve())]["files"] = found
-        return {"name": "assets", "status": "passed", "inventory": assets,
-                "full_check": args.full_asset_check}
+        return {
+            "name": "assets",
+            "status": "passed",
+            "inventory": assets,
+            "full_check": args.full_asset_check,
+        }
     except Exception as error:
         return {"name": "assets", "status": "failed", "reason": str(error)}
 
@@ -196,8 +242,11 @@ def validate_assets(args):
 def revision():
     try:
         return subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True,
-            stderr=subprocess.DEVNULL, timeout=5,
+            ["git", "rev-parse", "HEAD"],
+            cwd=ROOT,
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
         ).strip()
     except (OSError, subprocess.SubprocessError):
         return None
@@ -206,21 +255,38 @@ def revision():
 def audited(args):
     from network_audit import classify
 
-    report = {"schema": 1, "revision": revision(), "profile": args.profile,
-              "network_isolation": "not_verified", "steps": []}
+    report = {
+        "schema": 1,
+        "revision": revision(),
+        "profile": args.profile,
+        "network_isolation": "not_verified",
+        "steps": [],
+    }
     tracer = shutil.which("strace")
     if not tracer:
         report["network_audit"] = {"status": "inconclusive", "reason": "strace unavailable"}
     else:
         with tempfile.TemporaryDirectory(prefix="earthforge-audit-") as directory:
             trace = Path(directory) / "network.trace"
-            command = [tracer, "-f", "-e", "trace=network", "-o", str(trace),
-                       sys.executable, str(Path(__file__).resolve()),
-                       *(arg for arg in sys.argv[1:] if arg not in
-                         ("--audit-network", "--require-no-external-network"))]
+            command = [
+                tracer,
+                "-f",
+                "-e",
+                "trace=network",
+                "-o",
+                str(trace),
+                sys.executable,
+                str(Path(__file__).resolve()),
+                *(
+                    arg
+                    for arg in sys.argv[1:]
+                    if arg not in ("--audit-network", "--require-no-external-network")
+                ),
+            ]
             try:
-                completed = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE,
-                                           text=True, check=False)
+                completed = subprocess.run(
+                    command, cwd=ROOT, stdout=subprocess.PIPE, text=True, check=False
+                )
                 report = json.loads(completed.stdout)
                 report["network_audit"] = classify(trace.read_text())
                 if completed.returncode != 0:
@@ -228,7 +294,10 @@ def audited(args):
             except (OSError, ValueError) as error:
                 report["network_audit"] = {"status": "inconclusive", "reason": str(error)}
                 report["status"] = "failed"
-    if args.require_no_external_network and report["network_audit"]["status"] != "no_external_observed":
+    if (
+        args.require_no_external_network
+        and report["network_audit"]["status"] != "no_external_observed"
+    ):
         report["status"] = "failed"
     report.setdefault("status", "failed")
     report["network_audit"]["enforced"] = False
@@ -280,10 +349,15 @@ def main():
     if args.profile == "rendering":
         if not args.backend:
             parser.error("rendering requires --backend")
-        if not (0 < args.seconds <= 300 and args.seconds < args.timeout and
-                1 <= args.width <= 8192 and 1 <= args.height <= 8192 and
-                -180 <= args.longitude <= 180 and -85 <= args.latitude <= 85 and
-                0 <= args.zoom <= 22):
+        if not (
+            0 < args.seconds <= 300
+            and args.seconds < args.timeout
+            and 1 <= args.width <= 8192
+            and 1 <= args.height <= 8192
+            and -180 <= args.longitude <= 180
+            and -85 <= args.latitude <= 85
+            and 0 <= args.zoom <= 22
+        ):
             parser.error("invalid rendering duration, dimensions or camera")
         if args.scenario and not args.scenario.is_file():
             parser.error("scenario file does not exist")
@@ -297,8 +371,11 @@ def main():
     report = {
         "schema": 1,
         "revision": revision(),
-        "platform": {"system": platform.system(), "machine": platform.machine(),
-                     "python": platform.python_version()},
+        "platform": {
+            "system": platform.system(),
+            "machine": platform.machine(),
+            "python": platform.python_version(),
+        },
         "profile": args.profile,
         "build": str(build) if build else None,
         "network_isolation": "not_verified",
@@ -311,22 +388,38 @@ def main():
         "steps": [],
     }
     if args.require_network_isolation:
-        report["steps"] = [{"name": "network_isolation", "status": "failed",
-                            "reason": "enforced isolation not implemented"}]
+        report["steps"] = [
+            {
+                "name": "network_isolation",
+                "status": "failed",
+                "reason": "enforced isolation not implemented",
+            }
+        ]
     elif args.profile == "browser":
-        report["steps"] = [run_step("browser_http",
-            [sys.executable, "-m", "pytest", "-q", "browser/test_serve.py"],
-            args.timeout)]
+        report["steps"] = [
+            run_step(
+                "browser_http",
+                [sys.executable, "-m", "pytest", "-q", "browser/test_serve.py"],
+                args.timeout,
+            )
+        ]
         report["webgl_verified"] = False
         if args.cesium:
             from browser_acceptance import probe
+
             report["steps"].append(probe(args.cesium, args.pack, args.timeout))
         else:
-            report["steps"].append({"name": "browser_sdk_http", "status": "skipped",
-                                    "reason": "local Cesium SDK not specified"})
+            report["steps"].append(
+                {
+                    "name": "browser_sdk_http",
+                    "status": "skipped",
+                    "reason": "local Cesium SDK not specified",
+                }
+            )
     elif not (build / "CMakeCache.txt").is_file():
-        report["steps"] = [{"name": "configuration", "status": "failed",
-                            "reason": "missing CMakeCache.txt"}]
+        report["steps"] = [
+            {"name": "configuration", "status": "failed", "reason": "missing CMakeCache.txt"}
+        ]
     elif args.profile == "offline":
         report["steps"] = offline(build, args.timeout)
     elif args.profile == "rendering":
@@ -335,8 +428,7 @@ def main():
         if not any(step["status"] == "failed" for step in report["steps"]):
             report["steps"].append(rendering(args, build, report["configured_backends"]))
     failed = any(
-        step["status"] == "failed"
-        or (args.require_all and step["status"] == "skipped")
+        step["status"] == "failed" or (args.require_all and step["status"] == "skipped")
         for step in report["steps"]
     )
     report["status"] = "failed" if failed else "passed"

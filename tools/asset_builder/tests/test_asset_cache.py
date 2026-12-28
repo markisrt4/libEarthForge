@@ -34,7 +34,7 @@ def test_read_only_plan_and_explicit_cleanup(tmp_path, monkeypatch):
     assert not root.exists()
     cli("generate", SPEC, published, "--use-cache")
     before = snapshot(tmp_path)
-    row, = cli(*args)["required"]
+    (row,) = cli(*args)["required"]
     assert row["status"] == "reusable"
     assert row["installed"]["manifest_id"] == dry["id"]
     assert before == snapshot(tmp_path)
@@ -139,7 +139,7 @@ def test_resume_verified_work(tmp_path):
             cache.materialize(store, "dataset", key, stop, resume=True)
         assert cache.lookup(store, "dataset", key) is None
         cache.materialize(store, "dataset", key, resume, resume=True)
-    row, = cache.inventory(tmp_path, verify=True)["entries"]
+    (row,) = cache.inventory(tmp_path, verify=True)["entries"]
     assert row["layer"] == "dataset" and row["files"] == 2
 
 
@@ -147,8 +147,10 @@ def test_processing_keys_and_legacy_ids():
     inputs, _ = generate.plan(SPEC)
     previous = catalog.identity(inputs)
     keys = cached_generation._keys(inputs)
-    for changed in (inputs | {"algorithm": 2},
-                    inputs | {"config": inputs["config"] | {"resolution_m": 50}}):
+    for changed in (
+        inputs | {"algorithm": 2},
+        inputs | {"config": inputs["config"] | {"resolution_m": 50}},
+    ):
         other = cached_generation._keys(changed)
         assert all(keys[k] != other[k] for k in keys)
         assert cached_generation._source_key(inputs) == cached_generation._source_key(changed)
@@ -185,10 +187,19 @@ def test_crop_receipts_reused_across_processing_changes(tmp_path, monkeypatch):
         return [tile], [{"date": "2025-01-01", "receipt": receipt}]
 
     monkeypatch.setattr(static_region_sources, "acquire", acquire)
-    spec = {"type": "imagery", "provider": "usda-naip", "revision": "1",
-            "bounds_deg": [0, 0, 1, 1], "crop_pixels": 256}
-    inputs = {"config": spec, "output": {"format": "earthforge-imagery-pyramid-1"},
-              "sources": [], "algorithm": 1}
+    spec = {
+        "type": "imagery",
+        "provider": "usda-naip",
+        "revision": "1",
+        "bounds_deg": [0, 0, 1, 1],
+        "crop_pixels": 256,
+    }
+    inputs = {
+        "config": spec,
+        "output": {"format": "earthforge-imagery-pyramid-1"},
+        "sources": [],
+        "algorithm": 1,
+    }
     with cache.locked(tmp_path, write=True) as store:
         first, paths = cached_generation._sources(store, inputs, [], 1)
         spec["maximum_zoom"] = 10
@@ -202,20 +213,36 @@ def test_crop_receipts_reused_across_processing_changes(tmp_path, monkeypatch):
 
 def test_existing_legacy_manifest_is_never_rekeyed(tmp_path, imagery_pack):
     spec = tmp_path / "imagery.json"
-    catalog.write(spec, {
-        "type": "imagery", "dataset": "fixture", "provider": "usgs-naip-export",
-        "revision": "1", "bounds_deg": [0.125, 0.25, 0.5, 0.75], "image_size": [64, 64],
-        "license": "CC0", "attribution": "Test",
-    })
+    catalog.write(
+        spec,
+        {
+            "type": "imagery",
+            "dataset": "fixture",
+            "provider": "usgs-naip-export",
+            "revision": "1",
+            "bounds_deg": [0.125, 0.25, 0.5, 0.75],
+            "image_size": [64, 64],
+            "license": "CC0",
+            "attribution": "Test",
+        },
+    )
     inputs, _ = generate.plan(spec)
     inputs["output"]["format"] = "orc-imagery-1"
     manifest = imagery_pack / "earthforge.json"
-    catalog.write(manifest, {"schema": 1, "inputs": inputs, "id": catalog.identity(inputs),
-                             "artifacts": catalog.artifacts(imagery_pack)})
+    catalog.write(
+        manifest,
+        {
+            "schema": 1,
+            "inputs": inputs,
+            "id": catalog.identity(inputs),
+            "artifacts": catalog.artifacts(imagery_pack),
+        },
+    )
     before = manifest.read_bytes()
     root = tmp_path / "cache"
     cli("generate", spec, imagery_pack, "--cache", root)
-    row, = cli("plan", spec, "--backend", "osgearth", "--installed", imagery_pack,
-               "--cache", root)["required"]
+    (row,) = cli(
+        "plan", spec, "--backend", "osgearth", "--installed", imagery_pack, "--cache", root
+    )["required"]
     assert row["installed"]["manifest_id"] == catalog.identity(inputs)
     assert manifest.read_bytes() == before and not root.exists()

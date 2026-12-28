@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
 """Interactive XInput2 qualification; requires Tk and an XInput2-enabled EarthForge."""
+
 import argparse
-from collections import Counter
 import math
 import tkinter as tk
+from collections import Counter
 
 import earthforge as ef
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--seconds", type=int, default=0,
-                        help="Automatically exit after this many seconds (0: manual)")
+    parser.add_argument(
+        "--seconds",
+        type=int,
+        default=0,
+        help="Automatically exit after this many seconds (0: manual)",
+    )
     args = parser.parse_args()
     if args.seconds < 0:
         parser.error("--seconds must be nonnegative")
@@ -22,8 +27,9 @@ def main() -> None:
     root.geometry("700x500")
     canvas = tk.Canvas(root, bg="#182230")
     canvas.pack(fill="both", expand=True)
-    label = canvas.create_text(350, 220, fill="white", font=("Sans", 16),
-                               text="Perform pan, pinch, rotation and tilt")
+    label = canvas.create_text(
+        350, 220, fill="white", font=("Sans", 16), text="Perform pan, pinch, rotation and tilt"
+    )
     root.update()
     source = ef.XInput2TouchSource(canvas.winfo_id())
     recognizer = ef.GestureRecognizer()
@@ -43,21 +49,29 @@ def main() -> None:
             counts[str(event.phase)] += 1
             delta = recognizer.update(event)
             peak = max(peak, recognizer.contact_count())
-            values = (delta.right, delta.up, delta.zoom,
-                      math.degrees(delta.rotation), math.degrees(delta.pitch))
+            values = (
+                delta.right,
+                delta.up,
+                delta.zoom,
+                math.degrees(delta.rotation),
+                math.degrees(delta.pitch),
+            )
             for i, value in enumerate(values):
                 totals[i] += abs(value)
         canvas.coords(label, canvas.winfo_width() / 2, canvas.winfo_height() / 2)
-        canvas.itemconfigure(label, text=(
-            f"Contacts: {recognizer.contact_count()}\n"
-            f"Peak contacts: {peak}\n\n"
-            f"Pan: {totals[0]:.1f}, {totals[1]:.1f}\n"
-            f"Zoom: {totals[2]:.3f}\n"
-            f"Rotation: {totals[3]:.1f} degrees\n"
-            f"Tilt: {totals[4]:.1f} degrees\n"
-            f"Tk mouse events: {counts['Tk mouse']}\n\n"
-            "Escape to finish"
-        ))
+        canvas.itemconfigure(
+            label,
+            text=(
+                f"Contacts: {recognizer.contact_count()}\n"
+                f"Peak contacts: {peak}\n\n"
+                f"Pan: {totals[0]:.1f}, {totals[1]:.1f}\n"
+                f"Zoom: {totals[2]:.3f}\n"
+                f"Rotation: {totals[3]:.1f} degrees\n"
+                f"Tilt: {totals[4]:.1f} degrees\n"
+                f"Tk mouse events: {counts['Tk mouse']}\n\n"
+                "Escape to finish"
+            ),
+        )
         root.after(16, poll)
 
     root.protocol("WM_DELETE_WINDOW", root.quit)

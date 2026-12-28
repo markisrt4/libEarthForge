@@ -72,7 +72,10 @@ def _files(data):
     files = catalog.artifacts(data)
     manifest = data / "earthforge.json"
     if manifest.is_file():
-        files[manifest.name] = {"size": manifest.stat().st_size, "sha256": validate.sha256(manifest)}
+        files[manifest.name] = {
+            "size": manifest.stat().st_size,
+            "sha256": validate.sha256(manifest),
+        }
     return files
 
 
@@ -82,8 +85,11 @@ def _receipt(path, *, verify):
         raise ValueError(f"Missing cache receipt: {path.name}")
     record = catalog.read(receipt)
     digest = record.pop("digest")
-    if (record["schema"] != 1 or path.name != f"{record['layer']}-{record['key']}"
-            or digest != catalog.identity(record)):
+    if (
+        record["schema"] != 1
+        or path.name != f"{record['layer']}-{record['key']}"
+        or digest != catalog.identity(record)
+    ):
         raise ValueError(f"Invalid cache receipt: {path.name}")
     data = _directory(path / "data")
     if verify and (not data.is_dir() or _files(data) != record["files"]):
@@ -142,8 +148,14 @@ def inventory(root, *, verify=False):
             if layer not in LAYERS or not re.fullmatch("[0-9a-f]{64}", key):
                 continue
             record = _receipt(entry(store, layer, key), verify=verify)
-            rows.append({"layer": layer, "key": key, "files": len(record["files"]),
-                         "bytes": sum(f["size"] for f in record["files"].values())})
+            rows.append(
+                {
+                    "layer": layer,
+                    "key": key,
+                    "files": len(record["files"]),
+                    "bytes": sum(f["size"] for f in record["files"].values()),
+                }
+            )
     return {"entries": rows, "bytes": sum(r["bytes"] for r in rows), "verified": verify}
 
 
@@ -157,7 +169,9 @@ def clean(root, layer, key):
             raise ValueError("Unexpected cache entry contents")
         # Corrupt payloads may be removed, but never unrelated or linked files.
         for item in data.rglob("*"):
-            if item.is_symlink() or (not item.is_dir() and str(item.relative_to(data)) not in record["files"]):
+            if item.is_symlink() or (
+                not item.is_dir() and str(item.relative_to(data)) not in record["files"]
+            ):
                 raise ValueError("Unmanaged cache content")
         with tempfile.TemporaryDirectory(dir=store, prefix=".clean-") as tmp:
             path.rename(Path(tmp) / "removed")

@@ -10,8 +10,8 @@ from contextlib import closing
 
 from tools.asset_builder.builder.inspect_mvt import inspect_tile
 from tools.asset_builder.builder.validate import _decode_packed_varints, _decode_zigzag32
-from .road_state import GeoPoint
-from .road_state import PlaceOverlayLabel, RoadOverlayLine, RoadOverlayState
+
+from .road_state import GeoPoint, PlaceOverlayLabel, RoadOverlayLine, RoadOverlayState
 
 KINDS = {
     "motorway",

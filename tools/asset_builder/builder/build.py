@@ -107,9 +107,7 @@ def _refresh_pbf(region: Region, root: Path) -> Path:
             Request(region.pbf_url + ".md5", headers={"User-Agent": "EarthForge/1.0"}),
             timeout=30,
         ) as response:
-            expected = (
-                response.read().decode("utf-8", errors="replace").split()[0].lower()
-            )
+            expected = response.read().decode("utf-8", errors="replace").split()[0].lower()
     except (IndexError, OSError) as exc:
         raise BuildError(f"Cannot verify {region.id}") from exc
     if not re.fullmatch("[0-9a-f]{32}", expected):
@@ -202,9 +200,7 @@ def _build_vector_tiles(
 
 
 def _national_freeway_archive() -> Path:
-    archive = (
-        CACHE_ROOT / "census" / f"tl_{CENSUS_PRIMARY_ROADS_VINTAGE}_us_primaryroads.zip"
-    )
+    archive = CACHE_ROOT / "census" / f"tl_{CENSUS_PRIMARY_ROADS_VINTAGE}_us_primaryroads.zip"
     _download(CENSUS_PRIMARY_ROADS_URL, archive)
     return archive
 

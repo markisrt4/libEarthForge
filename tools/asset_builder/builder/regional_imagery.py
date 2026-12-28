@@ -54,9 +54,9 @@ def download(destination, *, bounds, title, cache_directory, image_size=(2048, 1
     if destination.exists():
         LocalImageryPack.load(destination)
         existing = json.loads((destination / "manifest.json").read_text())
-        if (existing["width"], existing["height"]) != image_size or existing[
-            "bounds_deg"
-        ] != list(bounds):
+        if (existing["width"], existing["height"]) != image_size or existing["bounds_deg"] != list(
+            bounds
+        ):
             raise ValueError(
                 "Existing build has different dimensions or coverage; choose a new output directory"
             )
@@ -102,15 +102,11 @@ def download(destination, *, bounds, title, cache_directory, image_size=(2048, 1
                         len(manifest["bounds_deg"]) != 4
                         or any(
                             abs(a - b) > 0.000001
-                            for a, b in zip(
-                                manifest["bounds_deg"], tile_bounds, strict=True
-                            )
+                            for a, b in zip(manifest["bounds_deg"], tile_bounds, strict=True)
                         )
                         or (manifest["width"], manifest["height"]) != tile_size
                     ):
-                        raise ValueError(
-                            "Resume tile does not match the requested overview"
-                        )
+                        raise ValueError("Resume tile does not match the requested overview")
                 try:
                     download_image(
                         tile,
@@ -130,12 +126,8 @@ def download(destination, *, bounds, title, cache_directory, image_size=(2048, 1
                         prepared = Path(temporary) / "tile"
                         prepared.mkdir()
                         (prepared / "no-coverage.json").write_text(json.dumps(gap))
-                        (prepared / "source-service.json").write_text(
-                            json.dumps(error.metadata)
-                        )
-                        (prepared / "source-catalog.json").write_text(
-                            json.dumps(error.catalog)
-                        )
+                        (prepared / "source-service.json").write_text(json.dumps(error.metadata))
+                        (prepared / "source-catalog.json").write_text(json.dumps(error.catalog))
                         prepared.rename(tile)
                     gaps.append(gap)
                     print(
@@ -159,14 +151,10 @@ def download(destination, *, bounds, title, cache_directory, image_size=(2048, 1
                     has_nodata = has_nodata or alpha.getextrema()[0] == 0
                     rgba = rgb.convert("RGBA")
                     rgba.putalpha(alpha)
-                    overview.paste(
-                        rgba, (column * tile_size[0], row * tile_size[1]), rgba
-                    )
+                    overview.paste(rgba, (column * tile_size[0], row * tile_size[1]), rgba)
                 manifests.append(manifest)
         if not manifests:
-            raise ValueError(
-                "No supported NAIP imagery anywhere in the selected region"
-            )
+            raise ValueError("No supported NAIP imagery anywhere in the selected region")
         alpha_histogram = overview.getchannel("A").histogram()
         visible_fraction = (image_size[0] * image_size[1] - alpha_histogram[0]) / (
             image_size[0] * image_size[1]
@@ -181,19 +169,13 @@ def download(destination, *, bounds, title, cache_directory, image_size=(2048, 1
             flush=True,
         )
         destination.parent.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(
-            dir=destination.parent, prefix=".overview-"
-        ) as temporary:
+        with TemporaryDirectory(dir=destination.parent, prefix=".overview-") as temporary:
             prepared = Path(temporary) / "pack"
             prepared.mkdir()
             transparent = bool(gaps) or has_nodata
             output = prepared / ("imagery.webp" if transparent else "imagery.jpg")
             _save_overview(overview, output, transparent=transparent)
-            records = [
-                record
-                for manifest in manifests
-                for record in manifest["source_records"]
-            ]
+            records = [record for manifest in manifests for record in manifest["source_records"]]
             attribution = " · ".join(
                 dict.fromkeys(manifest["attribution"] for manifest in manifests)
             )

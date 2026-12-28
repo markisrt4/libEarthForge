@@ -113,10 +113,7 @@ def build_pack(root, preset, regions, *, adaptive=True, rows=16, columns=16):
     west, south, east, north = bounds
     regional = len(regions) > 1
     envelope = tuple(
-        fn(axis)
-        for fn, axis in zip(
-            (min, min, max, max), zip(*(v[1] for v in regions.values()))
-        )
+        fn(axis) for fn, axis in zip((min, min, max, max), zip(*(v[1] for v in regions.values())))
     )
     buckets = {(row, col): {} for row in range(rows) for col in range(columns)}
     height_counts = {key: 0 for key in ("osm-height", "levels-estimate", "placeholder")}
@@ -183,9 +180,7 @@ def build_pack(root, preset, regions, *, adaptive=True, rows=16, columns=16):
                     if not line.strip():
                         continue
                     feature = json.loads(line.lstrip("\x1e"))
-                    buildings = normalize_components(
-                        feature, envelope if regional else bounds
-                    )
+                    buildings = normalize_components(feature, envelope if regional else bounds)
                     if not buildings:
                         skipped += 1
                         continue
@@ -200,9 +195,7 @@ def build_pack(root, preset, regions, *, adaptive=True, rows=16, columns=16):
                         lat = math.degrees(sum(p[1] for p in ring) / len(ring))
                         col = max(
                             0,
-                            min(
-                                columns - 1, int((lon - west) / (east - west) * columns)
-                            ),
+                            min(columns - 1, int((lon - west) / (east - west) * columns)),
                         )
                         row = max(
                             0,
@@ -227,8 +220,7 @@ def build_pack(root, preset, regions, *, adaptive=True, rows=16, columns=16):
             for identity, building in list(bucket.items()):
                 parents = candidates.get(identity.rsplit("#", 1)[0], ())
                 if any(
-                    ring_identity(parent["ring_rad"])
-                    == ring_identity(building["ring_rad"])
+                    ring_identity(parent["ring_rad"]) == ring_identity(building["ring_rad"])
                     and parent.get("is_part", False) == building.get("is_part", False)
                     and (
                         parent["height_source"] != "placeholder"
@@ -249,9 +241,7 @@ def build_pack(root, preset, regions, *, adaptive=True, rows=16, columns=16):
                     if regional_owner(building, regions) != preset:
                         del bucket[identity]
         part_outlines = sum(
-            bool(b.get("outline_only"))
-            for cell in buckets.values()
-            for b in cell.values()
+            bool(b.get("outline_only")) for cell in buckets.values() for b in cell.values()
         )
         if not any(buckets.values()):
             raise ValueError(
@@ -291,9 +281,7 @@ def build_pack(root, preset, regions, *, adaptive=True, rows=16, columns=16):
             "height_counts": height_counts,
             "grid": [rows, columns],
             "part_components": sum(
-                bool(b.get("is_part"))
-                for cell in buckets.values()
-                for b in cell.values()
+                bool(b.get("is_part")) for cell in buckets.values() for b in cell.values()
             ),
             "outlines_with_parts": part_outlines,
             "relation_components": sum(
@@ -306,14 +294,10 @@ def build_pack(root, preset, regions, *, adaptive=True, rows=16, columns=16):
             if regional
             else "selected coverage",
             "courtyard_components": sum(
-                bool(b.get("holes_rad"))
-                for cell in buckets.values()
-                for b in cell.values()
+                bool(b.get("holes_rad")) for cell in buckets.values() for b in cell.values()
             ),
             "duplicate_member_ways_removed": duplicates,
-            "sources": [
-                {"file": source.name, "sha256": digest(source)} for source in sources
-            ],
+            "sources": [{"file": source.name, "sha256": digest(source)} for source in sources],
         }
         (pack / "manifest.json").write_text(json.dumps(manifest, indent=2))
         validate_pack(pack)
@@ -360,11 +344,7 @@ def validate_pack(directory):
         for name, expected in tile["sha256"].items():
             file = (root / key / name).resolve()
             limit = (20 if name == "imagery.jpg" else 10) * 1024 * 1024
-            if (
-                not file.is_relative_to(root)
-                or not file.is_file()
-                or file.stat().st_size > limit
-            ):
+            if not file.is_relative_to(root) or not file.is_file() or file.stat().st_size > limit:
                 raise ValueError("3D asset outside pack, missing or oversized")
             actual = digest(file)
             if actual != expected:

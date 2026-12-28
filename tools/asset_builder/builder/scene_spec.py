@@ -7,13 +7,16 @@ KINDS = ("terrain", "imagery", "boundaries", "vector", "roads", "buildings", "en
 
 
 def _number(value, minimum, maximum):
-    return (type(value) in (int, float) and math.isfinite(value)
-            and minimum <= value <= maximum)
+    return type(value) in (int, float) and math.isfinite(value) and minimum <= value <= maximum
 
 
 def validate_spec(document):
     """Validate JSON scene intent without modifying it or resolving datasets."""
-    if not isinstance(document, dict) or type(document.get("schema")) is not int or document["schema"] != 1:
+    if (
+        not isinstance(document, dict)
+        or type(document.get("schema")) is not int
+        or document["schema"] != 1
+    ):
         raise ValueError("Expected scene schema 1")
     if set(document) - {"schema", "surface", "camera", "budget_mib", "layers"}:
         raise ValueError("Unknown scene field")
@@ -22,8 +25,7 @@ def validate_spec(document):
     camera = document.get("camera", {})
     if not isinstance(camera, dict) or set(camera) - {"latitude", "longitude", "zoom"}:
         raise ValueError("Invalid scene camera")
-    for key, limits in {"latitude": (-90, 90), "longitude": (-180, 180),
-                        "zoom": (0, 22)}.items():
+    for key, limits in {"latitude": (-90, 90), "longitude": (-180, 180), "zoom": (0, 22)}.items():
         if key in camera and not _number(camera[key], *limits):
             raise ValueError(f"Invalid camera {key}")
     if not _number(document.get("budget_mib", 256), 1, 2**31):
@@ -34,7 +36,12 @@ def validate_spec(document):
     seen = set()
     for layer in layers:
         if not isinstance(layer, dict) or set(layer) - {
-            "id", "kind", "manifest_id", "visible", "required", "opacity"
+            "id",
+            "kind",
+            "manifest_id",
+            "visible",
+            "required",
+            "opacity",
         }:
             raise ValueError("Invalid scene layer")
         name = layer.get("id")

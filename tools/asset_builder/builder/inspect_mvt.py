@@ -185,9 +185,7 @@ def survey_invalid_tiles(
     )
     params = (zoom,) if zoom is not None else ()
 
-    with sqlite3.connect(
-        Path(mbtiles).resolve().as_uri() + "?mode=ro&immutable=1", uri=True
-    ) as db:
+    with sqlite3.connect(Path(mbtiles).resolve().as_uri() + "?mode=ro&immutable=1", uri=True) as db:
         for z, x, tms_y, blob in db.execute(query, params):
             checked_tiles += 1
             xyz_y = (1 << z) - 1 - tms_y
@@ -291,10 +289,7 @@ def main() -> int:
     for feature in inspect_tile(row[0]):
         if args.layer is not None and feature["layer"] != args.layer:
             continue
-        if (
-            args.feature_index is not None
-            and feature["feature_index"] != args.feature_index
-        ):
+        if args.feature_index is not None and feature["feature_index"] != args.feature_index:
             continue
         found += 1
         print(

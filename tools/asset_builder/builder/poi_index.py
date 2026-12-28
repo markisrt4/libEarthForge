@@ -82,18 +82,12 @@ def _decode_geojsonseq_record(line: str) -> dict:
 
 
 def _tags(feature: dict) -> dict[str, str]:
-    return {
-        str(k): str(v)
-        for k, v in (feature.get("properties") or {}).items()
-        if v is not None
-    }
+    return {str(k): str(v) for k, v in (feature.get("properties") or {}).items() if v is not None}
 
 
 def _osm_id(tags: dict[str, str]) -> str | None:
     osm_id = tags.get("@id", tags.get("id"))
-    return (
-        f"osm:{tags.get('@type', tags.get('type', 'osm'))}:{osm_id}" if osm_id else None
-    )
+    return f"osm:{tags.get('@type', tags.get('type', 'osm'))}:{osm_id}" if osm_id else None
 
 
 def _representative_point(feature: dict) -> tuple[float, float] | None:
@@ -134,8 +128,7 @@ def _insert_point_feature(connection: sqlite3.Connection, feature: dict) -> None
                 source_class,
                 source_subclass,
                 transit_mode,
-                valid_website(tags.get("website"))
-                or valid_website(tags.get("contact:website")),
+                valid_website(tags.get("website")) or valid_website(tags.get("contact:website")),
                 tags.get("brand:wikidata"),
                 tags.get("operator"),
             ),
@@ -258,9 +251,7 @@ def build_search_index(source_pbf: Path, destination: Path) -> dict[str, int]:
         _consume(_export(source_pbf, "linestring"), connection, _insert_street_feature)
         connection.commit()
         counts = {
-            table: int(
-                connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-            )
+            table: int(connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
             for table in ("poi", "address", "street", "place")
         }
     except Exception:

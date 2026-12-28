@@ -26,10 +26,7 @@ class LocalTerrainState:
             raise ValueError("Terrain sample count does not match dimensions")
         if not all(math.isfinite(v) and -500 <= v <= 9000 for v in self.heights_m):
             raise ValueError("Terrain contains invalid or missing elevations")
-        if (
-            not math.isfinite(self.reference_height_m)
-            or not self.vertical_datum.strip()
-        ):
+        if not math.isfinite(self.reference_height_m) or not self.vertical_datum.strip():
             raise ValueError("Terrain requires a reference height and source datum")
         if type(self.detail_level) is not int or not 0 <= self.detail_level <= 8:
             raise ValueError("Terrain detail level must be between 0 and 8")
@@ -71,9 +68,7 @@ class LocalTerrainMosaicState:
     def document(self) -> dict[str, object]:
         lowest_detail = min(tile.detail_level for tile in self.tiles)
         baseline = [
-            tile.reference_height_m
-            for tile in self.tiles
-            if tile.detail_level == lowest_detail
+            tile.reference_height_m for tile in self.tiles if tile.detail_level == lowest_detail
         ]
         reference = sum(baseline) / len(baseline)
         tiles = []
@@ -166,10 +161,7 @@ class LocalPagedTerrainState(LocalTerrainCatalogState):
     page_minimum_zoom: int = 12
 
     def __post_init__(self) -> None:
-        if (
-            type(self.page_minimum_zoom) is not int
-            or not 0 <= self.page_minimum_zoom <= 18
-        ):
+        if type(self.page_minimum_zoom) is not int or not 0 <= self.page_minimum_zoom <= 18:
             raise ValueError("Invalid terrain page minimum zoom")
         if self.tiles:
             super(LocalPagedTerrainState, self).__post_init__()

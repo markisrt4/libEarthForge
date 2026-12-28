@@ -14,8 +14,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def probe(cesium, packs, timeout):
-    command = [sys.executable, "-m", "browser.serve", "--cesium",
-               str(cesium.resolve()), "--port", "0"]
+    command = [
+        sys.executable,
+        "-m",
+        "browser.serve",
+        "--cesium",
+        str(cesium.resolve()),
+        "--port",
+        "0",
+    ]
     for pack in packs:
         command.extend(["--pack", str(pack.resolve())])
     result = {"name": "browser_sdk_http", "command": command}
@@ -27,8 +34,7 @@ def probe(cesium, packs, timeout):
             process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=log)
             while True:
                 log.seek(0)
-                match = re.search(rb"^http://127\.0\.0\.1:([0-9]+)/\s*$",
-                                  log.read(), re.MULTILINE)
+                match = re.search(rb"^http://127\.0\.0\.1:([0-9]+)/\s*$", log.read(), re.MULTILINE)
                 if match:
                     base = "http://127.0.0.1:" + match[1].decode()
                     break
@@ -66,8 +72,9 @@ def probe(cesium, packs, timeout):
             except urllib.error.HTTPError as error:
                 if error.code != 404:
                     raise
-            result.update(status="passed", boundary_layers=len(scene["boundaries"]),
-                          webgl_verified=False)
+            result.update(
+                status="passed", boundary_layers=len(scene["boundaries"]), webgl_verified=False
+            )
         except Exception as error:
             result.update(status="failed", reason=str(error))
         finally:

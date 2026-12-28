@@ -14,9 +14,25 @@ class Identities:
 
 # Sampling and coverage affect geographic equivalence even when source bytes match.
 _GEOGRAPHY = (
-    "type", "bounds_deg", "coverage", "polygon", "crs", "resolution", "resolution_m",
-    "spacing_m", "levels", "minimum_zoom", "maximum_zoom", "image_size", "tile_size",
-    "vertical_datum", "units", "nodata", "no_data", "nodata_policy", "no_data_policy",
+    "type",
+    "bounds_deg",
+    "coverage",
+    "polygon",
+    "crs",
+    "resolution",
+    "resolution_m",
+    "spacing_m",
+    "levels",
+    "minimum_zoom",
+    "maximum_zoom",
+    "image_size",
+    "tile_size",
+    "vertical_datum",
+    "units",
+    "nodata",
+    "no_data",
+    "nodata_policy",
+    "no_data_policy",
 )
 
 

@@ -60,9 +60,7 @@ def test_parent_and_child_meshes_use_identical_heights_at_shared_points():
     # Child NW quadrant: even child samples coincide with parent samples.
     for row in range(17):
         for col in range(17):
-            assert child[(row * 2) * 33 + col * 2] == pytest.approx(
-                parent[row * 33 + col]
-            )
+            assert child[(row * 2) * 33 + col * 2] == pytest.approx(parent[row * 33 + col])
     assert parent[16 * 33 + 16] == 420
 
 
@@ -75,9 +73,7 @@ def test_height_field_has_no_drop_to_zero_when_detail_coverage_ends():
     )
     assert engine.value(0, 0) == 420
     assert engine.value(0.1, 0) == pytest.approx(300)
-    assert engine.value(0.1 - 1e-9, 0) == pytest.approx(
-        engine.value(0.1 + 1e-9, 0), abs=0.001
-    )
+    assert engine.value(0.1 - 1e-9, 0) == pytest.approx(engine.value(0.1 + 1e-9, 0), abs=0.001)
     assert engine.value(0.11, 0) == pytest.approx(180)
     assert len(engine.cache) <= 32
 

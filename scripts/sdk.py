@@ -1,35 +1,53 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Content-checked Forge SDK directories. No package management on the host."""
+
 import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-LOCK = dict(line.split("=", 1) for line in (REPO / "dependencies.env").read_text().splitlines()
-            if line and not line.startswith("#"))
-LAYOUT = {"openscenegraph": ["prefix"], "maplibre": ["source", "lib"], "osgearth": ["prefix"], "cesium": ["prefix", "deps"]}
+LOCK = dict(
+    line.split("=", 1)
+    for line in (REPO / "dependencies.env").read_text().splitlines()
+    if line and not line.startswith("#")
+)
+LAYOUT = {
+    "openscenegraph": ["prefix"],
+    "maplibre": ["source", "lib"],
+    "osgearth": ["prefix"],
+    "cesium": ["prefix", "deps"],
+}
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(REPO / "scripts/sdk"))
-from host import ARCH, TERMUX, CC, CXX, query, report, resources, select_cpu_profile, arm64_lse_available
 import globe
 import qualification
+from host import (
+    ARCH,
+    CC,
+    CXX,
+    TERMUX,
+    arm64_lse_available,
+    query,
+    report,
+    resources,
+    select_cpu_profile,
+)
+
 ROOT = Path(os.environ.get("EARTHFORGE_SDK_ROOT") or REPO / ".sdk").resolve()
 IMAGE = "development/containers/native/Containerfile"
 
 
-
 def compiler_version(compiler="clang++"):
     return subprocess.check_output([compiler, "--version"], text=True).splitlines()[0]
-
 
 
 def digest(path):
@@ -54,9 +72,18 @@ CONTAINER_V1 = {
 
 
 def container_v1(name):
-    return dict(schema=1, backend=name, revision=LOCK[name.upper() + "_REV"], arch=ARCH,
-                base=LOCK["NATIVE_BASE"], snapshot=LOCK["NATIVE_SNAPSHOT"], recipe=CONTAINER_V1[name],
-                compiler="gcc-" + LOCK["NATIVE_GCC"], standard="c++20", system="linux")
+    return dict(
+        schema=1,
+        backend=name,
+        revision=LOCK[name.upper() + "_REV"],
+        arch=ARCH,
+        base=LOCK["NATIVE_BASE"],
+        snapshot=LOCK["NATIVE_SNAPSHOT"],
+        recipe=CONTAINER_V1[name],
+        compiler="gcc-" + LOCK["NATIVE_GCC"],
+        standard="c++20",
+        system="linux",
+    )
 
 
 def publish_receipt(receipt, expected):
@@ -88,8 +115,13 @@ def osg_dependency():
 def identity(name):
     if TERMUX and name == "cesium":
         raise ValueError("Cesium requires the Linux vcpkg toolchain")
-    meta = dict(schema=2, backend=name, revision=LOCK[name.upper() + "_REV"], arch=ARCH,
-                system="android" if TERMUX else "linux")
+    meta = dict(
+        schema=2,
+        backend=name,
+        revision=LOCK[name.upper() + "_REV"],
+        arch=ARCH,
+        system="android" if TERMUX else "linux",
+    )
     if CPU_PROFILE != "portable":
         select_cpu_profile(CPU_PROFILE)
         if name not in globe.UPSTREAM or not native(name):
@@ -101,8 +133,8 @@ def identity(name):
             # Normalize only the osgEarth-only dispatch to its previously reviewed form.
             # All other shared builder changes still invalidate the OSG identity.
             source = recipe_path.read_bytes()
-            dispatch = "    if name == \"osgearth\":\n        from globe_osgearth import prepare_patch\n        prepare_patch(src, git, modified)\n        return\n".encode()
-            previous = "    if name == \"osgearth\":\n        if modified:\n            raise ValueError(\"Modified osgEarth sources\")\n        return\n".encode()
+            dispatch = '    if name == "osgearth":\n        from globe_osgearth import prepare_patch\n        prepare_patch(src, git, modified)\n        return\n'.encode()
+            previous = '    if name == "osgearth":\n        if modified:\n            raise ValueError("Modified osgEarth sources")\n        return\n'.encode()
             if source.count(dispatch) != 1:
                 raise ValueError("Unexpected osgEarth patch dispatch")
             meta["cpu_recipe"] = hashlib.sha256(source.replace(dispatch, previous)).hexdigest()
@@ -110,9 +142,13 @@ def identity(name):
             meta["cpu_recipe"] = digest(recipe_path)
     if native(name):
         compiler = "clang++" if TERMUX and name == "maplibre" else CXX
-        meta.update(compiler=compiler_version(compiler), abi=abi(compiler), configuration="Release",
-                    standard="c++17" if name in globe.UPSTREAM else "upstream",
-                    flags={k: os.getenv(k, "") for k in ("CFLAGS", "CXXFLAGS", "LDFLAGS")})
+        meta.update(
+            compiler=compiler_version(compiler),
+            abi=abi(compiler),
+            configuration="Release",
+            standard="c++17" if name in globe.UPSTREAM else "upstream",
+            flags={k: os.getenv(k, "") for k in ("CFLAGS", "CXXFLAGS", "LDFLAGS")},
+        )
         if name in globe.UPSTREAM:
             files = [f"scripts/sdk/{name}.cmake"]
             meta["c_compiler"] = compiler_version(CC)
@@ -122,22 +158,38 @@ def identity(name):
                 files.append("scripts/sdk/openscenegraph.patch")
                 modules += " libpng libjpeg libtiff-4 freetype2 fontconfig xinerama xrandr"
                 meta["gif"] = query("pkg-config", "--modversion", "libgif") or query(
-                    "dpkg-query", "-W", "-f=${Version}", "giflib" if TERMUX else "libgif-dev")
+                    "dpkg-query", "-W", "-f=${Version}", "giflib" if TERMUX else "libgif-dev"
+                )
             else:
                 meta["openscenegraph"] = osg_dependency()
-                files.extend(["scripts/sdk/FindWebP.cmake", "scripts/sdk/osgearth.patch",
-                              "scripts/sdk/globe.py", "scripts/sdk/globe_osgearth.py"])
+                files.extend(
+                    [
+                        "scripts/sdk/FindWebP.cmake",
+                        "scripts/sdk/osgearth.patch",
+                        "scripts/sdk/globe.py",
+                        "scripts/sdk/globe_osgearth.py",
+                    ]
+                )
                 modules += " sqlite3 proj geos libwebp protobuf"
         else:
-            files = (["scripts/sdk/termux-maplibre.sh", "scripts/sdk/termux-thread.patch"] if TERMUX
-                     else ["scripts/sdk/maplibre.sh"])
+            files = (
+                ["scripts/sdk/termux-maplibre.sh", "scripts/sdk/termux-thread.patch"]
+                if TERMUX
+                else ["scripts/sdk/maplibre.sh"]
+            )
             modules = "egl glesv2 libcurl libuv libjpeg libwebp icu-uc libpng zlib"
-        meta["libraries"] = {lib: query("pkg-config", "--modversion", lib) for lib in modules.split()}
+        meta["libraries"] = {
+            lib: query("pkg-config", "--modversion", lib) for lib in modules.split()
+        }
     else:
         files = [f"scripts/sdk/{name}.sh"]
-        meta.update(base=LOCK["NATIVE_BASE"], snapshot=LOCK["NATIVE_SNAPSHOT"],
-                    compiler="gcc-" + LOCK["NATIVE_GCC_VERSION"], glibc=LOCK["NATIVE_GLIBC"],
-                    standard="upstream")
+        meta.update(
+            base=LOCK["NATIVE_BASE"],
+            snapshot=LOCK["NATIVE_SNAPSHOT"],
+            compiler="gcc-" + LOCK["NATIVE_GCC_VERSION"],
+            glibc=LOCK["NATIVE_GLIBC"],
+            standard="upstream",
+        )
         if name == "cesium":
             meta["vcpkg"] = LOCK["VCPKG_REV"]
     if name in globe.UPSTREAM:
@@ -160,24 +212,56 @@ def legacy_folder(name):
             return path
     if TERMUX and name in LEGACY:
         for file in ROOT.glob(f"forge-v1-{name}-*-{ARCH}-*/manifest.json"):
-            if not file.is_symlink() and not file.parent.is_symlink() and digest(file) == LEGACY[name]:
+            if (
+                not file.is_symlink()
+                and not file.parent.is_symlink()
+                and digest(file) == LEGACY[name]
+            ):
                 return file.parent
     raise ValueError("No recognized sealed legacy manifest")
 
 
 def abi(compiler, flags=None):
-    options = shlex.split(flags) if flags is not None else json.loads(os.environ.get("FORGE_ABI_FLAGS", "[]"))
-    result = subprocess.run([compiler, *options,
-                             "-std=c++20", "-dM", "-E", "-x", "c++", "-"],
-                            input="#include <string>\n", text=True, stdout=subprocess.PIPE, check=True)
-    macros = {parts[1]: parts[2] for line in result.stdout.splitlines()
-              if len(parts := line.split(maxsplit=2)) == 3}
+    options = (
+        shlex.split(flags)
+        if flags is not None
+        else json.loads(os.environ.get("FORGE_ABI_FLAGS", "[]"))
+    )
+    result = subprocess.run(
+        [compiler, *options, "-std=c++20", "-dM", "-E", "-x", "c++", "-"],
+        input="#include <string>\n",
+        text=True,
+        stdout=subprocess.PIPE,
+        check=True,
+    )
+    macros = {
+        parts[1]: parts[2]
+        for line in result.stdout.splitlines()
+        if len(parts := line.split(maxsplit=2)) == 3
+    }
     cpu = "__x86_64__" if ARCH == "amd64" else "__aarch64__"
-    fields = [cpu, "__linux__", "__GLIBC__", "__GLIBC_MINOR__", "__SIZEOF_POINTER__",
-              "_GLIBCXX_RELEASE", "_GLIBCXX_USE_CXX11_ABI", "__GXX_ABI_VERSION"]
+    fields = [
+        cpu,
+        "__linux__",
+        "__GLIBC__",
+        "__GLIBC_MINOR__",
+        "__SIZEOF_POINTER__",
+        "_GLIBCXX_RELEASE",
+        "_GLIBCXX_USE_CXX11_ABI",
+        "__GXX_ABI_VERSION",
+    ]
     if TERMUX:
-        fields = [cpu, "__linux__", "__ANDROID__", "__ANDROID_API__", "__SIZEOF_POINTER__",
-                  "_LIBCPP_VERSION", "_LIBCPP_ABI_VERSION", "__clang_major__", "__clang_minor__"]
+        fields = [
+            cpu,
+            "__linux__",
+            "__ANDROID__",
+            "__ANDROID_API__",
+            "__SIZEOF_POINTER__",
+            "_LIBCPP_VERSION",
+            "_LIBCPP_ABI_VERSION",
+            "__clang_major__",
+            "__clang_minor__",
+        ]
         if any(k not in macros for k in fields):
             raise ValueError("Expected Android Clang/libc++ ABI")
         return {k: macros[k] for k in fields}
@@ -226,8 +310,9 @@ def verify(name, folder, expected, compiler=None, *, archive=False):
     if name in globe.UPSTREAM and (legacy or meta["identity"].get("schema") == 1) and not archive:
         raise ValueError("Legacy globe SDK lacks atomic certification. Use --legacy --status only.")
     if legacy:
-        for field, value in dict(backend=name, arch=ARCH, revision=LOCK[name.upper() + "_REV"],
-                                 system="android").items():
+        for field, value in dict(
+            backend=name, arch=ARCH, revision=LOCK[name.upper() + "_REV"], system="android"
+        ).items():
             if meta["identity"][field] != value:
                 raise ValueError("Legacy identity mismatch")
     elif not native(name) and meta["identity"] == container_v1(name):
@@ -237,16 +322,28 @@ def verify(name, folder, expected, compiler=None, *, archive=False):
         raise ValueError(f"{name} revision, platform, dependencies or recipe mismatch")
     cpu = "__x86_64__" if ARCH == "amd64" else "__aarch64__"
     major, minor = LOCK["NATIVE_GLIBC"].split(".")
-    required = {cpu: "1", "__linux__": "1", "__GLIBC__": major, "__GLIBC_MINOR__": minor,
-                "__SIZEOF_POINTER__": "8", "_GLIBCXX_RELEASE": LOCK["NATIVE_GCC"],
-                "_GLIBCXX_USE_CXX11_ABI": "1"}
+    required = {
+        cpu: "1",
+        "__linux__": "1",
+        "__GLIBC__": major,
+        "__GLIBC_MINOR__": minor,
+        "__SIZEOF_POINTER__": "8",
+        "_GLIBCXX_RELEASE": LOCK["NATIVE_GCC"],
+        "_GLIBCXX_USE_CXX11_ABI": "1",
+    }
     if native(name):
         producer = "clang++" if TERMUX and name == "maplibre" else CXX
-        if (meta["abi"] != abi(producer) or meta["version"] != compiler_version(producer)
-                or meta["image"] != ("termux" if TERMUX else "host")):
+        if (
+            meta["abi"] != abi(producer)
+            or meta["version"] != compiler_version(producer)
+            or meta["image"] != ("termux" if TERMUX else "host")
+        ):
             raise ValueError("Native producer ABI mismatch")
-    elif (meta["abi"] != required or meta["version"] != LOCK["NATIVE_GCC_VERSION"] or
-            not re.fullmatch(r"(sha256:)?[0-9a-f]{64}", meta["image"])):
+    elif (
+        meta["abi"] != required
+        or meta["version"] != LOCK["NATIVE_GCC_VERSION"]
+        or not re.fullmatch(r"(sha256:)?[0-9a-f]{64}", meta["image"])
+    ):
         raise ValueError(f"{name} producer toolchain or ABI mismatch")
     if compiler and meta["abi"] != abi(compiler):
         raise ValueError(f"{name} consumer ABI mismatch")
@@ -277,8 +374,13 @@ def container(profile, mounts, command, network=True, persistent=False):
     tag = f"localhost/forge-native:{profile}-{ARCH}"
     # Limit build context to bootstrap inputs. Never send .git, datasets or SDK caches.
     with tempfile.TemporaryDirectory() as tmp:
-        for file in (IMAGE, "dependencies.env", "scripts/setup_host.sh",
-                     "scripts/setup_venv.sh", "scripts/install_forge_ci.sh"):
+        for file in (
+            IMAGE,
+            "dependencies.env",
+            "scripts/setup_host.sh",
+            "scripts/setup_venv.sh",
+            "scripts/install_forge_ci.sh",
+        ):
             dest = Path(tmp) / file
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(REPO / file, dest)
@@ -289,10 +391,23 @@ def container(profile, mounts, command, network=True, persistent=False):
         record = Path(tmp) / "image-id"
         run(engine, "build", "--iidfile", record, "-t", tag, "-f", Path(tmp) / IMAGE, *args, tmp)
         image = record.read_text().strip()
-    args = [engine, "run", "--rm", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-            "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
-            "-e", "BUILD_JOBS=" + os.getenv("BUILD_JOBS", "2"), "-e", "FORGE_IMAGE_ID=" + image,
-            "-v", f"{REPO}:/workspace:ro"]
+    args = [
+        engine,
+        "run",
+        "--rm",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges",
+        "--user",
+        f"{os.getuid()}:{os.getgid()}",
+        "-e",
+        "HOME=/tmp",
+        "-e",
+        "BUILD_JOBS=" + os.getenv("BUILD_JOBS", "2"),
+        "-e",
+        "FORGE_IMAGE_ID=" + image,
+        "-v",
+        f"{REPO}:/workspace:ro",
+    ]
     if engine == "podman":
         args.append("--userns=keep-id")
     if not network:
@@ -313,9 +428,13 @@ def seal(name):
     compiler = os.environ["CXX"]
     if name == "osgearth":
         shutil.copyfile("/usr/include/OpenThreads/Config", folder / "OpenThreads.Config")
-    meta = dict(identity=sealed_identity(name, folder), abi=abi(compiler), files=inventory(folder),
-                image=os.environ["FORGE_IMAGE_ID"],
-                version=subprocess.check_output([compiler, "-dumpfullversion"], text=True).strip())
+    meta = dict(
+        identity=sealed_identity(name, folder),
+        abi=abi(compiler),
+        files=inventory(folder),
+        image=os.environ["FORGE_IMAGE_ID"],
+        version=subprocess.check_output([compiler, "-dumpfullversion"], text=True).strip(),
+    )
     manifest = folder / "manifest.json"
     manifest.write_text(json.dumps(meta, sort_keys=True, indent=2) + "\n")
     verify(name, folder, digest(manifest), compiler)
@@ -324,9 +443,19 @@ def seal(name):
 def qualify(name, folder, build, args):
     if name == "maplibre":
         env = dict(os.environ, EARTHFORGE_TERMUX_PROBE=str(folder))
-        run("cmake", "-S", REPO / "cmake/sdk-probe", "-B", build, "-G", "Ninja",
-            "-DBACKEND=maplibre", "-DCMAKE_BUILD_TYPE=Release",
-            "-DCMAKE_CXX_COMPILER=" + ("clang++" if TERMUX else CXX), env=env)
+        run(
+            "cmake",
+            "-S",
+            REPO / "cmake/sdk-probe",
+            "-B",
+            build,
+            "-G",
+            "Ninja",
+            "-DBACKEND=maplibre",
+            "-DCMAKE_BUILD_TYPE=Release",
+            "-DCMAKE_CXX_COMPILER=" + ("clang++" if TERMUX else CXX),
+            env=env,
+        )
         print("PASS MapLibre C++20 consumer link", flush=True)
         if args.graphics:
             qualification.map_graphics(build, args, env)
@@ -339,8 +468,12 @@ def qualify(name, folder, build, args):
 
 def process(name, args):
     folder = ROOT / key(name)
-    if args.legacy or (TERMUX and name == "maplibre" and not folder.exists()
-                       and not (args.clean or args.source or args.rebuild)):
+    if args.legacy or (
+        TERMUX
+        and name == "maplibre"
+        and not folder.exists()
+        and not (args.clean or args.source or args.rebuild)
+    ):
         try:
             folder = legacy_folder(name)
         except ValueError:
@@ -362,7 +495,9 @@ def process(name, args):
         print(f"PASS: SDK receipt recovered: {receipt}")
         return
     if args.adopt_workspace and (folder.exists() or receipt.exists()):
-        raise ValueError("SDK already selected. Verify it before attempting adoption in another root.")
+        raise ValueError(
+            "SDK already selected. Verify it before attempting adoption in another root."
+        )
     if args.rebuild and (folder.exists() or receipt.exists()):
         raise ValueError("Protected SDK already exists. Select a separate EARTHFORGE_SDK_ROOT.")
     if args.seal:
@@ -371,11 +506,21 @@ def process(name, args):
         seal(name)
         return
     if args.dry_run:
-        print("clean" if args.clean else "import" if args.source else
-              "verify" if folder.exists() or args.verify or args.status else "build", folder)
+        print(
+            "clean"
+            if args.clean
+            else "import"
+            if args.source
+            else "verify"
+            if folder.exists() or args.verify or args.status
+            else "build",
+            folder,
+        )
         return
     if args.clean:
-        if (folder / "manifest.json").is_file() and digest(folder / "manifest.json") in LEGACY.values():
+        if (folder / "manifest.json").is_file() and digest(
+            folder / "manifest.json"
+        ) in LEGACY.values():
             raise ValueError("Protected qualification baseline")
         if not args.confirm or folder.is_symlink() or receipt.is_symlink():
             raise ValueError("Cleanup requires --confirm and real paths")
@@ -389,10 +534,23 @@ def process(name, args):
     if stage_probe:
         folder = Path("/out")
         expected = digest(folder / "manifest.json")
-    elif receipt.exists() or folder.exists() or args.verify or args.status or args.paths or args.export or args.probe or args.qualify or args.legacy or args.run:
+    elif (
+        receipt.exists()
+        or folder.exists()
+        or args.verify
+        or args.status
+        or args.paths
+        or args.export
+        or args.probe
+        or args.qualify
+        or args.legacy
+        or args.run
+    ):
         if receipt.is_symlink() or not receipt.is_file():
-            raise ValueError(f"{name} absent or incomplete: {folder.name}. "
-                             "Check the selected SDK root, native mode and compiler with --doctor.")
+            raise ValueError(
+                f"{name} absent or incomplete: {folder.name}. "
+                "Check the selected SDK root, native mode and compiler with --doctor."
+            )
         expected = receipt.read_text().strip()
     else:
         ROOT.mkdir(parents=True, exist_ok=True)
@@ -411,7 +569,10 @@ def process(name, args):
                 work = workspace(name, image)
                 if args.adopt_workspace:
                     work = args.adopt_workspace.resolve(strict=True)
-                    if not work.is_relative_to(ROOT / "work") or not (work / "build/CMakeCache.txt").is_file():
+                    if (
+                        not work.is_relative_to(ROOT / "work")
+                        or not (work / "build/CMakeCache.txt").is_file()
+                    ):
                         raise ValueError("Adoption requires a managed source/build workspace")
                 if args.rebuild:
                     (ROOT / "work").mkdir(parents=True, exist_ok=True)
@@ -426,36 +587,60 @@ def process(name, args):
                     qualification.check_image_dependencies()
                 missing = [tool for tool in tools if not shutil.which(tool)]
                 if missing:
-                    raise ValueError(f"Missing {', '.join(missing)}. Review scripts/setup_host.sh --{name} --print")
+                    raise ValueError(
+                        f"Missing {', '.join(missing)}. Review scripts/setup_host.sh --{name} --print"
+                    )
                 import fcntl
+
                 with (work / ".build.lock").open("a") as work_lock:
                     fcntl.flock(work_lock, fcntl.LOCK_EX)
                     producer = identity(name)
                     build_info = {}
                     if name in globe.UPSTREAM:
-                        osg = ROOT / key("openscenegraph") / "prefix" if name == "osgearth" else None
+                        osg = (
+                            ROOT / key("openscenegraph") / "prefix" if name == "osgearth" else None
+                        )
                         build_info = globe.build_sdk(name, work, stage, producer, osg, args, abi)
                         qualification.normalize_termux_runpaths(stage / "prefix")
                     else:
-                        env = dict(os.environ, FORGE_BUILD_STAGE=str(stage), FORGE_NATIVE_WORK=str(work))
+                        env = dict(
+                            os.environ, FORGE_BUILD_STAGE=str(stage), FORGE_NATIVE_WORK=str(work)
+                        )
                         recipe = "termux-maplibre.sh" if TERMUX else "maplibre.sh"
                         run("bash", REPO / "scripts/sdk" / recipe, env=env)
                 qualify(name, stage, Path(tmp) / "probe", args)
                 if name == "openscenegraph":
-                    producer["openthreads"] = globe.atomic_config(stage / "prefix/include/OpenThreads/Config")
-                meta = dict(identity=producer, build=build_info, abi=producer["abi"], files=inventory(stage),
-                            image=image, version=producer["compiler"])
+                    producer["openthreads"] = globe.atomic_config(
+                        stage / "prefix/include/OpenThreads/Config"
+                    )
+                meta = dict(
+                    identity=producer,
+                    build=build_info,
+                    abi=producer["abi"],
+                    files=inventory(stage),
+                    image=image,
+                    version=producer["compiler"],
+                )
                 manifest = stage / "manifest.json"
                 manifest.write_text(json.dumps(meta, sort_keys=True, indent=2) + "\n")
                 expected = digest(manifest)
             else:
                 stage.mkdir()
-                container(name, [(stage, "/out")], ["bash", "-ec", f"""
+                container(
+                    name,
+                    [(stage, "/out")],
+                    [
+                        "bash",
+                        "-ec",
+                        f"""
                     export FORGE_BUILD_STAGE=/out
                     bash scripts/sdk/{name}.sh
                     python3 -I scripts/sdk.py --{name} --seal
                     cmake -S cmake/sdk-probe -B /tmp/probe -G Ninja -DBACKEND={name} -DCMAKE_BUILD_TYPE=Release
-                """], persistent=True)
+                """,
+                    ],
+                    persistent=True,
+                )
                 expected = digest(stage / "manifest.json")
             verify(name, stage, expected)
             if folder.exists() or folder.is_symlink() or receipt.exists() or receipt.is_symlink():
@@ -474,9 +659,24 @@ def process(name, args):
         print(f"ARCHIVE ONLY: {folder} SHA256(manifest)={expected}. Atomic safety unqualified.")
         return
     if args.probe and not native(name) and not stage_probe:
-        container(name, [(ROOT, "/sdk")], ["env", "EARTHFORGE_SDK_ROOT=/sdk",
-                  "cmake", "-S", "cmake/sdk-probe", "-B", "/tmp/probe", "-G", "Ninja",
-                  f"-DBACKEND={name}", "-DCMAKE_BUILD_TYPE=Release"], network=False)
+        container(
+            name,
+            [(ROOT, "/sdk")],
+            [
+                "env",
+                "EARTHFORGE_SDK_ROOT=/sdk",
+                "cmake",
+                "-S",
+                "cmake/sdk-probe",
+                "-B",
+                "/tmp/probe",
+                "-G",
+                "Ninja",
+                f"-DBACKEND={name}",
+                "-DCMAKE_BUILD_TYPE=Release",
+            ],
+            network=False,
+        )
     if args.qualify or (args.probe and native(name)):
         with tempfile.TemporaryDirectory() as tmp:
             qualify(name, folder, Path(tmp) / "probe", args)
@@ -506,20 +706,36 @@ def install_development(build, prefix, jobs):
         raise ValueError("Select an existing CMake build configured from this EarthForge checkout")
     run("cmake", "-S", REPO, "-B", build)
     # Multi-config generators can default to different build and install configurations.
-    configurations = next((line.split("=", 1)[1] for line in entries
-                           if line.startswith("CMAKE_CONFIGURATION_TYPES:")), "")
+    configurations = next(
+        (
+            line.split("=", 1)[1]
+            for line in entries
+            if line.startswith("CMAKE_CONFIGURATION_TYPES:")
+        ),
+        "",
+    )
     config = ["--config", configurations.split(";")[0]] if configurations else []
-    run("cmake", "--build", build, "--target", "earthforge_development", "--parallel", jobs, *config)
+    run(
+        "cmake", "--build", build, "--target", "earthforge_development", "--parallel", jobs, *config
+    )
     run("cmake", "--install", build, "--prefix", prefix, "--component", "Development", *config)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     global NATIVE, CPU_PROFILE
-    parser.add_argument("--profile", choices=("portable", "arm64-lse"), help="CPU optimization profile (default: portable)")
+    parser.add_argument(
+        "--profile",
+        choices=("portable", "arm64-lse"),
+        help="CPU optimization profile (default: portable)",
+    )
     parser.add_argument("--native", action="store_true", help="Use local toolchain on Linux")
-    parser.add_argument("--legacy", action="store_true", help="Select a reviewed v1 receipt read-only")
-    parser.add_argument("--rebuild", action="store_true", help="Use new workspace for missing native SDK")
+    parser.add_argument(
+        "--legacy", action="store_true", help="Select a reviewed v1 receipt read-only"
+    )
+    parser.add_argument(
+        "--rebuild", action="store_true", help="Use new workspace for missing native SDK"
+    )
     parser.add_argument("--max-compile", type=int)
     parser.add_argument("--commands-sha256")
     parser.add_argument("--graphics", action="store_true")
@@ -533,19 +749,30 @@ def main():
     parser.add_argument("--all", action="store_true")
     actions = parser.add_mutually_exclusive_group()
     for action in ("status", "verify", "clean", "paths", "probe", "qualify", "seal", "recover"):
-        actions.add_argument("--" + action, action="store_true",
-                             help=argparse.SUPPRESS if action in ("seal",) else None)
-    actions.add_argument("--run", nargs=argparse.REMAINDER, help="Run a native globe consumer with scoped SDK paths")
-    actions.add_argument("--install-dev", nargs=2, type=Path, metavar=("BUILD", "PREFIX"),
-                         help="Build and install an existing EarthForge development configuration")
+        actions.add_argument(
+            "--" + action,
+            action="store_true",
+            help=argparse.SUPPRESS if action in ("seal",) else None,
+        )
+    actions.add_argument(
+        "--run", nargs=argparse.REMAINDER, help="Run a native globe consumer with scoped SDK paths"
+    )
+    actions.add_argument(
+        "--install-dev",
+        nargs=2,
+        type=Path,
+        metavar=("BUILD", "PREFIX"),
+        help="Build and install an existing EarthForge development configuration",
+    )
     actions.add_argument("--export", type=Path)
     actions.add_argument("--import", dest="source", type=Path)
     parser.add_argument("--sha256")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--confirm", action="store_true")
     parser.add_argument("--compiler")
-    parser.add_argument("--adopt-workspace", type=Path,
-                        help="Adopt a managed native globe workspace")
+    parser.add_argument(
+        "--adopt-workspace", type=Path, help="Adopt a managed native globe workspace"
+    )
     parser.add_argument("--flags", default="", help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
@@ -557,9 +784,16 @@ def main():
     NATIVE = NATIVE or args.native
     if NATIVE:
         os.environ["EARTHFORGE_NATIVE"] = "1"
-    if args.install_dev and (args.workspaces or args.doctor or args.all or args.dry_run
-                             or args.rebuild or args.adopt_workspace or args.legacy
-                             or any(getattr(args, name) for name in LAYOUT)):
+    if args.install_dev and (
+        args.workspaces
+        or args.doctor
+        or args.all
+        or args.dry_run
+        or args.rebuild
+        or args.adopt_workspace
+        or args.legacy
+        or any(getattr(args, name) for name in LAYOUT)
+    ):
         parser.error("--install-dev uses the configured build, without SDK actions")
     if args.workspaces:
         for cache in sorted((ROOT / "work").rglob("CMakeCache.txt")):
@@ -567,15 +801,28 @@ def main():
                 print(cache.parent.parent)
         return 0
     if args.doctor:
-        print(json.dumps(dict(report(ROOT, abi), cpu_profile=CPU_PROFILE,
-                              arm64_lse_available=arm64_lse_available()), indent=2))
+        print(
+            json.dumps(
+                dict(
+                    report(ROOT, abi),
+                    cpu_profile=CPU_PROFILE,
+                    arm64_lse_available=arm64_lse_available(),
+                ),
+                indent=2,
+            )
+        )
         return 0
     if not (sys.platform.startswith("linux") or TERMUX):
         parser.error("Expected Linux or native Termux")
     if ARCH not in ("amd64", "arm64") or (TERMUX and ARCH != "arm64"):
         parser.error("Unsupported native architecture")
-    jobs = str(args.jobs) if args.jobs is not None else os.getenv(
-        "EARTHFORGE_BUILD_JOBS", os.getenv("BUILD_JOBS", str(resources(ROOT)["recommended_jobs"]))
+    jobs = (
+        str(args.jobs)
+        if args.jobs is not None
+        else os.getenv(
+            "EARTHFORGE_BUILD_JOBS",
+            os.getenv("BUILD_JOBS", str(resources(ROOT)["recommended_jobs"])),
+        )
     )
     if not re.fullmatch("[1-9][0-9]*", jobs):
         parser.error("Expected positive --jobs or EARTHFORGE_BUILD_JOBS")
@@ -586,16 +833,29 @@ def main():
         except (ValueError, OSError, subprocess.CalledProcessError) as error:
             parser.error(str(error))
         return 0
-    defaults = ["maplibre", "openscenegraph", "osgearth"] if NATIVE else ["maplibre", "osgearth", "cesium"]
-    names = [name for name in ("maplibre", "openscenegraph", "osgearth", "cesium")
-             if (args.all and name in defaults) or getattr(args, name)]
-    if args.run is not None and (not args.run or len(names) != 1 or names[0] not in globe.UPSTREAM
-                                 or not native(names[0]) or args.adopt_workspace or args.rebuild
-                                 or args.max_compile is not None):
+    defaults = (
+        ["maplibre", "openscenegraph", "osgearth"] if NATIVE else ["maplibre", "osgearth", "cesium"]
+    )
+    names = [
+        name
+        for name in ("maplibre", "openscenegraph", "osgearth", "cesium")
+        if (args.all and name in defaults) or getattr(args, name)
+    ]
+    if args.run is not None and (
+        not args.run
+        or len(names) != 1
+        or names[0] not in globe.UPSTREAM
+        or not native(names[0])
+        or args.adopt_workspace
+        or args.rebuild
+        or args.max_compile is not None
+    ):
         parser.error("--run requires one native globe SDK and a command")
     if not names or ((args.clean or args.export) and len(names) != 1):
         parser.error("Select SDKs explicitly. Cleanup accepts exactly one backend.")
-    if CPU_PROFILE != "portable" and (args.legacy or any(n not in globe.UPSTREAM or not native(n) for n in names)):
+    if CPU_PROFILE != "portable" and (
+        args.legacy or any(n not in globe.UPSTREAM or not native(n) for n in names)
+    ):
         parser.error("arm64-lse requires native OSG/osgEarth and cannot select legacy SDKs")
     if args.legacy and any(n in globe.UPSTREAM for n in names) and not args.status:
         parser.error("Legacy globe SDKs are restricted to --legacy --status")
@@ -612,15 +872,38 @@ def main():
     if args.commands_sha256 and not args.adopt_workspace:
         parser.error("--commands-sha256 requires --adopt-workspace")
     if args.adopt_workspace or args.max_compile is not None or args.rebuild:
-        if (len(names) != 1 or not native(names[0]) or names[0] not in globe.UPSTREAM or
-                any((args.clean, args.source, args.seal, args.probe, args.qualify, args.status,
-                     args.verify, args.paths, args.export, args.dry_run)) or
-                (args.adopt_workspace and args.rebuild) or (args.max_compile or 0) < 0):
+        if (
+            len(names) != 1
+            or not native(names[0])
+            or names[0] not in globe.UPSTREAM
+            or any(
+                (
+                    args.clean,
+                    args.source,
+                    args.seal,
+                    args.probe,
+                    args.qualify,
+                    args.status,
+                    args.verify,
+                    args.paths,
+                    args.export,
+                    args.dry_run,
+                )
+            )
+            or (args.adopt_workspace and args.rebuild)
+            or (args.max_compile or 0) < 0
+        ):
             parser.error("Select one native globe build and a nonnegative budget")
-    if args.recover and (len(names) != 1 or names[0] not in globe.UPSTREAM
-                         or not native(names[0]) or args.legacy or args.adopt_workspace
-                         or args.rebuild or args.max_compile is not None
-                         or not re.fullmatch(r"[0-9a-f]{64}", args.sha256 or "")):
+    if args.recover and (
+        len(names) != 1
+        or names[0] not in globe.UPSTREAM
+        or not native(names[0])
+        or args.legacy
+        or args.adopt_workspace
+        or args.rebuild
+        or args.max_compile is not None
+        or not re.fullmatch(r"[0-9a-f]{64}", args.sha256 or "")
+    ):
         parser.error("--recover requires one native globe SDK and --sha256 MANIFEST_DIGEST")
     if args.sha256 and not (args.source or args.verify or args.recover):
         parser.error("--sha256 requires --import, --verify or --recover")
@@ -629,10 +912,26 @@ def main():
     failed = False
     for name in names:
         try:
-            if args.clean or args.source or not any((args.status, args.verify, args.probe, args.qualify,
-                                                       args.paths, args.seal, args.export, args.dry_run, args.run)):
+            if (
+                args.clean
+                or args.source
+                or not any(
+                    (
+                        args.status,
+                        args.verify,
+                        args.probe,
+                        args.qualify,
+                        args.paths,
+                        args.seal,
+                        args.export,
+                        args.dry_run,
+                        args.run,
+                    )
+                )
+            ):
                 if not args.dry_run:
                     import fcntl
+
                     ROOT.mkdir(parents=True, exist_ok=True)
                     with (ROOT / (key(name) + ".lock")).open("a") as lock:
                         fcntl.flock(lock, fcntl.LOCK_EX)

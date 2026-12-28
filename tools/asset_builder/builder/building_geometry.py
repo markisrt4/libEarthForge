@@ -71,11 +71,7 @@ def normalize_components(feature, bounds):
         for index, polygon in enumerate(polygons):
             if not polygon:
                 return ()
-            source_id = (
-                f"{identity}#{index}"
-                if identity.startswith("relation/") or is_part
-                else ""
-            )
+            source_id = f"{identity}#{index}" if identity.startswith("relation/") or is_part else ""
             building = LocalBuilding(
                 ring(polygon[0]),
                 value,

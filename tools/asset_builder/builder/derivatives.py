@@ -29,11 +29,14 @@ def _installed(roots: Iterable[Path]) -> tuple[dict, dict]:
         if inputs.get("receipts"):
             request = {k: v for k, v in inputs.items() if k != "receipts"}
             crops.setdefault(identify(request).derivative, set()).add(ids)
-        matches.setdefault(ids.derivative, {
-            "root": str(root),
-            "manifest_id": data["id"],
-            "bytes": sum(item["size"] for item in data["artifacts"].values()),
-        })
+        matches.setdefault(
+            ids.derivative,
+            {
+                "root": str(root),
+                "manifest_id": data["id"],
+                "bytes": sum(item["size"] for item in data["artifacts"].values()),
+            },
+        )
     # A request alone cannot choose between distinct acquired snapshots.
     unique = {key: next(iter(group)) for key, group in crops.items() if len(group) == 1}
     return matches, unique
@@ -79,15 +82,23 @@ def plan(
                     reason = "Strict terrain requires known WGS84 ellipsoid heights"
             if support != Support.IMPLEMENTED:
                 unsupported[ids.derivative, backend] = {
-                    "backend": backend, "kind": kind, "format": name,
-                    "derivative": ids.derivative, "support": support.value, "reason": reason,
+                    "backend": backend,
+                    "kind": kind,
+                    "format": name,
+                    "derivative": ids.derivative,
+                    "support": support.value,
+                    "reason": reason,
                 }
                 continue
             if ids.derivative not in required:
                 match = available.get(ids.derivative)
                 required[ids.derivative] = {
-                    **asdict(ids), "kind": kind, "format": name, "backends": set(),
-                    "status": "reusable" if match else "missing", "installed": match,
+                    **asdict(ids),
+                    "kind": kind,
+                    "format": name,
+                    "backends": set(),
+                    "status": "reusable" if match else "missing",
+                    "installed": match,
                     "pending_receipts": pending,
                 }
             required[ids.derivative]["backends"].add(backend)

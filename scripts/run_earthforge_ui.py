@@ -3,11 +3,11 @@
 """Launch the managed viewer and foreground Termux:X11 after startup stabilizes."""
 
 import os
-from pathlib import Path
 import shutil
 import signal
 import subprocess
 import sys
+from pathlib import Path
 
 
 def main() -> int:
@@ -20,22 +20,37 @@ def main() -> int:
         if shutil.which("xdpyinfo"):
             try:
                 subprocess.run(
-                    ["xdpyinfo"], env=env, stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL, check=True, timeout=5,
+                    ["xdpyinfo"],
+                    env=env,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=True,
+                    timeout=5,
                 )
             except (subprocess.SubprocessError, OSError):
                 print("EarthForge: existing X11 display is not reachable", file=sys.stderr)
                 return 1
     profile = env.get("EARTHFORGE_CPU_PROFILE", "portable")
     command = [
-        "bash", str(root / "scripts/earthforge-sdk"), "--osgearth",
-        "--profile", profile, "--run",
+        "bash",
+        str(root / "scripts/earthforge-sdk"),
+        "--osgearth",
+        "--profile",
+        profile,
+        "--run",
         str(root / "build/viewer-osgearth/earthforge-viewer"),
-        "--backend", "osgearth", *sys.argv[1:],
+        "--backend",
+        "osgearth",
+        *sys.argv[1:],
     ]
     with subprocess.Popen(
-        command, cwd=root, env=env, stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT, text=True, errors="replace",
+        command,
+        cwd=root,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
         start_new_session=True,
     ) as child:
         stopping = False
@@ -55,7 +70,9 @@ def main() -> int:
             for line in child.stdout:
                 print(line, end="", flush=True)
                 if (
-                    termux and not switched and not stopping
+                    termux
+                    and not switched
+                    and not stopping
                     and line.startswith("EarthForge startup timing_stable_ms=")
                     and child.poll() is None
                 ):
@@ -63,7 +80,9 @@ def main() -> int:
                     try:
                         subprocess.run(
                             ["am", "start", "-n", "com.termux.x11/.MainActivity"],
-                            env=env, check=True, timeout=10,
+                            env=env,
+                            check=True,
+                            timeout=10,
                         )
                     except (OSError, subprocess.SubprocessError) as error:
                         print(f"EarthForge: X11 foreground switch failed: {error}", file=sys.stderr)

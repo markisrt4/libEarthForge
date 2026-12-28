@@ -17,9 +17,7 @@ def read(path):
 
 def write(path, data):
     data = json.dumps(data, indent=2, allow_nan=False) + "\n"
-    with NamedTemporaryFile(
-        "w", encoding="utf-8", dir=path.parent, delete=False
-    ) as target:
+    with NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as target:
         target.write(data)
 
     pending = Path(target.name)
@@ -31,9 +29,7 @@ def write(path, data):
 
 def identity(inputs):
     return hashlib.sha256(
-        json.dumps(
-            inputs, sort_keys=True, separators=(",", ":"), allow_nan=False
-        ).encode()
+        json.dumps(inputs, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
     ).hexdigest()
 
 
@@ -57,6 +53,7 @@ def artifacts(root):
 
 def style_files(root, name, archive):
     """Resolve local style inputs relative to the pack or specification directory."""
+
     def local(value):
         if not isinstance(value, str) or any(c in value for c in (":", "\\", "\0")):
             raise ValueError("Expected a local style path")
@@ -84,7 +81,11 @@ def style_files(root, name, archive):
         if source.get("type") == "vector" and source.get("url") == archive:
             continue
         data = source.get("data")
-        if source.get("type") != "geojson" or not isinstance(data, str) or not data.endswith(".geojson"):
+        if (
+            source.get("type") != "geojson"
+            or not isinstance(data, str)
+            or not data.endswith(".geojson")
+        ):
             raise ValueError("Unsupported offline source")
         files[data] = local(data)
         validate.validate_reference_maps(files[data].parent, [files[data].name])
@@ -218,9 +219,7 @@ def inventory(root, check=False):
         category = config["type"]
         kinds = {
             "roads": "vector",
-            "imagery": "imagery-pyramid"
-            if m_output == formats.PYRAMID
-            else "imagery",
+            "imagery": "imagery-pyramid" if m_output == formats.PYRAMID else "imagery",
         }
         if kinds.get(category, category) not in found.values():
             raise ValueError("Dataset type does not match artifacts")

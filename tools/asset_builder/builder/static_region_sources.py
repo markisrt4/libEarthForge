@@ -38,9 +38,7 @@ def source_request_url(url):
             if expiry.tzinfo is None:
                 expiry = expiry.replace(tzinfo=UTC)
             if expiry.timestamp() <= time.time() + 300 or not response.get("token"):
-                raise ValueError(
-                    "NAIP public-container token is missing or expires too soon"
-                )
+                raise ValueError("NAIP public-container token is missing or expires too soon")
             _CONTAINER_TOKEN = (expiry.timestamp(), response["token"].lstrip("?"))
         token = _CONTAINER_TOKEN[1]
     return url + "?" + token
@@ -83,9 +81,7 @@ def discover_imagery(bounds, fetch=get_json, *, _depth=0):
                 Path(urlsplit(record["url"]).path).name,
             )
             footprint = (
-                tile[1]
-                if tile
-                else tuple(round(value, 5) for value in record["bounds_deg"])
+                tile[1] if tile else tuple(round(value, 5) for value in record["bounds_deg"])
             )
             if record["date"] > selected.get(footprint, {}).get("date", ""):
                 selected[footprint] = record
@@ -117,14 +113,10 @@ def _discover_imagery(bounds, fetch=get_json):
         seen.add(key)
         page = fetch(url, **parameters)
         for item in page.get("features", []):
-            date = item.get("properties", {}).get("datetime") or item.get(
-                "properties", {}
-            ).get("start_datetime", "")
-            if (
-                item.get("collection") != "naip"
-                or len(date) < 10
-                or not date[:4].isdigit()
-            ):
+            date = item.get("properties", {}).get("datetime") or item.get("properties", {}).get(
+                "start_datetime", ""
+            )
+            if item.get("collection") != "naip" or len(date) < 10 or not date[:4].isdigit():
                 raise ValueError("Unexpected or undated NAIP source")
             box = item.get("bbox", [])
             if len(box) != 4 or not intersect(bounds, box):
@@ -132,9 +124,7 @@ def _discover_imagery(bounds, fetch=get_json):
             address = approved_url(item["assets"]["image"]["href"])
             if urlsplit(address).hostname != "naipeuwest.blob.core.windows.net":
                 raise ValueError("Unexpected NAIP mirror")
-            tile = re.match(
-                r"(m_[0-9]{7}_[a-z]{2}_[0-9]{2})_", Path(urlsplit(address).path).name
-            )
+            tile = re.match(r"(m_[0-9]{7}_[a-z]{2}_[0-9]{2})_", Path(urlsplit(address).path).name)
             footprint = tile[1] if tile else tuple(round(v, 5) for v in box)
             record = {"url": address, "bounds_deg": box, "date": date, "record": item}
             if date > selected.get(footprint, {}).get("date", ""):
@@ -199,9 +189,7 @@ def discover_terrain(
                 address = record["url"]
                 current = "/current/" in address
                 historical = "/historical/" in address
-                publication = str(
-                    record["record"].get("publicationDate") or record["date"]
-                )
+                publication = str(record["record"].get("publicationDate") or record["date"])
                 return (
                     2 if current else 0 if historical else 1,
                     publication,
@@ -259,9 +247,7 @@ def crop_source(item, cache, bounds, size, kind):
     target, receipt = cache / (key + ".tif"), cache / (key + ".json")
     if target.is_file() and receipt.is_file():
         saved = json.loads(receipt.read_text())
-        if saved["sha256"] == digest(target) and saved["spec"] == json.loads(
-            json.dumps(spec)
-        ):
+        if saved["sha256"] == digest(target) and saved["spec"] == json.loads(json.dumps(spec)):
             return target, saved
     temporary = cache / (key + ".part.tif")
     options = (
@@ -326,9 +312,7 @@ def acquire(spec, cache, jobs):
     cache.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         crops = list(
-            pool.map(
-                lambda item: crop_source(item, cache, bounds, size, spec["type"]), items
-            )
+            pool.map(lambda item: crop_source(item, cache, bounds, size, spec["type"]), items)
         )
     return [p for p, _ in crops], [
         {"date": item["date"], "receipt": receipt}

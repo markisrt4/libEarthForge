@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: MIT
 """Reviewed osgEarth patch verification, isolated from the OSG recipe."""
+
 import os
-from pathlib import Path
 import subprocess
 import tempfile
+from pathlib import Path
 
 from globe import HERE, output, run
 

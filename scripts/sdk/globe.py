@@ -1,26 +1,33 @@
 # SPDX-License-Identifier: MIT
 """Persistent native OSG and osgEarth workspaces. Caller owns the workspace lock."""
+
 import hashlib
 import os
-from pathlib import Path
 import re
-import shutil
 import shlex
+import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 
-from host import CC, CXX, TERMUX, PREFIX
+from host import CC, CXX, PREFIX, TERMUX
 
 HERE = Path(__file__).resolve().parent
 UPSTREAM = {"openscenegraph": "openscenegraph/OpenSceneGraph", "osgearth": "gwaldron/osgearth"}
-COMPONENTS = "osgManipulator osgShadow osgSim osgViewer osgGA osgUtil osgText osgDB osg OpenThreads".split()
+COMPONENTS = (
+    "osgManipulator osgShadow osgSim osgViewer osgGA osgUtil osgText osgDB osg OpenThreads".split()
+)
 
 
 CONFIGURATION = [
-    "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
-    "-DCMAKE_CXX_STANDARD=17", "-DCMAKE_CXX_STANDARD_REQUIRED=ON",
-    "-DCMAKE_CXX_EXTENSIONS=OFF", "-DBUILD_SHARED_LIBS=ON",
-    "-DCMAKE_INSTALL_LIBDIR=lib", "-DCMAKE_INSTALL_RPATH=$ORIGIN;$ORIGIN/..",
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
+    "-DCMAKE_CXX_STANDARD=17",
+    "-DCMAKE_CXX_STANDARD_REQUIRED=ON",
+    "-DCMAKE_CXX_EXTENSIONS=OFF",
+    "-DBUILD_SHARED_LIBS=ON",
+    "-DCMAKE_INSTALL_LIBDIR=lib",
+    "-DCMAKE_INSTALL_RPATH=$ORIGIN;$ORIGIN/..",
     "-DCMAKE_INSTALL_PREFIX=/forge-sdk",
 ]
 
@@ -40,17 +47,27 @@ def prepare(src, name, revision, adopting):
             raise ValueError(f"Unmanaged source directory {src}")
         run("git", "init", "-q", src)
         run(*git, "remote", "add", "origin", f"https://github.com/{UPSTREAM[name]}.git")
-    if not adopting and subprocess.run([*git, "rev-parse", "--quiet", "--verify", "HEAD"],
-                                      stdout=subprocess.DEVNULL).returncode:
+    if (
+        not adopting
+        and subprocess.run(
+            [*git, "rev-parse", "--quiet", "--verify", "HEAD"], stdout=subprocess.DEVNULL
+        ).returncode
+    ):
         run(*git, "fetch", "--depth=1", "origin", revision)
         run(*git, "checkout", "--detach", revision)
-    if output(*git, "rev-parse", "HEAD") != revision or Path(output(*git, "rev-parse", "--show-toplevel")) != src:
+    if (
+        output(*git, "rev-parse", "HEAD") != revision
+        or Path(output(*git, "rev-parse", "--show-toplevel")) != src
+    ):
         raise ValueError("Unexpected upstream checkout or revision")
-    if output(*git, "ls-files", "--others", "--exclude-standard") or output(*git, "diff", "--cached", "--name-only"):
+    if output(*git, "ls-files", "--others", "--exclude-standard") or output(
+        *git, "diff", "--cached", "--name-only"
+    ):
         raise ValueError("Unrecognized untracked or staged upstream files")
     modified = set(output(*git, "diff", "--name-only", "HEAD").splitlines())
     if name == "osgearth":
         from globe_osgearth import prepare_patch
+
         prepare_patch(src, git, modified)
         return
     # Construct the reviewed tree in a private index. Compare every edit before writing.
@@ -109,8 +126,9 @@ def bind_atomic_workspace(build, config):
 
 
 def cache_values(build):
-    return dict(re.findall(r"^([A-Za-z0-9_]+):[^=\n]+=(.*)$",
-                           (build / "CMakeCache.txt").read_text(), re.M))
+    return dict(
+        re.findall(r"^([A-Za-z0-9_]+):[^=\n]+=(.*)$", (build / "CMakeCache.txt").read_text(), re.M)
+    )
 
 
 def same_file(left, right):
@@ -119,13 +137,19 @@ def same_file(left, right):
     if not left.is_file() or not right.is_file() or left.stat().st_size != right.stat().st_size:
         return False
     with left.open("rb") as a, right.open("rb") as b:
-        return hashlib.file_digest(a, "sha256").digest() == hashlib.file_digest(b, "sha256").digest()
+        return (
+            hashlib.file_digest(a, "sha256").digest() == hashlib.file_digest(b, "sha256").digest()
+        )
 
 
 def check_cache(src, build, name, osg, abi):
     cache = cache_values(build)
-    required = dict(CMAKE_HOME_DIRECTORY=str(src), CMAKE_CACHEFILE_DIR=str(build),
-                    CMAKE_GENERATOR="Ninja", CMAKE_BUILD_TYPE="Release")
+    required = dict(
+        CMAKE_HOME_DIRECTORY=str(src),
+        CMAKE_CACHEFILE_DIR=str(build),
+        CMAKE_GENERATOR="Ninja",
+        CMAKE_BUILD_TYPE="Release",
+    )
     if osg:
         required["OSGEARTH_BUILD_SHARED_LIBS"] = "ON"
         for key in ("TOOLS", "EXAMPLES", "BENCHMARKS", "DOCS", "IMGUI_NODEKIT"):
@@ -142,11 +166,15 @@ def check_cache(src, build, name, osg, abi):
         include = Path(cache["OSG_INCLUDE_DIR"])
         if include.resolve() != (osg / "include").resolve():
             for header in (osg / "include").rglob("*"):
-                if header.is_file() and not same_file(include / header.relative_to(osg / "include"), header):
+                if header.is_file() and not same_file(
+                    include / header.relative_to(osg / "include"), header
+                ):
                     raise ValueError("OSG headers differ from the verified SDK")
     else:
         required.update(BUILD_OSG_APPLICATIONS="OFF", BUILD_OSG_EXAMPLES="OFF")
-        required.update(DYNAMIC_OPENSCENEGRAPH="ON", OPENGL_PROFILE="GL2", OSG_WINDOWING_SYSTEM="X11")
+        required.update(
+            DYNAMIC_OPENSCENEGRAPH="ON", OPENGL_PROFILE="GL2", OSG_WINDOWING_SYSTEM="X11"
+        )
         if TERMUX:
             required["OSG_FORGE_NATIVE_TERMUX"] = "ON"
     for key, value in required.items():
@@ -156,19 +184,32 @@ def check_cache(src, build, name, osg, abi):
         cached = cache[f"CMAKE_{lang}_COMPILER"]
         cached_path = shutil.which(cached)
         expected_path = shutil.which(compiler)
-        if not cached_path or not expected_path or Path(cached_path).resolve(strict=True) != Path(expected_path).resolve(strict=True):
+        if (
+            not cached_path
+            or not expected_path
+            or Path(cached_path).resolve(strict=True) != Path(expected_path).resolve(strict=True)
+        ):
             raise ValueError(f"Changed {lang} compiler")
         records = list(build.glob(f"CMakeFiles/*/CMake{lang}Compiler.cmake"))
         if len(records) != 1:
             raise ValueError(f"Ambiguous {lang} compiler history")
-        version = output(compiler, "-dumpversion") if "clang" in output(compiler, "--version").lower() else output(compiler, "-dumpfullversion")
+        version = (
+            output(compiler, "-dumpversion")
+            if "clang" in output(compiler, "--version").lower()
+            else output(compiler, "-dumpfullversion")
+        )
         if f'set(CMAKE_{lang}_COMPILER_VERSION "{version}")' not in records[0].read_text():
             raise ValueError(f"Changed {lang} compiler version")
     if cache.get("CMAKE_CXX_STANDARD"):
-        if cache.get("CMAKE_CXX_EXTENSIONS") != "OFF" or cache.get("CMAKE_CXX_STANDARD_REQUIRED") != "ON":
+        if (
+            cache.get("CMAKE_CXX_EXTENSIONS") != "OFF"
+            or cache.get("CMAKE_CXX_STANDARD_REQUIRED") != "ON"
+        ):
             raise ValueError("Explicit C++17 requires extensions off and standard required")
-    if abi(cache["CMAKE_CXX_COMPILER"], flags=cache.get("CMAKE_CXX_FLAGS", "") + " " +
-           cache.get("CMAKE_CXX_FLAGS_RELEASE", "")) != abi(CXX):
+    if abi(
+        cache["CMAKE_CXX_COMPILER"],
+        flags=cache.get("CMAKE_CXX_FLAGS", "") + " " + cache.get("CMAKE_CXX_FLAGS_RELEASE", ""),
+    ) != abi(CXX):
         raise ValueError("Workspace ABI mismatch")
     if cache.get("CMAKE_CXX_STANDARD") != "17":
         macros = output(CXX, "-dM", "-E", "-x", "c++", os.devnull)
@@ -203,7 +244,10 @@ def inspect_graph(build, limit, profile="portable"):
     if "RERUN_CMAKE" in plan or "--regenerate-during-build" in plan:
         raise ValueError("Ninja graph requires regeneration before it can be budgeted")
     compiles = [line for line in plan.splitlines() if re.search(r"\s-c\s", line)]
-    print(f"Command SHA256={fingerprint}, scheduled compilations={len(compiles)}, limit={limit}", flush=True)
+    print(
+        f"Command SHA256={fingerprint}, scheduled compilations={len(compiles)}, limit={limit}",
+        flush=True,
+    )
     for line in compiles[:25]:
         print(line[-180:])
     if limit is not None and len(compiles) > limit:
@@ -221,7 +265,9 @@ def relocate(prefix, cache, work, osg):
             raise ValueError("Unexpected package metadata symlink")
         data = file.read_text()
         if file.suffix == ".pc":
-            data = data.replace("prefix=" + cache["CMAKE_INSTALL_PREFIX"], "prefix=${pcfiledir}/../..")
+            data = data.replace(
+                "prefix=" + cache["CMAKE_INSTALL_PREFIX"], "prefix=${pcfiledir}/../.."
+            )
         if osg:
             for lib in COMPONENTS:
                 path = cache[lib.upper() + "_LIBRARY_RELEASE"]
@@ -259,12 +305,28 @@ def build_sdk(name, work, stage, meta, osg, args, abi):
             prefixes.insert(0, str(osg))
             options.append(f"-DOSG_DIR={osg}")
             for lib in COMPONENTS:
-                options.extend([f"-D{lib.upper()}_LIBRARY_RELEASE:FILEPATH={osg}/lib/lib{lib}.so",
-                                f"-D{lib.upper()}_INCLUDE_DIR:PATH={osg}/include"])
+                options.extend(
+                    [
+                        f"-D{lib.upper()}_LIBRARY_RELEASE:FILEPATH={osg}/lib/lib{lib}.so",
+                        f"-D{lib.upper()}_INCLUDE_DIR:PATH={osg}/include",
+                    ]
+                )
         elif TERMUX:
             options.append("-DOSG_FORGE_NATIVE_TERMUX=ON")
-        run("cmake", "-S", src, "-B", build, "-G", "Ninja", *options,
-            "-DCMAKE_PREFIX_PATH=" + ";".join(prefixes), "-C", HERE / f"{name}.cmake", env=env)
+        run(
+            "cmake",
+            "-S",
+            src,
+            "-B",
+            build,
+            "-G",
+            "Ninja",
+            *options,
+            "-DCMAKE_PREFIX_PATH=" + ";".join(prefixes),
+            "-C",
+            HERE / f"{name}.cmake",
+            env=env,
+        )
     cache = check_cache(src, build, name, osg, abi)
     header = (osg or build) / "include/OpenThreads/Config"
     config = atomic_config(header)
@@ -278,11 +340,15 @@ def build_sdk(name, work, stage, meta, osg, args, abi):
     if record.is_symlink():
         raise ValueError("Unsafe command receipt")
     previous = record.read_text().strip() if record.exists() else None
-    if (previous and previous != fingerprint) or (args.commands_sha256 and args.commands_sha256 != fingerprint):
+    if (previous and previous != fingerprint) or (
+        args.commands_sha256 and args.commands_sha256 != fingerprint
+    ):
         raise ValueError("Compiler command fingerprint changed. Use a fresh workspace.")
     if adopting and not previous and not args.commands_sha256:
         raise ValueError("Review ninja -t commands and repeat with --commands-sha256 DIGEST")
-    if profile == "portable" and ((build / ".forge-cpu-profile").exists() or (build / ".forge-cpu-profile").is_symlink()):
+    if profile == "portable" and (
+        (build / ".forge-cpu-profile").exists() or (build / ".forge-cpu-profile").is_symlink()
+    ):
         raise ValueError("Optimized workspace cannot be adopted as portable")
     if profile == "arm64-lse":
         marker = build / ".forge-cpu-profile"
@@ -306,5 +372,8 @@ def build_sdk(name, work, stage, meta, osg, args, abi):
     relocate(prefix, cache, work, osg)
     (stage / "licenses").mkdir()
     shutil.copyfile(src / "LICENSE.txt", stage / "licenses/LICENSE.txt")
-    return dict(commands_sha256=fingerprint, adopted=adopting,
-                dialect="c++17" if cache.get("CMAKE_CXX_STANDARD") else "compiler-default-gnu++17")
+    return dict(
+        commands_sha256=fingerprint,
+        adopted=adopting,
+        dialect="c++17" if cache.get("CMAKE_CXX_STANDARD") else "compiler-default-gnu++17",
+    )

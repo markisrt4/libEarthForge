@@ -13,9 +13,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError, URLError
 
-SERVICE = (
-    "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer"
-)
+SERVICE = "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer"
 EPQS = "https://epqs.nationalmap.gov/v1/json"
 _REQUEST_ATTEMPTS = 6
 _MAX_RETRY_DELAY_SECONDS = 30
@@ -44,8 +42,7 @@ def _json_request(url, data=None):
             break
         except (URLError, TimeoutError) as error:
             if (
-                isinstance(error, HTTPError)
-                and error.code not in (429, 500, 502, 503, 504)
+                isinstance(error, HTTPError) and error.code not in (429, 500, 502, 503, 504)
             ) or attempt == _REQUEST_ATTEMPTS - 1:
                 raise
             delay = min(_MAX_RETRY_DELAY_SECONDS, 2**attempt)
@@ -112,9 +109,7 @@ def download_bounds(destination, title, bounds, *, size=65):
         metadata.get("pixelType") != "F32"
         or metadata.get("serviceDataType") != "esriImageServiceDataTypeElevation"
     ):
-        raise RuntimeError(
-            "Expected raw USGS elevation service; source review required"
-        )
+        raise RuntimeError("Expected raw USGS elevation service; source review required")
     west, south, east, north = bounds
     points = [
         [
@@ -130,9 +125,7 @@ def download_bounds(destination, title, bounds, *, size=65):
         reply = request(
             "/getSamples",
             {
-                "geometry": json.dumps(
-                    {"points": group, "spatialReference": {"wkid": 4326}}
-                ),
+                "geometry": json.dumps({"points": group, "spatialReference": {"wkid": 4326}}),
                 "geometryType": "esriGeometryMultipoint",
                 "returnFirstValueOnly": "true",
                 "interpolation": "RSP_BilinearInterpolation",
@@ -155,9 +148,7 @@ def download_bounds(destination, title, bounds, *, size=65):
             values[key] = value
         print(f"Sampled {min(start + 128, len(points))}/{len(points)} ground points")
     if len(values) != len(points):
-        raise RuntimeError(
-            "USGS did not return every ground point; incomplete pack not installed"
-        )
+        raise RuntimeError("USGS did not return every ground point; incomplete pack not installed")
     heights = [values[(round(x, 7), round(y, 7))] for x, y in points]
     datums = sorted(
         {
@@ -169,10 +160,7 @@ def download_bounds(destination, title, bounds, *, size=65):
     )
     if len(datums) > 1:
         raise RuntimeError("USGS returned mixed source datums; datum review required")
-    datum = (
-        "; ".join(datums)
-        or "USGS 3DEP source datum; not converted to ellipsoid heights"
-    )
+    datum = "; ".join(datums) or "USGS 3DEP source datum; not converted to ellipsoid heights"
     _install_pack(
         destination,
         title,
@@ -222,9 +210,7 @@ def _install_pack(
         "sampling": f"{size}x{size} {sampling}; north-to-south rows; elevations in metres",
     }
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(
-        prefix="earthforge-terrain-", dir=destination.parent
-    ) as temporary:
+    with TemporaryDirectory(prefix="earthforge-terrain-", dir=destination.parent) as temporary:
         root = Path(temporary)
         (root / "terrain.json").write_bytes(content)
         (root / "manifest.json").write_text(json.dumps(manifest, indent=2))
@@ -244,9 +230,7 @@ def _epqs_point(x, y):
     reply = _json_request(
         EPQS
         + "?"
-        + urllib.parse.urlencode(
-            {"x": x, "y": y, "units": "Meters", "includeDate": "false"}
-        )
+        + urllib.parse.urlencode({"x": x, "y": y, "units": "Meters", "includeDate": "false"})
     )
     location = reply.get("location", {})
     if not math.isclose(float(location["x"]), x, abs_tol=1e-7) or not math.isclose(
@@ -273,10 +257,7 @@ def _download_epqs(destination, preset, *, size):
     heights, responses = [None] * len(points), [None] * len(points)
     executor = ThreadPoolExecutor(max_workers=2)
     try:
-        pending = {
-            executor.submit(_epqs_point, x, y): index
-            for index, (x, y) in enumerate(points)
-        }
+        pending = {executor.submit(_epqs_point, x, y): index for index, (x, y) in enumerate(points)}
         for count, future in enumerate(as_completed(pending), 1):
             index = pending[future]
             heights[index], responses[index] = future.result()
@@ -328,9 +309,6 @@ def validate_terrain(root):
         for v in data["heights_m"]
     ):
         raise ValueError("Invalid terrain samples")
-    if (
-        not math.isfinite(data["reference_height_m"])
-        or not data["vertical_datum"].strip()
-    ):
+    if not math.isfinite(data["reference_height_m"]) or not data["vertical_datum"].strip():
         raise ValueError("Terrain requires a reference height and source datum")
     return data

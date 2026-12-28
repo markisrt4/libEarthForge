@@ -34,9 +34,7 @@ def _feature_to_region(feature: dict) -> Region | None:
     pbf = urls.get("pbf")
     region_id = props.get("id")
     name = props.get("name")
-    if not (
-        isinstance(region_id, str) and isinstance(name, str) and isinstance(pbf, str)
-    ):
+    if not (isinstance(region_id, str) and isinstance(name, str) and isinstance(pbf, str)):
         return None
     return Region(
         id=region_id,
@@ -52,14 +50,10 @@ def parse_index(payload: dict) -> list[Region]:
     features = payload.get("features")
     if not isinstance(features, list):
         raise TypeError("Geofabrik index is missing features")
-    regions = [
-        r for f in features if isinstance(f, dict) and (r := _feature_to_region(f))
-    ]
+    regions = [r for f in features if isinstance(f, dict) and (r := _feature_to_region(f))]
     regions.sort(key=lambda r: (r.id.count("/"), r.id))
     mapping = region_map(regions)
-    if len(mapping) != len(regions) or len({r.safe_id for r in regions}) != len(
-        regions
-    ):
+    if len(mapping) != len(regions) or len({r.safe_id for r in regions}) != len(regions):
         raise ValueError("Duplicate region or cache key")
     for region in regions:
         _ancestors(region, mapping)

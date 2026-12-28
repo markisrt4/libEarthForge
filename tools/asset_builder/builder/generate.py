@@ -57,17 +57,11 @@ def plan(path):
         ("imagery", "usgs-naip-export"),
     }:
         raise ValueError("Local sources required")
-    overview = (
-        kind == "imagery" and not sources and spec["provider"] == "usgs-naip-export"
-    )
+    overview = kind == "imagery" and not sources and spec["provider"] == "usgs-naip-export"
     if overview:
         size = spec["image_size"]
-        if len(size) != 2 or any(
-            type(n) is not int or not 4 <= n <= 8192 or n % 4 for n in size
-        ):
-            raise ValueError(
-                "Expected two image dimensions divisible by four, up to 8192"
-            )
+        if len(size) != 2 or any(type(n) is not int or not 4 <= n <= 8192 or n % 4 for n in size):
+            raise ValueError("Expected two image dimensions divisible by four, up to 8192")
     elif kind == "imagery":
         raster.check_imagery(spec)
     if kind == "terrain":
@@ -87,9 +81,7 @@ def plan(path):
                 or len(spec["levels"]) != 1
                 or "spacing_m" in spec
             ):
-                raise ValueError(
-                    "Paged terrain requires one explicit LOD and at most 4096 grids"
-                )
+                raise ValueError("Paged terrain requires one explicit LOD and at most 4096 grids")
         if (sources or spec["provider"] == "usgs-dem") and (
             not spec.get("vertical_datum") or spec.get("units") != "m"
         ):
@@ -176,9 +168,7 @@ def process(root, spec, sources, jobs, *, overview_cache=None):
             (maps / "vector").mkdir(parents=True, exist_ok=True)
             if kind == "roads":
                 build._build_national_freeways(root, scratch, sources[0])
-                (maps / "vector/us-freeways.mbtiles").rename(
-                    maps / "vector/major-roads.mbtiles"
-                )
+                (maps / "vector/us-freeways.mbtiles").rename(maps / "vector/major-roads.mbtiles")
                 return
             pbf, bbox = build._merge_for_build(sources, scratch)
             if kind == "vector":
@@ -194,8 +184,11 @@ def process(root, spec, sources, jobs, *, overview_cache=None):
 
 def needs_receipts(inputs):
     """Static regional crops become content-addressable after acquisition."""
-    return (not inputs["sources"] and not inputs.get("receipts")
-            and inputs["config"]["provider"] in ("usgs-dem", "usda-naip"))
+    return (
+        not inputs["sources"]
+        and not inputs.get("receipts")
+        and inputs["config"]["provider"] in ("usgs-dem", "usda-naip")
+    )
 
 
 def generate(path, output, jobs=1, force=False, dry_run=False, *, cache_root=None):
@@ -210,9 +203,7 @@ def generate(path, output, jobs=1, force=False, dry_run=False, *, cache_root=Non
     if output.exists():
         previous = formats.comparable(catalog.read(output / "earthforge.json")["inputs"])
         if force or any(previous.get(k) != v for k, v in inputs.items()):
-            raise ValueError(
-                "Choose a new output path to preserve the installed dataset"
-            )
+            raise ValueError("Choose a new output path to preserve the installed dataset")
         return catalog.inventory(output, True)
     if cache_root is not None and not force:
         from .cached_generation import publish
@@ -221,9 +212,7 @@ def generate(path, output, jobs=1, force=False, dry_run=False, *, cache_root=Non
     if staged:
         from .static_region_sources import acquire
 
-        sources, inputs["receipts"] = acquire(
-            spec, output.parent / ".earthforge-crops", jobs
-        )
+        sources, inputs["receipts"] = acquire(spec, output.parent / ".earthforge-crops", jobs)
         key = catalog.identity(inputs)
     output.parent.mkdir(parents=True, exist_ok=True)
     stage = output.with_name(f".{output.name}.{key}.partial")

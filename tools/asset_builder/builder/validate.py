@@ -202,10 +202,7 @@ def _vector_tile_rows(db, tile_count):
     if limit <= 0:
         return
     zooms = [
-        row[0]
-        for row in db.execute(
-            "SELECT DISTINCT zoom_level FROM tiles ORDER BY zoom_level"
-        )
+        row[0] for row in db.execute("SELECT DISTINCT zoom_level FROM tiles ORDER BY zoom_level")
     ]
     per_zoom = max(1, limit // max(1, len(zooms)))
     for zoom in zooms:
@@ -237,14 +234,10 @@ def validate_vector_tiles(db, tile_count):
     return {"checked": checked, "features": features, "decoder": "builtin-mvt"}
 
 
-def validate_mbtiles(
-    path, required_layers=frozenset({"transportation", "transportation_name"})
-):
+def validate_mbtiles(path, required_layers=frozenset({"transportation", "transportation_name"})):
     if not path.is_file() or path.stat().st_size == 0:
         raise ValidationError(f"Missing/empty MBTiles: {path}")
-    with sqlite3.connect(
-        path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True
-    ) as db:
+    with sqlite3.connect(path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True) as db:
         integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
         if integrity != "ok":
             raise ValidationError(f"MBTiles integrity check failed: {integrity}")
@@ -265,9 +258,7 @@ def validate_mbtiles(
     }
     missing = set(required_layers) - layers
     if missing:
-        raise ValidationError(
-            "MBTiles missing required layer(s): " + ", ".join(sorted(missing))
-        )
+        raise ValidationError("MBTiles missing required layer(s): " + ", ".join(sorted(missing)))
     return {
         "tiles": tile_count,
         "layers": sorted(item for item in layers if item),
@@ -278,16 +269,11 @@ def validate_mbtiles(
 def validate_search_index(path):
     if not path.is_file() or path.stat().st_size == 0:
         raise ValidationError(f"Missing/empty POI search index: {path}")
-    with sqlite3.connect(
-        path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True
-    ) as db:
+    with sqlite3.connect(path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True) as db:
         integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
         if integrity != "ok":
             raise ValidationError(f"POI search index integrity failed: {integrity}")
-        tables = {
-            row[0]
-            for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
-        }
+        tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if not tables:
             raise ValidationError("POI search index contains no tables")
 

@@ -9,9 +9,7 @@ def valid_website(value: str | None) -> str | None:
     if not isinstance(value, str):
         return None
     value = value.strip()
-    if not value or any(
-        character.isspace() or ord(character) < 32 for character in value
-    ):
+    if not value or any(character.isspace() or ord(character) < 32 for character in value):
         return None
     try:
         parsed = urlsplit(value)

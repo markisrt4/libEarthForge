@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Run maintainer workloads with the same image, ABI and SDK store as provisioning."""
+
 import argparse
 import sys
+
 sys.dont_write_bytecode = True
 from pathlib import Path
 
@@ -10,7 +12,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sdk import LAYOUT, REPO, ROOT, container, run
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("job", choices=["quality", "parity", "core", "extended", "release", "asan", "ubsan", "package"])
+parser.add_argument(
+    "job", choices=["quality", "parity", "core", "extended", "release", "asan", "ubsan", "package"]
+)
 parser.add_argument("--backend", choices=list(LAYOUT))
 args = parser.parse_args()
 build = REPO / "build"
@@ -24,7 +28,11 @@ if args.job == "parity" and reference.is_dir() and not reference.is_symlink():
 env = ["env", "EARTHFORGE_CI_OPTIONAL=1"]
 if args.backend:
     run(REPO / "scripts/earthforge-sdk", "--" + args.backend)
-    env += ["EARTHFORGE_CI_VECTOR_PACK=1", "EARTHFORGE_SDK_ROOT=/sdk", "EARTHFORGE_CI_NATIVE=" + args.backend]
+    env += [
+        "EARTHFORGE_CI_VECTOR_PACK=1",
+        "EARTHFORGE_SDK_ROOT=/sdk",
+        "EARTHFORGE_CI_NATIVE=" + args.backend,
+    ]
     mounts.append((ROOT, "/sdk"))
 if args.job == "quality":
     cmd = ["forge-ci", "validate"]
@@ -34,12 +42,18 @@ elif args.job == "package":
     cmd = ["bash", "scripts/package-viewer.sh", args.backend]
 else:
     preset = "navigation" if args.job == "parity" else args.job
-    source = "-DEARTHFORGE_ORC_SOURCE=/workspace/build/orc-reference" if args.job == "parity" else ""
+    source = (
+        "-DEARTHFORGE_ORC_SOURCE=/workspace/build/orc-reference" if args.job == "parity" else ""
+    )
     target = "--target orc_motion_parity_test" if args.job == "parity" else ""
     selection = "-R '^orc_motion_parity[.]'" if args.job == "parity" else ""
-    cmd = ["bash", "-ec", f"""
+    cmd = [
+        "bash",
+        "-ec",
+        f"""
         cmake --fresh --preset {preset} {source}
         cmake --build --preset {preset} --parallel 2 {target}
         ctest --preset {preset} --no-tests=error {selection}
-    """]
+    """,
+    ]
 container(args.backend or "extended", mounts, env + cmd, network=False)

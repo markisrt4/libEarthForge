@@ -1,4 +1,5 @@
 """Regression coverage for migrated geographic selection and legacy build planning."""
+
 import pytest
 
 from tools.asset_builder.builder.map_pack_builds import BuildRequest, detail_matrix, plan_builds
@@ -16,7 +17,8 @@ def test_additive_selection():
 
 def test_national_terrain_request():
     assert plan_builds({Selection("us", 1)}) == (
-        (BuildRequest("us-coarse-terrain", (("national_scope", "all"),)),), ()
+        (BuildRequest("us-coarse-terrain", (("national_scope", "all"),)),),
+        (),
     )
 
 
@@ -27,7 +29,9 @@ def test_building_deduplication():
 
 
 def test_detail_combines_layers():
-    requests, unavailable = plan_builds({Selection("auburn-hills", 3), Selection("auburn-hills", 4)})
+    requests, unavailable = plan_builds(
+        {Selection("auburn-hills", 3), Selection("auburn-hills", 4)}
+    )
     assert len(requests) == 2
     assert all(dict(request.fields)["detail_layers"] == "both" for request in requests)
     assert not unavailable

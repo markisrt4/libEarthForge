@@ -6,17 +6,35 @@ from tools.asset_builder.builder import catalog, derivatives, formats, generate
 
 
 def boundaries(tmp_path):
-    catalog.write(tmp_path / "lines.geojson", {
-        "type": "FeatureCollection",
-        "features": [{"type": "Feature", "properties": {}, "geometry": {
-            "type": "LineString", "coordinates": [[0, 0], [1, 1]],
-        }}],
-    })
+    catalog.write(
+        tmp_path / "lines.geojson",
+        {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {},
+                    "geometry": {
+                        "type": "LineString",
+                        "coordinates": [[0, 0], [1, 1]],
+                    },
+                }
+            ],
+        },
+    )
     path = tmp_path / "spec.json"
-    catalog.write(path, {
-        "dataset": "lines", "type": "boundaries", "sources": ["lines.geojson"],
-        "provider": "fixture", "revision": "1", "license": "CC0", "attribution": "Test",
-    })
+    catalog.write(
+        path,
+        {
+            "dataset": "lines",
+            "type": "boundaries",
+            "sources": ["lines.geojson"],
+            "provider": "fixture",
+            "revision": "1",
+            "license": "CC0",
+            "attribution": "Test",
+        },
+    )
     return path, generate.plan(path)[0]
 
 
@@ -43,7 +61,7 @@ def test_reuse_requires_matching_verified_artifacts(tmp_path):
     before = (roots[1] / "earthforge.json").read_bytes()
     plan = derivatives.plan([inputs], ["maplibre", "cesium"], installed=roots)
     assert plan == derivatives.plan([inputs], ["cesium", "maplibre"], installed=reversed(roots))
-    row, = plan["required"]
+    (row,) = plan["required"]
     assert row["status"] == "reusable"
     assert row["installed"]["root"] == str(roots[1].resolve())
     assert row["installed"]["manifest_id"] == catalog.identity(inputs)
@@ -79,21 +97,34 @@ def test_unavailable_formats_and_datums_are_not_build_jobs(tmp_path):
 
 def test_legacy_overview_reused_only_after_manifest_validation(imagery_pack):
     path = imagery_pack.parent / "spec.json"
-    catalog.write(path, {
-        "dataset": "sample", "type": "imagery", "provider": "usgs-naip-export",
-        "revision": "1", "license": "CC0", "attribution": "Test",
-        "bounds_deg": [0.125, 0.25, 0.5, 0.75], "image_size": [64, 64],
-    })
+    catalog.write(
+        path,
+        {
+            "dataset": "sample",
+            "type": "imagery",
+            "provider": "usgs-naip-export",
+            "revision": "1",
+            "license": "CC0",
+            "attribution": "Test",
+            "bounds_deg": [0.125, 0.25, 0.5, 0.75],
+            "image_size": [64, 64],
+        },
+    )
     inputs, _ = generate.plan(path)
     old = deepcopy(inputs)
     old["output"]["format"] = "orc-imagery-1"
     manifest = imagery_pack / "earthforge.json"
-    data = {"schema": 1, "inputs": old, "id": catalog.identity(old),
-            "artifacts": catalog.artifacts(imagery_pack)}
+    data = {
+        "schema": 1,
+        "inputs": old,
+        "id": catalog.identity(old),
+        "artifacts": catalog.artifacts(imagery_pack),
+    }
     catalog.write(manifest, data)
     original = manifest.read_bytes()
-    result = derivatives.plan([inputs], ["osgearth"], installed=[imagery_pack],
-                              operation="export-scene")
+    result = derivatives.plan(
+        [inputs], ["osgearth"], installed=[imagery_pack], operation="export-scene"
+    )
     assert result["required"][0]["installed"]["manifest_id"] == data["id"]
     assert original == manifest.read_bytes()
     data["id"] = catalog.identity(inputs)
@@ -104,9 +135,14 @@ def test_legacy_overview_reused_only_after_manifest_validation(imagery_pack):
 
 def test_staged_request_and_incompatible_crs():
     inputs = {
-        "config": {"provider": "usgs-dem", "revision": "v1", "type": "terrain",
-                   "vertical_datum": "WGS84 ellipsoid"},
-        "sources": [], "algorithm": 1,
+        "config": {
+            "provider": "usgs-dem",
+            "revision": "v1",
+            "type": "terrain",
+            "vertical_datum": "WGS84 ellipsoid",
+        },
+        "sources": [],
+        "algorithm": 1,
         "output": {"format": formats.OUTPUTS["terrain"], "crs": "EPSG:4326"},
     }
     result = derivatives.plan([inputs], ["osgearth"])

@@ -24,7 +24,7 @@ def test_shared_cli_plan_and_existing_syntax(tmp_path):
     args = ("plan", SPEC, "--backend", "maplibre", "--backend", "cesium")
     result = invoke(*args)
     assert result == invoke("plan", SPEC, SPEC, "--backend", "cesium", "--backend", "maplibre")
-    row, = json.loads(result)["required"]
+    (row,) = json.loads(result)["required"]
     assert row["backends"] == ["cesium", "maplibre"]
     assert row["status"] == "missing"
     keys = json.loads(invoke("identities", SPEC))

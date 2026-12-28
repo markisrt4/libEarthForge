@@ -10,8 +10,20 @@ from contextlib import redirect_stdout
 from dataclasses import asdict
 from pathlib import Path
 
-from . import archive, build, catalog, geofabrik, selection, tui
-from . import cache, cached_generation, capabilities, derivatives, identities, reports
+from . import (
+    archive,
+    build,
+    cache,
+    cached_generation,
+    capabilities,
+    catalog,
+    derivatives,
+    geofabrik,
+    identities,
+    reports,
+    selection,
+    tui,
+)
 from .generate import generate, needs_receipts, plan
 from .scene import scene
 
@@ -43,8 +55,13 @@ def main():
             cmd.add_argument("--confirm", action="store_true")
             continue
         if name != "identities":
-            cmd.add_argument("--backend", choices=sorted(capabilities.BACKENDS),
-                             action="append", required=name == "plan", help="repeat for multiple adapters")
+            cmd.add_argument(
+                "--backend",
+                choices=sorted(capabilities.BACKENDS),
+                action="append",
+                required=name == "plan",
+                help="repeat for multiple adapters",
+            )
             cmd.add_argument("--operation")
         if name == "capabilities":
             cmd.add_argument("--kind")
@@ -135,8 +152,9 @@ def execute(args):
     if action in ("generate", "update", "plan"):
         root = cache.default_root() if args.use_cache else args.cache
     if action == "capabilities":
-        return capabilities.inspect_backends(args.backend, kind=args.kind,
-                                             representation=args.format, operation=args.operation)
+        return capabilities.inspect_backends(
+            args.backend, kind=args.kind, representation=args.format, operation=args.operation
+        )
     if action == "identities":
         if args.spec.is_dir():
             catalog.inventory(args.spec, check=True)
@@ -148,27 +166,32 @@ def execute(args):
         requirements = [plan(path)[0] for path in args.specs]
         operation = args.operation or "render"
         if root is not None:
-            return cached_generation.plan(root, requirements, args.backend, args.installed, operation)
-        return derivatives.plan(requirements, args.backend, installed=args.installed, operation=operation)
+            return cached_generation.plan(
+                root, requirements, args.backend, args.installed, operation
+            )
+        return derivatives.plan(
+            requirements, args.backend, installed=args.installed, operation=operation
+        )
     if action == "scene":
-        return scene(args.source, args.destination, args.dry_run,
-                     center=args.center, budget_mib=args.budget_mib,
-                     max_layers=args.max_layers)
+        return scene(
+            args.source,
+            args.destination,
+            args.dry_run,
+            center=args.center,
+            budget_mib=args.budget_mib,
+            max_layers=args.max_layers,
+        )
     if action == "export":
         return archive.export(args.source, args.destination, args.dry_run)
     if action == "install":
-        return archive.install(
-            args.source, args.destination, args.coverage, args.dry_run
-        )
+        return archive.install(args.source, args.destination, args.coverage, args.dry_run)
     if action == "update":
         previous = catalog.read(args.previous / "earthforge.json")
         inputs, _ = plan(args.spec)
         config = previous["inputs"]["config"]
         if any(config[k] != inputs["config"][k] for k in ("type", "dataset")):
             raise ValueError("Update must target the same dataset and type")
-        if not args.force and all(
-            previous["inputs"].get(k) == v for k, v in inputs.items()
-        ):
+        if not args.force and all(previous["inputs"].get(k) == v for k, v in inputs.items()):
             return {
                 "reused": str(args.previous),
                 "assets": catalog.inventory(args.previous, True),
@@ -176,7 +199,9 @@ def execute(args):
         if args.output.resolve().is_relative_to(args.previous.resolve()):
             raise ValueError("Use a separate version directory")
     if action in ("generate", "update"):
-        return generate(args.spec, args.output, args.jobs, args.force, args.dry_run, cache_root=root)
+        return generate(
+            args.spec, args.output, args.jobs, args.force, args.dry_run, cache_root=root
+        )
     if action == "status":
         return {p: catalog.inventory(Path(p)) for p in catalog.read(args.catalog)}
     if action in ("inventory", "import", "validate"):
@@ -201,9 +226,7 @@ def execute(args):
         import curses
 
         try:
-            chosen = tui.select_regions(
-                regions, selection.load_region_ids(args.selection)
-            )
+            chosen = tui.select_regions(regions, selection.load_region_ids(args.selection))
         except curses.error as exc:
             raise ValueError("Region selection requires a usable terminal") from exc
         if chosen is None:
@@ -217,8 +240,6 @@ def execute(args):
         raise ValueError("Specify a region or accepted selection")
     chosen = geofabrik.resolve_region_ids(regions, ids)
     return [
-        r.pbf_url
-        if args.dry_run
-        else str(build._download_and_verify(r, cache_root=args.cache))
+        r.pbf_url if args.dry_run else str(build._download_and_verify(r, cache_root=args.cache))
         for r in chosen
     ]

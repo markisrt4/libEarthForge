@@ -34,9 +34,7 @@ def load_terrain(directory):
                 or not tile_root.is_relative_to(root)
                 or record["path"] in names
             ):
-                raise ValueError(
-                    "Terrain tile must be a unique directory inside the pack"
-                )
+                raise ValueError("Terrain tile must be a unique directory inside the pack")
             names.add(record["path"])
             detail_level = record.get("detail_level", 0)
             minimum_zoom = record.get("minimum_zoom", 0)
@@ -70,17 +68,13 @@ def load_terrain(directory):
                 )
             ):
                 raise ValueError("Terrain mosaic tile bounds do not match its manifest")
-            digest = hashlib.sha256(
-                (tile_root / "terrain.json").read_bytes()
-            ).hexdigest()
+            digest = hashlib.sha256((tile_root / "terrain.json").read_bytes()).hexdigest()
             if record.get("sha256") != digest:
                 raise ValueError("Terrain mosaic tile checksum does not match")
             tiles.append(state)
         tiles = tuple(tiles)
         maximum_zoom = manifest.get("maximum_zoom", 13)
-        return LocalTerrainMosaicState(
-            tiles, str(manifest.get("attribution", "")), maximum_zoom
-        )
+        return LocalTerrainMosaicState(tiles, str(manifest.get("attribution", "")), maximum_zoom)
     if manifest.get("schema") != 1:
         raise ValueError("Unsupported terrain schema")
     return _load_single_terrain(root)
