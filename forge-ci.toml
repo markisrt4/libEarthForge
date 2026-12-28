@@ -1,5 +1,29 @@
 schema_version = 1
-language = "cpp"
+policy_version = 1
+language = "mixed"
+profile = "library"
+
+[quality]
+module_roots = ["tools/asset_builder/builder", "python/earthforge", "browser", "scripts"]
+stages = ["check", "types", "docs", "size", "test", "build"]
+
+[documentation]
+doxygen_docstrings = true
+interface_contracts = true
+markdown_links = true
+mermaid_legends = true
+mermaid_legend_class = "forge-diagram-legend"
+
+[testing]
+parallel = false
+distribution = "loadfile"
+
+[diagnostics]
+persist_logs = true
+clipboard_on_failure = true
+
+[consumer]
+extras = ["quality"]
 
 [native]
 source_roots = ["include", "src", "tests", "apps"]
