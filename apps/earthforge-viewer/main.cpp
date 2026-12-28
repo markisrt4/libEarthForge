@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "asset_paths.hpp"
 #include "layer_panel.hpp"
 #include "scenario.hpp"
 #include "theme_editor.hpp"
@@ -64,6 +65,7 @@ struct Options {
              trail_hz = 2;        ///< Recorded telemetry and trail sample rates.
     unsigned stress_entities = 0; ///< Maximum synthetic traffic inventory.
     std::string archive, dataset, revision, road_credit, road_bounds;
+    bool print_archive = false;
     bool native_roads = false; ///< Use the regional osgEarth feature layer.
     bool shared = false;          ///< Stream shared feature tiles.
     bool editor = false;          ///< Enable keyboard styling.
@@ -89,6 +91,7 @@ unsigned positive(std::string_view text) {
 
 Options parse(int argc, char** argv) {
     Options options;
+    bool installed_pack = false, width_set = false, height_set = false;
     for (int i = 1; i < argc; ++i) {
         const std::string_view key(argv[i]);
         if (key == "--fit-display" || key == "--fixed-size") {
@@ -104,7 +107,12 @@ Options parse(int argc, char** argv) {
             options.explore = true;
             continue;
         }
-        if (key == "--native-roads") {
+        if (key == "--installed-map-pack") {
+            installed_pack = true;
+            continue;
+        }
+        if (key == "--native-roads" || key == "--print-road-archive") {
+            options.print_archive |= key == "--print-road-archive";
             options.native_roads = true;
             continue;
         }
@@ -150,6 +158,9 @@ Options parse(int argc, char** argv) {
         }
         if (++i == argc)
             throw std::invalid_argument("Missing option value");
+        if ((key == "--asset-root" || key == "--road-archive" || key == "--map-pack") &&
+            !*argv[i])
+            throw std::invalid_argument(std::string(key) + " requires a nonempty path");
         if (key == "--backend")
             options.backend = argv[i];
         else if (key == "--raster-url")
@@ -199,11 +210,13 @@ Options parse(int argc, char** argv) {
             options.pack = argv[i];
         else if (key == "--boundaries")
             options.boundaries = argv[i];
-        else if (key == "--width")
+        else if (key == "--width") {
             options.size.width_px = positive(argv[i]);
-        else if (key == "--height")
+            width_set = true;
+        } else if (key == "--height") {
             options.size.height_px = positive(argv[i]);
-        else if (key == "--seconds")
+            height_set = true;
+        } else if (key == "--seconds")
             options.seconds = positive(argv[i]);
         else if (key == "--stress-aircraft" || key == "--stress-entities")
             options.stress_entities = positive(argv[i]);
@@ -217,6 +230,48 @@ Options parse(int argc, char** argv) {
             options.frames = positive(argv[i]);
         else
             throw std::invalid_argument("Unknown option " + std::string(key));
+    }
+    auto dimension = [](const char* key, bool supplied, unsigned fallback) {
+        const auto* value = std::getenv(key);
+        if (supplied || !value)
+            return fallback;
+        try {
+            return positive(value);
+        } catch (const std::invalid_argument&) {
+            throw std::invalid_argument(std::string(key) + " requires a positive pixel count");
+        }
+    };
+    options.size.width_px = dimension("EARTHFORGE_WIDTH", width_set, options.size.width_px);
+    options.size.height_px = dimension("EARTHFORGE_HEIGHT", height_set, options.size.height_px);
+    const viewer::AssetEnvironment env;
+    if (installed_pack && options.backend != "maplibre")
+        throw std::invalid_argument("--installed-map-pack requires MapLibre");
+    const auto* pack_env = installed_pack && options.asset_root.empty()
+                               ? std::getenv("EARTHFORGE_MAP_PACK")
+                               : nullptr;
+    if (!options.pack.empty() || pack_env) {
+        viewer::AssetPath pack = options.pack.empty()
+                                     ? viewer::AssetPath{pack_env, "EARTHFORGE_MAP_PACK"}
+                                     : viewer::AssetPath{options.pack, "--map-pack"};
+        std::error_code error;
+        if (!std::filesystem::is_directory(pack.path, error))
+            throw std::invalid_argument(pack.source + " requires a pack directory: " +
+                                        pack.path.string());
+        pack.path = std::filesystem::absolute(pack.path);
+        options.pack = pack.report("map_pack");
+    } else if (options.backend == "maplibre" &&
+               (installed_pack || !options.asset_root.empty() || env.root)) {
+        const auto root = viewer::asset_root(options.asset_root, env);
+        if (root.path.empty())
+            throw std::invalid_argument("Set EARTHFORGE_ASSET_ROOT or supply --map-pack");
+        options.pack = root.report("map_pack");
+        options.asset_root.clear();
+    }
+    if (options.backend == "osgearth" && options.earth_scene.empty()) {
+        const auto root = viewer::asset_root(options.asset_root, env);
+        options.asset_root = root.report("asset_root");
+        if (options.native_roads && options.pack.empty())
+            options.archive = viewer::road_archive(options.archive, env, root).report("road_archive");
     }
     if (options.vehicle_hz > 60 || options.aircraft_hz > 60 || options.trail_hz > 60)
         throw std::invalid_argument("Telemetry rates must be 1 through 60 Hz");
@@ -1374,6 +1429,12 @@ void run(Options options) {
 
 int main(int argc, char** argv) try {
     const auto options = parse(argc, argv);
+    if (options.print_archive) {
+        if (options.archive.empty())
+            throw std::invalid_argument("--print-road-archive cannot use --map-pack");
+        std::cout << options.archive << '\n';
+        return 0;
+    }
     if (options.backend.empty())
         throw std::invalid_argument("Specify --backend maplibre|osgearth|cesium");
     if (options.software)

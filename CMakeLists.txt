@@ -344,7 +344,7 @@ endif()
 
 target_sources(earthforge PRIVATE src/camera/camera_controls.cpp src/scene/scene.cpp src/scene/entities.cpp)
 if(BUILD_TESTING)
-  foreach(suite IN ITEMS entities theme geography terrain_coverage residency viewer_surface pointer_input gesture_recognizer)
+  foreach(suite IN ITEMS asset_paths entities theme geography terrain_coverage residency viewer_surface pointer_input gesture_recognizer)
     add_executable(${suite}_test tests/unit/${suite}_test.cpp)
     target_link_libraries(${suite}_test PRIVATE earthforge)
     earthforge_test(${suite} ${suite}_test)
