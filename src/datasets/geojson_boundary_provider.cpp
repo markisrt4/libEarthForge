@@ -1,8 +1,8 @@
 // Adapted from OpenRoadCode state_boundary_overlay.py (see docs/OpenRoadCode-LICENSE).
 #include "earthforge/datasets/geojson_boundary_provider.hpp"
+#include "earthforge/datasets/geojson_coordinates.hpp"
 #include "earthforge/layers/boundary_geometry_builder.hpp"
 #include "earthforge/layers/boundary_layer.hpp"
-#include "earthforge/datasets/geojson_coordinates.hpp"
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <set>
