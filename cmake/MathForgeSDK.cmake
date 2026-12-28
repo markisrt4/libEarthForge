@@ -2,10 +2,27 @@
 if(CMAKE_CROSSCOMPILING OR CMAKE_CONFIGURATION_TYPES)
   message(FATAL_ERROR "MathForge qualification requires a native single-config build")
 endif()
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
+# SDK verification needs only a host interpreter, not Python development files.
+# Do not inherit an unrelated virtual environment through PATH.
+set(EARTHFORGE_SDK_PYTHON "" CACHE FILEPATH "Explicit Python interpreter for MathForge SDK verification")
+if(EARTHFORGE_SDK_PYTHON)
+  set(mathforge_python "${EARTHFORGE_SDK_PYTHON}")
+else()
+  set(mathforge_python_paths /usr/bin /usr/local/bin)
+  if(DEFINED ENV{PREFIX} AND NOT "$ENV{PREFIX}" STREQUAL "")
+    list(PREPEND mathforge_python_paths "$ENV{PREFIX}/bin")
+  endif()
+  unset(mathforge_python CACHE)
+  find_program(mathforge_python NAMES python3
+    PATHS ${mathforge_python_paths} NO_DEFAULT_PATH REQUIRED)
+endif()
+if(NOT IS_ABSOLUTE "${mathforge_python}" OR NOT EXISTS "${mathforge_python}")
+  message(FATAL_ERROR "Set EARTHFORGE_SDK_PYTHON to an existing absolute interpreter path")
+endif()
+message(STATUS "MathForge SDK Python: ${mathforge_python}")
 set(mathforge_driver "${CMAKE_CURRENT_SOURCE_DIR}/scripts/sdk/mathforge.py")
 set(mathforge_flags "${CMAKE_CXX_FLAGS}")
-execute_process(COMMAND "${Python3_EXECUTABLE}" -I "${mathforge_driver}"
+execute_process(COMMAND "${mathforge_python}" -I "${mathforge_driver}"
   --paths --compiler "${CMAKE_CXX_COMPILER}" "--flags=${mathforge_flags}"
   RESULT_VARIABLE mathforge_status OUTPUT_VARIABLE mathforge_prefix
   OUTPUT_STRIP_TRAILING_WHITESPACE)
@@ -27,7 +44,7 @@ file(WRITE "${CMAKE_BINARY_DIR}/mathforge-package-provenance.txt"
   "${mathforge_prefix}\n${EARTHFORGE_MATHFORGE_MANIFEST_SHA}\n")
 add_custom_target(earthforge_verify_mathforge
   COMMAND "${CMAKE_COMMAND}" -E env "MATHFORGE_SDK_ROOT=${mathforge_prefix}/../../.."
-    "${Python3_EXECUTABLE}" -I "${mathforge_driver}" --verify
+    "${mathforge_python}" -I "${mathforge_driver}" --verify
     --compiler "${CMAKE_CXX_COMPILER}" "--flags=${mathforge_flags}"
   COMMAND "${CMAKE_COMMAND}" "-Dmanifest=${mathforge_prefix}/manifest.json"
     "-Dexpected=${EARTHFORGE_MATHFORGE_MANIFEST_SHA}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/MathForgeReceipt.cmake"
