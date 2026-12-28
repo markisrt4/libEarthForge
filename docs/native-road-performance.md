@@ -180,3 +180,44 @@ and vertex totals, live logical vertices and LOD distribution. Compare frame
 percentiles, compilation time and peak RSS. Inspect disconnected streets,
 sharp bends, width transitions, draping and overzoom at matching camera poses.
 Hardware performance and visual equivalence require maintainer validation.
+
+## Viewer pixel widths
+
+EF-R02f on Termux measured 58.65 FPS batched, 25.37 unbatched and 58.92
+disabled. Batching reduced 94,377 drawables to 297. These are pre-EF-R02g
+measurements.
+
+The pinned LineDrawable.glsl expands in the active camera's pixel grid,
+rounding the width down and accounting for smoothing and device scale.
+DrapingTechnique uses a separate camera with an optimized projection.
+A texture pixel can therefore span several display pixels. The observed
+motorway magnification is consistent with that mechanism. Its magnitude
+has not been measured.
+
+EF-R02g targets **full stroke diameter in framebuffer pixels** perpendicular
+to a straight segment. Shared road paint uses integer viewer zoom, including
+6.5 px for freeways at 14 and 10 px at 18. No additional latitude, DPI or
+texture-size multiplier applies. Source LOD still controls eligibility.
+Class bins draw paths, service, residential, secondary, primary and freeway
+in that order, regardless of the relative widths at a particular zoom.
+Independent strips retain native flat endpoints and limited miters. There
+is no junction polygon, new connection or inferred grade separation.
+
+Two road-only VirtualProgram functions bracket the pinned GPU line clip
+function. The main cull supplies the actual view, projection and viewport.
+The drape cull cancels the world translation in double precision before
+upload. Native adjacency and bend handling operate in viewer pixel space.
+The final offset is normalized for native width quantization and mapped
+back onto the local drape-view XY plane. This assumes the viewer's single
+main view and standard draping camera. Steep relief, grazing angles,
+texture sampling and subtexel strokes can change apparent coverage.
+Cascade draping and other SDK revisions need separate visual qualification.
+
+Run `bash scripts/validate_osgearth_roads.sh` for interactive validation.
+Measure an isolated straight carriageway away from merges at zoom 14,
+then 16 and 18. Repeat after rotating and tilting, at another latitude
+within coverage and with a second viewport size. Inspect bends, tile seams,
+intersections and parallel carriageways. Compare the same poses with
+`EARTHFORGE_ROAD_BATCH=0`. Both modes use the same width correction.
+The offline fixture checks projection inputs, zoom widths and render state.
+It cannot check shader linkage, sampling or measured screen coverage.

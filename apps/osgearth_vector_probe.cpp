@@ -14,6 +14,7 @@
 #include "earthforge/datasets/map_pack.hpp"
 #include <charconv>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <numbers>
 #include <osgEarth/FeatureCursor>
@@ -170,6 +171,52 @@ void survey_pack(char** argv) {
 }
 
 // CPU-only construction of the native strip layout, including on headless SDKs.
+void check_road_presentation() {
+    using namespace earthforge::detail;
+    using enum earthforge::MapFeature;
+    osg::ref_ptr<RoadView> view = new RoadView;
+    float width = 0;
+    view->update(14.75);
+    require(view->widths->getElement(5, width) && width == 6.5f, "Fractional motorway stroke lost");
+    view->update(18);
+    view->update(std::numeric_limits<double>::quiet_NaN());
+    require(view->widths->getElement(5, width) && width == 10.f, "Overzoom width frozen at archive LOD");
+    require(view->widths->getElement(2, width) && width == 4.5f, "Residential overzoom width");
+
+    // Compare two orthogonal unit displacements at a tilted, translated
+    // target. The shader uses twice the viewport pixel displacement (NDC).
+    for (double height : {720., 2100.}) {
+        const double aspect = height == 720. ? 16. / 9. : 0.5;
+        const auto origin = osg::Matrixd::translate(-4200000., 0., -4700000.);
+        const auto tilt = osg::Matrixd::rotate(std::numbers::pi / 3, osg::Vec3d(1, 0, 0));
+        view->project(origin * tilt * osg::Matrixd::translate(0., 0., -height),
+                      osg::Matrixd::perspective(90., aspect, 1., 10000.), height * aspect, height);
+        const osg::Matrixf screen(osg::Matrixd::inverse(origin) * view->world_to_pixels);
+        require(std::abs(screen(0, 0) - height) < 0.01 &&
+                    std::abs(screen(1, 1) - height * 0.5) < 0.01 &&
+                    std::abs(screen(3, 3) - height) < 0.01, "Road screen projection distorted");
+    }
+
+    int previous = -1;
+    for (auto kind : {paths, service, residential, secondary, primary, freeway}) {
+        osg::ref_ptr<StyleGroup> style = new StyleGroup(Style(road_key(kind, 14)));
+        osg::ref_ptr<LineGroup> lines = new LineGroup;
+        osg::ref_ptr<LineDrawable> strip = new LineDrawable;
+        strip->setUseGPU(true);
+        strip->setLineWidth(6.5f);
+        lines->addChild(strip.get());
+        style->addChild(lines.get());
+        present_roads(*style);
+        auto* state = lines->getStateSet();
+        require(state && state->getBinNumber() > previous && state->getUniform("ef_nativeWidth") &&
+                    state->getUniform("ef_nativeWidth")->get(width) &&
+                    width == (strip->getLineSmooth() ? 7.f : 6.f) &&
+                    lines->getChild(0) == strip.get(), "Road hierarchy or stroke normalization");
+        previous = state->getBinNumber();
+    }
+    std::cout << "Native road viewport, overzoom and intersection state OK\n";
+}
+
 void check_batches() {
     using namespace earthforge::detail;
     auto strip = [](float x, float width) {
@@ -386,6 +433,7 @@ void synthetic() {
     }
     db.reset();
     check_batches();
+    check_road_presentation();
     check_roads(path);
     inspect(path.c_str(), "fixture", "v1", "Synthetic", 2, 1, 0, true);
 }

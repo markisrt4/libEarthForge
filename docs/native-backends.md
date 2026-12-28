@@ -136,9 +136,10 @@ publishes regional credit while enabled. Shared geography and native roads
 are mutually exclusive to avoid duplicate requests. MapLibre is unchanged.
 
 The native pager selects source tile LOD. EarthForge applies the shared
-transportation thresholds and default paint at that integer LOD, so local
-streets start at 13 and service roads and paths at 14. Styling stops changing
-at the archive maximum. Missing child tiles can inherit coarser roads through
+transportation thresholds, color and opacity at that integer LOD, so local
+streets start at 13 and service roads and paths at 14. Stroke width follows
+the viewer zoom even past the archive maximum. See the [width contract](native-road-performance.md#viewer-pixel-widths).
+Missing child tiles can inherit coarser roads through
 osgEarth's selector fallback. The source rejects non-Mercator grids and
 requires non-wrapping regional bounds. Without GEOS, the native
 centroid filter replaces tile cropping and lines crossing the coverage

@@ -3,6 +3,7 @@
 #include "../../layers/road_paint.hpp"
 #include "road_archive.hpp"
 #include "road_stats.hpp"
+#include "road_presentation.hpp"
 #include <iostream>
 #include <numbers>
 #include <osgEarth/AltitudeSymbol>
@@ -44,10 +45,6 @@ inline GeometrySummary geometry_summary(const osgEarth::Geometry& geometry) {
 inline bool road_geometry(const osgEarth::Geometry& geometry) {
     const auto shape = geometry_summary(geometry);
     return shape.parts && shape.type == osgEarth::Geometry::TYPE_LINESTRING;
-}
-
-inline std::string road_key(MapFeature kind, unsigned level) {
-    return "road_" + std::to_string(static_cast<int>(kind)) + "_" + std::to_string(level);
 }
 
 inline std::string road_style(const osgEarth::Feature& line, unsigned level, bool major = false) {
@@ -150,8 +147,9 @@ inline osg::ref_ptr<osgEarth::DrapeableNode> draped_tile(osg::Node& payload) {
 // traversal to each completed payload, leaving tile creation and paging upstream.
 class DrapedRoadLayer final : public osgEarth::TiledFeatureModelLayer {
   public:
-    DrapedRoadLayer(const Options& options, std::shared_ptr<RoadStats> stats, bool batch)
-        : TiledFeatureModelLayer(options), stats_(std::move(stats)), batch_(batch) {}
+    DrapedRoadLayer(const Options& options, std::shared_ptr<RoadStats> stats, bool batch,
+                    RoadView* view)
+        : TiledFeatureModelLayer(options), stats_(std::move(stats)), batch_(batch), view_(view) {}
 
   protected:
     void create() override {
@@ -199,7 +197,14 @@ class DrapedRoadLayer final : public osgEarth::TiledFeatureModelLayer {
         }
         if (!payload)
             return {};
-        auto drape = draped_tile(*payload);
+        present_roads(*payload);
+        // Capture the drape view before any tile-local transforms.
+        osg::ref_ptr<osg::Group> world = new osg::Group;
+        world->addChild(payload.get());
+        auto* capture = new RoadDrapeView(view_.get());
+        world->setCullCallback(capture);
+        world->getOrCreateStateSet()->addUniform(capture->pixels.get());
+        auto drape = draped_tile(*world);
         if (stats_)
             drape->setUserData(new RoadPayloadStats(stats_, key.getLOD(), *payload, counts));
         return drape.get();
@@ -208,6 +213,7 @@ class DrapedRoadLayer final : public osgEarth::TiledFeatureModelLayer {
   private:
     std::shared_ptr<RoadStats> stats_;
     const bool batch_;
+    osg::ref_ptr<RoadView> view_;
 };
 
 inline void regional_profile(osgEarth::MVTFeatureSource& source, const MapPack& pack) {
@@ -239,8 +245,7 @@ inline osg::ref_ptr<osgEarth::StyleSheet> road_styles(int maximum) {
     using namespace osgEarth;
     osg::ref_ptr<StyleSheet> sheet = new StyleSheet;
     for (int z = 2; z <= maximum; ++z) {
-        for (auto kind : {MapFeature::paths, MapFeature::service, MapFeature::residential,
-                          MapFeature::secondary, MapFeature::primary, MapFeature::freeway}) {
+        for (auto kind : road_order) {
             const auto paint = road_paint(kind, z, nullptr);
             const auto rgb = paint.rgb;
             Style style(road_key(kind, z));
@@ -268,7 +273,7 @@ inline void road_visibility(osgEarth::VisibleLayer& layer, bool visible, osg::No
 
 inline osg::ref_ptr<osgEarth::TiledFeatureModelLayer> road_layer(
     const MapPack& pack, bool major = false, std::shared_ptr<RoadStats> stats = {},
-    bool batch = true) {
+    bool batch = true, osg::ref_ptr<RoadView> view = new RoadView) {
 #ifdef OSGEARTH_HAVE_MVT
     osgEarth::MVTFeatureSource::Options options;
     options.layers().push_back("transportation");
@@ -281,7 +286,8 @@ inline osg::ref_ptr<osgEarth::TiledFeatureModelLayer> road_layer(
 #else
     std::cerr << "Native roads using centroid tile selection (SDK lacks GEOS)\n";
 #endif
-    osg::ref_ptr<osgEarth::TiledFeatureModelLayer> layer = new DrapedRoadLayer(model, stats, batch);
+    osg::ref_ptr<osgEarth::TiledFeatureModelLayer> layer =
+        new DrapedRoadLayer(model, stats, batch, view.get());
     layer->setName("Regional roads");
     layer->setAdditive(false);
     layer->setLODMethod(osgEarth::LODMethod::SCREEN_SPACE);
@@ -292,6 +298,10 @@ inline osg::ref_ptr<osgEarth::TiledFeatureModelLayer> road_layer(
     layer->setAlphaBlending(true);
     if (layer->open().isError())
         throw std::runtime_error("Cannot open native road model");
+    auto* root = layer->getNode();
+    root->addCullCallback(view.get());
+    root->getOrCreateStateSet()->addUniform(view->widths.get());
+    install_road_projection(root->getOrCreateStateSet());
     return layer;
 #else
     throw std::runtime_error("Native roads require osgEarth MVT support");
