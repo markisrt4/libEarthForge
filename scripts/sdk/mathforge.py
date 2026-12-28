@@ -19,7 +19,7 @@ URL = "git@github.com:markisrt4/libMathForge.git"
 
 
 def source_url():
-    return os.environ.get("MATHFORGE_SOURCE") or URL
+    return os.environ.get("MATHFORGE_SOURCE") or ("https://github.com/markisrt4/libMathForge.git" if os.environ.get("GITHUB_ACTIONS") == "true" else URL)
 
 
 def root():
@@ -106,7 +106,16 @@ def provision(folder, meta, compiler, jobs, snapshot=None):
 def provision_container(profile, store, jobs):
     """Acquire pinned sources on the host; compile in the offline native image."""
     store.mkdir(parents=True, exist_ok=True)
+    command = ["env", "MATHFORGE_SDK_ROOT=/out", "python3", "-I",
+               "scripts/sdk/mathforge.py", "--native"]
+    try:
+        container(profile, [(store, "/out")], command + ["--cache-probe"], network=False)
+        return
+    except subprocess.CalledProcessError as error:
+        if error.returncode != 3:
+            raise
     with tempfile.TemporaryDirectory(prefix="mathforge-source-") as temporary:
+        Path(temporary).chmod(0o755)
         source = Path(temporary) / "source"
         run("git", "clone", "--no-checkout", source_url(), str(source))
         run("git", "-C", str(source), "fetch", "origin", LOCK["MATHFORGE_REV"])
@@ -125,7 +134,8 @@ def main():
     for action in ("verify", "paths", "dry-run"):
         actions.add_argument("--" + action, action="store_true")
     parser.add_argument("--native", action="store_true")
-    parser.add_argument("--container-profile", default="extended", choices=["extended", "maplibre", "osgearth", "cesium"])
+    parser.add_argument("--container-profile", default="extended", choices=["extended", "openscenegraph", "maplibre", "osgearth", "cesium"])
+    actions.add_argument("--cache-probe", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--snapshot", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--compiler", default=CXX)
     parser.add_argument("--flags", default=os.getenv("CXXFLAGS", ""))
@@ -133,7 +143,7 @@ def main():
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
-    if not (TERMUX or args.native or args.verify or args.paths or args.dry_run):
+    if not (TERMUX or args.native or args.verify or args.paths or args.dry_run or args.cache_probe):
         provision_container(args.container_profile, root(), args.jobs)
         return
     meta = identity(args.compiler, args.flags)
@@ -142,6 +152,13 @@ def main():
     if args.dry_run:
         print(folder)
         return
+    if args.cache_probe:
+        receipt = folder.with_suffix(".sha256")
+        if not (folder.exists() or folder.is_symlink() or receipt.exists() or receipt.is_symlink()):
+            sys.exit(3)
+        verify(folder, meta)
+        print("PASS cached MathForge SDK")
+        return
     if args.paths or args.verify:
         verify(folder, meta)
         print(folder if args.paths else "PASS MathForge SDK")
@@ -149,7 +166,8 @@ def main():
     folder.parent.mkdir(parents=True, exist_ok=True)
     with (folder.parent / (key + ".lock")).open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if folder.exists() or folder.with_suffix(".sha256").exists():
+        if (folder.exists() or folder.is_symlink() or folder.with_suffix(".sha256").exists()
+                or folder.with_suffix(".sha256").is_symlink()):
             verify(folder, meta)
         else:
             provision(folder, meta, args.compiler, args.jobs, args.snapshot)
