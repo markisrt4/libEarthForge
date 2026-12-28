@@ -72,3 +72,7 @@ Testing/
 CMakeUserPresets.json
 /.sdk/
 __pycache__/
+
+# Python packaging artifacts
+/dist/
+*.egg-info/
