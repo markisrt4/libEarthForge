@@ -39,3 +39,13 @@ if(BUILD_TESTING)
   add_dependencies(mathforge_sdk_test earthforge_verify_mathforge)
   add_test(NAME mathforge_sdk COMMAND mathforge_sdk_test)
 endif()
+
+option(EARTHFORGE_BUILD_MOTION_BENCHMARK "Build transitional motion comparison" OFF)
+if(EARTHFORGE_BUILD_MOTION_BENCHMARK)
+  if(NOT EARTHFORGE_ENABLE_NAVIGATION)
+    message(FATAL_ERROR "Motion comparison requires legacy navigation")
+  endif()
+  add_executable(mathforge_motion_benchmark EXCLUDE_FROM_ALL
+    tests/benchmarks/mathforge_motion_benchmark.cpp)
+  target_link_libraries(mathforge_motion_benchmark PRIVATE earthforge earthforge_navigation)
+endif()
