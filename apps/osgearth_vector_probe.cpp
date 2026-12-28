@@ -169,6 +169,83 @@ void survey_pack(char** argv) {
     throw std::runtime_error("Missing regional MVT descriptor");
 }
 
+// CPU-only construction of the native strip layout, including on headless SDKs.
+void check_batches() {
+    using namespace earthforge::detail;
+    auto strip = [](float x, float width) {
+        osg::ref_ptr<LineDrawable> line = new LineDrawable;
+        line->setUseGPU(true);
+        line->setLineWidth(width);
+        line->setColor(osg::Vec4(1, 0.7f, 0.5f, 0.6f));
+        line->pushVertex(osg::Vec3(x, 0, 0));
+        line->pushVertex(osg::Vec3(x + 1, 0, 0));
+        line->pushVertex(osg::Vec3(x + 1, 1, 0));
+        line->dirty();
+        return line;
+    };
+    auto first = strip(0, 6.5f);
+    auto second = strip(20, 6.5f);
+    auto narrow = strip(30, 1.5f);
+    osg::ref_ptr<LineGroup> group = new LineGroup;
+    group->addChild(first.get());
+    group->addChild(second.get());
+    group->addChild(narrow.get());
+    RoadBatchCounts baseline;
+    require(road_batch::process(*group, false, baseline, nullptr) && baseline.lines == 3 &&
+                baseline.primitives == 3 && !baseline.removed && group->getNumChildren() == 3,
+            "Unbatched diagnostic changed native strips");
+
+    osg::ref_ptr<ProgressCallback> stop = new ProgressCallback;
+    stop->cancel();
+    RoadBatchCounts cancelled;
+    require(!road_batch::process(*group, true, cancelled, stop.get()) &&
+                group->getChild(0) == first.get(), "Cancelled batch changed the group");
+    RoadBatchCounts counts;
+    require(road_batch::process(*group, true, counts, nullptr) && counts.removed == 1 &&
+                group->getNumChildren() == 2 && group->getChild(1) == narrow.get(),
+            "Expected one merge and a separate width bucket");
+    auto* batch = dynamic_cast<LineDrawable*>(group->getChild(0));
+    require(batch && batch->getLineWidth() == 6.5f && batch->getNumVerts() == 6 &&
+                batch->getGPUStateSet() == first->getGPUStateSet(), "Lost line shader or width");
+    auto* output = road_batch::GeometryView(*batch).geometry;
+    require(output && output->getNumPrimitiveSets() == 1 &&
+                output->getPrimitiveSet(0)->getNumIndices() == 24, "Incorrect batch topology");
+    unsigned base = 0;
+    for (auto* original : {first.get(), second.get()}) {
+        auto* input = road_batch::GeometryView(*original).geometry;
+        require(input && input->getVertexArray()->getNumElements() == 12,
+                "Batch mutated an input strip");
+        auto* colors = dynamic_cast<osg::Vec4Array*>(output->getColorArray());
+        require(colors && colors->size() == 24 && (*colors)[base] == original->getColor(),
+                "Changed batch color or opacity");
+        for (unsigned i = 0; i < 3; ++i)
+            require(batch->getVertex(base / 4 + i) == original->getVertex(i),
+                    "Changed road vertex");
+        for (unsigned i = 0; i < 12; ++i) {
+            require(output->getPrimitiveSet(0)->index(base + i) ==
+                        input->getPrimitiveSet(0)->index(i) + base,
+                    "Cross-strip triangle or changed provoking vertex");
+            for (const auto slot : {LineDrawable::PreviousVertexAttrLocation,
+                                    LineDrawable::NextVertexAttrLocation}) {
+                auto* a = dynamic_cast<osg::Vec3Array*>(input->getVertexAttribArray(slot));
+                auto* b = dynamic_cast<osg::Vec3Array*>(output->getVertexAttribArray(slot));
+                require(a && b && b->size() == 24 && (*a)[i] == (*b)[base + i],
+                        "Changed native join or cap");
+            }
+        }
+        base += 12;
+    }
+    auto stats = std::make_shared<RoadStats>();
+    {
+        osg::ref_ptr<RoadPayloadStats> lease = new RoadPayloadStats(stats, 14, *group, counts);
+        require(stats->input_lines == 3 && stats->output_lines == 2 && stats->input_sets == 3 &&
+                    stats->output_sets == 2 && stats->live_vertices == 9,
+                "Incorrect batch diagnostics");
+    }
+    require(stats->output_sets == 0 && stats->input_lines == 0, "Batch counters not retired");
+    std::cout << "Native GPU road batch boundaries, state and counters OK\n";
+}
+
 void check_roads(const std::string& path) {
     using namespace earthforge::detail;
     using enum earthforge::MapFeature;
@@ -308,6 +385,7 @@ void synthetic() {
         require(sqlite3_step(stmt) == SQLITE_DONE, "Cannot insert fixture");
     }
     db.reset();
+    check_batches();
     check_roads(path);
     inspect(path.c_str(), "fixture", "v1", "Synthetic", 2, 1, 0, true);
 }
