@@ -14,4 +14,6 @@ struct RecordedFrame {
  * @throws std::invalid_argument Empty or malformed recording.
  */
 std::vector<RecordedFrame> read_scenario(std::istream& input);
+/** @brief Generate a closed 60-second local synthetic recording. */
+std::vector<RecordedFrame> relative_scenario(GeographicPoint origin);
 } // namespace earthforge

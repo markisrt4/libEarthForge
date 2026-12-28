@@ -25,7 +25,7 @@ def test_manual_override() -> None:
         args = launcher.resolve_location(["--auto-location", "--latitude", "42",
                                           "--longitude", "-83"])
     run.assert_not_called()
-    assert args == ["--latitude", "42", "--longitude", "-83", "--explore"]
+    assert args == ["--latitude", "42", "--longitude", "-83", "--relative-scenario"]
 
 
 def test_partial_override() -> None:
@@ -42,7 +42,7 @@ def test_qualified_fix(scenario: list[str]) -> None:
         args = launcher.resolve_location(["--auto-location", *scenario])
     assert args[:len(scenario)] == scenario
     assert args[len(scenario):len(scenario)+4] == ["--latitude", "42.0", "--longitude", "-83.0"]
-    assert ("--explore" in args) == (not scenario)
+    assert ("--relative-scenario" in args) == (not scenario)
 
 
 def test_unavailable_fix() -> None:

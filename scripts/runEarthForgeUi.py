@@ -40,8 +40,8 @@ def resolve_location(args: list[str]) -> list[str]:
         except (OSError, subprocess.SubprocessError, ValueError, KeyError, OverflowError):
             raise ValueError("Qualified device location unavailable or outside viewer limits") from None
         args.extend(["--latitude", str(latitude), "--longitude", str(longitude)])
-    if "--scenario" not in args and "--explore" not in args:
-        args.append("--explore")
+    if not any(flag in args for flag in ("--scenario", "--explore", "--relative-scenario")):
+        args.append("--relative-scenario")
     return args
 
 
@@ -76,7 +76,7 @@ def main() -> int:
                        GALLIUM_DRIVER="zink")
         command = [str(root / "build" / preset / "earthforge-viewer"), "--backend", "maplibre",
                    "--fit-display"]
-        if "--explore" not in args and "--scenario" not in args:
+        if not any(flag in args for flag in ("--explore", "--scenario", "--relative-scenario")):
             command.extend(["--scenario", str(root / "data/detroit.scenario")])
         command.extend(["--installed-map-pack", *args])
     else:

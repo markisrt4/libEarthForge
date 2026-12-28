@@ -1,4 +1,6 @@
 #include "scenario.hpp"
+#include <cmath>
+#include <numbers>
 #include <sstream>
 #include <stdexcept>
 
@@ -40,6 +42,36 @@ std::vector<RecordedFrame> read_scenario(std::istream& input) {
     }
     if (frames.empty() || !input.eof())
         throw std::invalid_argument("Empty or unreadable scenario");
+    return frames;
+}
+std::vector<RecordedFrame> relative_scenario(GeographicPoint origin) {
+    constexpr double pi = std::numbers::pi;
+    if (!std::isfinite(origin.latitude_rad) || !std::isfinite(origin.longitude_rad) ||
+        std::abs(origin.latitude_rad) > 85 * pi / 180 || std::abs(origin.longitude_rad) > pi)
+        throw std::invalid_argument("Invalid relative scenario origin");
+    const auto math = native_motion_math();
+    constexpr double omega = 2 * pi / 60;
+    constexpr double ground_radius = 15 / omega;
+    constexpr double air_radius = 75 / omega;
+    const auto ground_center = math.destination(origin, pi, ground_radius);
+    std::vector<RecordedFrame> frames;
+    frames.reserve(3600);
+    for (int i = 0; i < 3600; ++i) {
+        const double angle = omega * i / 60;
+        const double heading = std::remainder(angle + pi / 2, 2 * pi);
+        RecordedFrame frame{};
+        frame.vehicle = {math.destination(ground_center, angle, ground_radius), heading};
+        auto& plane = frame.plane;
+        plane.icao = "ABC123";
+        plane.callsign = "EF1";
+        plane.position = math.destination(origin, angle, air_radius);
+        plane.heading_rad = plane.course_rad = heading;
+        plane.pitch_rad = 5 * pi / 180 * std::sin(angle);
+        plane.roll_rad = 20 * pi / 180 * std::cos(angle);
+        plane.altitude = AircraftAltitude{1200 + 50 * std::sin(angle),
+                                          AltitudeReference::ellipsoid};
+        frames.push_back(std::move(frame));
+    }
     return frames;
 }
 } // namespace earthforge

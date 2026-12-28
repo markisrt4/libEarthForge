@@ -56,6 +56,8 @@ struct Options {
     std::string memory_profile_name = "balanced"; ///< Stream resource policy.
     std::string asset_root;                       ///< Installed imagery catalog root.
     bool explore = false;
+    bool relative_playback = false;
+    bool latitude_set = false, longitude_set = false;
     double latitude = 42.8, longitude = -83.0, zoom = 2;
     bool initial_camera = false;
     std::string pack;         ///< Optional complete ORC map-builder output directory.
@@ -101,6 +103,10 @@ Options parse(int argc, char** argv) {
         if (key == "--terrain" || key == "--terrain-relative") {
             options.relative_terrain = key == "--terrain-relative";
             options.enable_terrain = true;
+            continue;
+        }
+        if (key == "--relative-scenario") {
+            options.relative_playback = true;
             continue;
         }
         if (key == "--explore") {
@@ -184,10 +190,14 @@ Options parse(int argc, char** argv) {
             if (used != value.size() || !std::isfinite(number))
                 throw std::invalid_argument("Invalid camera coordinate");
             options.initial_camera = true;
-            if (key == "--latitude")
+            if (key == "--latitude") {
                 options.latitude = number;
-            if (key == "--longitude")
+                options.latitude_set = true;
+            }
+            if (key == "--longitude") {
                 options.longitude = number;
+                options.longitude_set = true;
+            }
             if (key == "--zoom")
                 options.zoom = number;
         } else if (key == "--earth-scene")
@@ -302,6 +312,9 @@ Options parse(int argc, char** argv) {
     if (std::abs(options.latitude) > 85 || std::abs(options.longitude) > 180 || options.zoom < 0 ||
         options.zoom > 22)
         throw std::invalid_argument("Initial camera outside geographic limits");
+    if (options.relative_playback && (options.explore || !options.scenario.empty() ||
+                                      !options.latitude_set || !options.longitude_set))
+        throw std::invalid_argument("Relative scenario requires coordinates and exclusive playback");
     if (options.explore && (!options.scenario.empty() || options.stress_entities))
         throw std::invalid_argument("Exploration cannot use playback or stress entities");
     if (options.gpu_window && options.backend != "maplibre")
@@ -325,7 +338,10 @@ std::vector<RecordedFrame> populate(Scene& scene, const Options& options) {
     std::vector<RecordedFrame> frames;
     if (options.explore)
         return frames;
-    if (options.scenario.empty()) {
+    if (options.relative_playback) {
+        constexpr double radians = std::numbers::pi / 180;
+        frames = relative_scenario({options.longitude * radians, options.latitude * radians});
+    } else if (options.scenario.empty()) {
         for (int i = 0; i < 1800; ++i) {
             RecordedFrame sample{};
             const double t = i / 60.0;
