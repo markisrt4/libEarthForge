@@ -270,7 +270,7 @@ def workspace(name, image):
     return ROOT / "work" / key(name) / image_key
 
 
-def container(profile, mounts, command, network=True, persistent=False):
+def container_image(profile):
     engine = os.environ.get("CONTAINER_ENGINE", "docker")
     if engine not in ("docker", "podman"):
         raise ValueError("Select docker or podman")
@@ -289,6 +289,17 @@ def container(profile, mounts, command, network=True, persistent=False):
         record = Path(tmp) / "image-id"
         run(engine, "build", "--iidfile", record, "-t", tag, "-f", Path(tmp) / IMAGE, *args, tmp)
         image = record.read_text().strip()
+    if not image:
+        raise RuntimeError("Container build returned no image ID")
+    return image
+
+
+def container(profile, mounts, command, network=True, persistent=False, image=None):
+    engine = os.environ.get("CONTAINER_ENGINE", "docker")
+    if engine not in ("docker", "podman"):
+        raise ValueError("Select docker or podman")
+    if image is None:
+        image = container_image(profile)
     args = [engine, "run", "--rm", "--cap-drop=ALL", "--security-opt=no-new-privileges",
             "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
             "-e", "BUILD_JOBS=" + os.getenv("BUILD_JOBS", "2"), "-e", "FORGE_IMAGE_ID=" + image,

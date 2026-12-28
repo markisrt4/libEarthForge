@@ -7,7 +7,7 @@ sys.dont_write_bytecode = True
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sdk import LAYOUT, REPO, ROOT, container, run
+from sdk import LAYOUT, REPO, ROOT, container, container_image, run
 sys.path.insert(0, str(Path(__file__).resolve().parent / "sdk"))
 from mathforge import provision_container, root as mathforge_root
 
@@ -30,9 +30,11 @@ if args.backend:
     run(REPO / "scripts/setup_native.sh", "--" + args.backend)
     env += ["EARTHFORGE_CI_VECTOR_PACK=1", "EARTHFORGE_SDK_ROOT=/sdk", "EARTHFORGE_CI_NATIVE=" + args.backend]
     mounts.append((ROOT, "/sdk"))
+profile = args.backend or "extended"
+image = container_image(profile)
 if args.backend or args.job in ("quality", "parity"):
     store = mathforge_root()
-    provision_container(args.backend or "extended", store, 2)
+    provision_container(profile, store, 2, image=image)
     mounts.append((store, "/mathforge-sdk"))
     env.append("MATHFORGE_SDK_ROOT=/mathforge-sdk")
 if args.job == "quality":
@@ -51,4 +53,4 @@ else:
         cmake --build --preset {preset} --parallel 2 {target}
         ctest --preset {preset} --no-tests=error {selection}
     """]
-container(args.backend or "extended", mounts, env + cmd, network=False)
+container(profile, mounts, env + cmd, network=False, image=image)

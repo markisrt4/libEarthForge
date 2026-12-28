@@ -13,7 +13,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sdk import LOCK, abi, compiler_version, inventory, digest, TERMUX, CXX, container
+from sdk import LOCK, abi, compiler_version, inventory, digest, TERMUX, CXX, container, container_image
 
 URL = "git@github.com:markisrt4/libMathForge.git"
 
@@ -103,13 +103,15 @@ def provision(folder, meta, compiler, jobs, snapshot=None):
             raise
 
 
-def provision_container(profile, store, jobs):
+def provision_container(profile, store, jobs, image=None):
     """Acquire pinned sources on the host; compile in the offline native image."""
+    if image is None:
+        image = container_image(profile)
     store.mkdir(parents=True, exist_ok=True)
     command = ["env", "MATHFORGE_SDK_ROOT=/out", "python3", "-I",
                "scripts/sdk/mathforge.py", "--native"]
     try:
-        container(profile, [(store, "/out")], command + ["--cache-probe"], network=False)
+        container(profile, [(store, "/out")], command + ["--cache-probe"], network=False, image=image)
         return
     except subprocess.CalledProcessError as error:
         if error.returncode != 3:
@@ -125,7 +127,7 @@ def provision_container(profile, store, jobs):
                    "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=/mathforge-source",
                    "python3", "-I", "scripts/sdk/mathforge.py", "--native",
                    "--snapshot", "/mathforge-source", "--jobs", str(jobs)],
-                  network=False)
+                  network=False, image=image)
 
 
 def main():
