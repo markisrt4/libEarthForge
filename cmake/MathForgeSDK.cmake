@@ -56,3 +56,13 @@ if(BUILD_TESTING AND EARTHFORGE_ENABLE_NAVIGATION)
     MathForge::Geometry GTest::gtest_main)
   add_test(NAME flight_math_parity COMMAND flight_math_parity_test)
 endif()
+
+option(EARTHFORGE_BUILD_FLIGHT_BENCHMARK "Build transitional aircraft camera comparison" OFF)
+if(EARTHFORGE_BUILD_FLIGHT_BENCHMARK)
+  if(NOT EARTHFORGE_ENABLE_NAVIGATION)
+    message(FATAL_ERROR "Flight comparison requires legacy navigation")
+  endif()
+  add_executable(mathforge_flight_benchmark EXCLUDE_FROM_ALL
+    tests/benchmarks/mathforge_flight_benchmark.cpp)
+  target_link_libraries(mathforge_flight_benchmark PRIVATE earthforge earthforge_navigation)
+endif()
