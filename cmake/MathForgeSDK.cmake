@@ -49,3 +49,10 @@ if(EARTHFORGE_BUILD_MOTION_BENCHMARK)
     tests/benchmarks/mathforge_motion_benchmark.cpp)
   target_link_libraries(mathforge_motion_benchmark PRIVATE earthforge earthforge_navigation)
 endif()
+
+if(BUILD_TESTING AND TARGET earthforge_navigation)
+  add_executable(flight_math_parity_test tests/integration/flight_math_parity_test.cpp)
+  target_link_libraries(flight_math_parity_test PRIVATE earthforge_navigation
+    MathForge::Geometry GTest::gtest_main)
+  add_test(NAME flight_math_parity COMMAND flight_math_parity_test)
+endif()
