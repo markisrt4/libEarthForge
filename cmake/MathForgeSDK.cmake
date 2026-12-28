@@ -30,6 +30,7 @@ add_custom_target(earthforge_verify_mathforge
   COMMAND "${CMAKE_COMMAND}" "-Dmanifest=${mathforge_prefix}/manifest.json"
     "-Dexpected=${EARTHFORGE_MATHFORGE_MANIFEST_SHA}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/MathForgeReceipt.cmake"
   VERBATIM)
+target_compile_definitions(earthforge PRIVATE EARTHFORGE_MATHFORGE)
 target_link_libraries(earthforge PRIVATE MathForge::Core MathForge::Geometry MathForge::Geodesy)
 add_dependencies(earthforge earthforge_verify_mathforge)
 if(BUILD_TESTING)
