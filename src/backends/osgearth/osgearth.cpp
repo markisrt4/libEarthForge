@@ -287,9 +287,14 @@ std::unique_ptr<RendererIf> detail::asset_view(CreditSink credit, std::string ro
             engine->invalidateRegion({elevation.get()}, osgEarth::GeoExtent::INVALID);
     };
     // Stable product IDs survive removal and replacement of individual GDAL layers.
-    auto toggle = [stream, elevation, contours, interval, invalidate, roads](unsigned index) {
+    auto toggle = [stream, elevation, contours, interval, invalidate, roads,
+                   road_mask = roads ? roads->getNode()->getNodeMask() : 0u](unsigned index) {
         if (index == 4 && roads) {
-            roads->setVisible(!roads->getVisible());
+#ifdef EARTHFORGE_VECTOR_PACK
+            detail::road_visibility(*roads, !roads->getVisible(), road_mask);
+#else
+            (void)road_mask;
+#endif
             return true;
         }
         if (index == 2 && contours) {

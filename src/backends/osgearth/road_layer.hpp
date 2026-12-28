@@ -11,6 +11,7 @@
 #include <osgEarth/LineSymbol>
 #include <osgEarth/MVT>
 #include <osgEarth/Query>
+#include <osgEarth/SimplePager>
 #include <osgEarth/StyleSheet>
 #include <osgEarth/TiledFeatureModelLayer>
 
@@ -124,6 +125,27 @@ class RoadSource final : public osgEarth::MVTFeatureSource {
     std::shared_ptr<RoadStats> stats_;
 };
 
+// The globe camera maps a tile at its own zoom to 512 logical pixels.
+// SimplePager compares projected bounding sphere diameter (not tile width).
+inline constexpr float road_refine_px = 1024.0f;
+
+inline void restrict_road_page(const osgEarth::GeoExtent& coverage,
+                               const osgEarth::TileKey& key, osgEarth::Util::PagedNode2& node) {
+    // A missing payload does not stop SimplePager from subdividing sparse data.
+    // Only prune whole branches that cannot have any covered descendants.
+    if (!coverage.intersects(key.getExtent()))
+        node.setNodeMask(0u);
+}
+
+inline osg::ref_ptr<osgEarth::DrapeableNode> draped_tile(osg::Node& payload) {
+    osg::ref_ptr<osgEarth::DrapeableNode> drape = new osgEarth::DrapeableNode;
+    drape->addChild(&payload);
+    // DrapeableNode disables culling by default, which also disables OSG
+    // ancestor culling. Road geometry has a world bound in this tile.
+    drape->setCullingActive(true);
+    return drape;
+}
+
 // The pinned tiled compiler creates plain StyleGroups. Apply osgEarth's drape
 // traversal to each completed payload, leaving tile creation and paging upstream.
 class DrapedRoadLayer final : public osgEarth::TiledFeatureModelLayer {
@@ -132,6 +154,21 @@ class DrapedRoadLayer final : public osgEarth::TiledFeatureModelLayer {
         : TiledFeatureModelLayer(options), stats_(std::move(stats)) {}
 
   protected:
+    void create() override {
+        TiledFeatureModelLayer::create();
+        // The native layer builds the root synchronously. Configure descendants
+        // before the first cull, keeping the pager's own loader and lifecycle.
+        const auto coverage = getExtent();
+        for (unsigned i = 0; i < _root->getNumChildren(); ++i) {
+            auto* pager = dynamic_cast<osgEarth::Util::SimplePager*>(_root->getChild(i));
+            if (pager)
+                pager->setConfigurePagedNodeFunction(
+                    [coverage](const osgEarth::TileKey& key, osgEarth::Util::PagedNode2* node) {
+                        restrict_road_page(coverage, key, *node);
+                    });
+        }
+    }
+
     osg::ref_ptr<osg::Node> createTileImplementation(
         const osgEarth::TileKey& key, osgEarth::ProgressCallback* progress) const override {
         if (!getExtent().intersects(key.getExtent()))
@@ -161,8 +198,7 @@ class DrapedRoadLayer final : public osgEarth::TiledFeatureModelLayer {
         }
         if (!payload)
             return {};
-        osg::ref_ptr<osgEarth::DrapeableNode> drape = new osgEarth::DrapeableNode;
-        drape->addChild(payload.get());
+        auto drape = draped_tile(*payload);
         if (stats_)
             drape->setUserData(new RoadPayloadStats(stats_, *payload));
         return drape.get();
@@ -221,6 +257,13 @@ inline osg::ref_ptr<osgEarth::StyleSheet> road_styles(int maximum) {
 }
 #endif
 
+// Keep the original mask across hide/show. VisibleLayer alone still traverses
+// into an empty render bin, letting PagedNode2 submit loads and touch pages.
+inline void road_visibility(osgEarth::VisibleLayer& layer, bool visible, osg::Node::NodeMask mask) {
+    layer.setVisible(visible);
+    layer.getNode()->setNodeMask(visible ? mask : 0u);
+}
+
 inline osg::ref_ptr<osgEarth::TiledFeatureModelLayer> road_layer(
     const MapPack& pack, bool major = false, std::shared_ptr<RoadStats> stats = {}) {
 #ifdef OSGEARTH_HAVE_MVT
@@ -237,6 +280,9 @@ inline osg::ref_ptr<osgEarth::TiledFeatureModelLayer> road_layer(
 #endif
     osg::ref_ptr<osgEarth::TiledFeatureModelLayer> layer = new DrapedRoadLayer(model, stats);
     layer->setName("Regional roads");
+    layer->setAdditive(false);
+    layer->setLODMethod(osgEarth::LODMethod::SCREEN_SPACE);
+    layer->setMinPixels(road_refine_px);
     layer->setFeatureSource(source.get());
     layer->setStyleSheet(styles.get());
     layer->setEnableLighting(false);

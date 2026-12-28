@@ -192,6 +192,21 @@ void check_roads(const std::string& path) {
     auto layer = road_layer(pack, false, stats);
     auto* source = layer->getFeatureSource();
     const auto* grid = source->getFeatureProfile()->getTilingProfile();
+    require(!layer->getAdditive() && layer->getLODMethod() == LODMethod::SCREEN_SPACE &&
+                layer->getMinPixels() == 1024.0f && layer->getMaxLevel() == 3,
+            "Road refinement or archive maximum changed");
+    const auto& coverage = source->getFeatureProfile()->getExtent();
+    osg::ref_ptr<osgEarth::Util::PagedNode2> page = new osgEarth::Util::PagedNode2;
+    restrict_road_page(coverage, osgEarth::TileKey(2, 1, 0, grid), *page);
+    require(page->getNodeMask() != 0, "Partially covered page pruned");
+    restrict_road_page(coverage, osgEarth::TileKey(2, 3, 0, grid), *page);
+    require(page->getNodeMask() == 0, "Disjoint page can still refine");
+    osg::ref_ptr<osg::Group> payload = new osg::Group;
+    payload->setInitialBound(osg::BoundingSphere(osg::Vec3(), 10.0f));
+    auto wrapper = draped_tile(*payload);
+    page->addChild(wrapper.get());
+    require(wrapper->isCullingActive() && !page->getNumChildrenWithCullingDisabled(),
+            "Road payload disabled ancestor culling");
     auto cursor = source->createFeatureCursor(Query(osgEarth::TileKey(2, 1, 0, grid)));
     require(cursor.valid() && cursor->hasMore(), "Missing native road");
     auto* line = cursor->nextFeature();
@@ -238,10 +253,12 @@ void check_roads(const std::string& path) {
     mixed = nullptr;
     auto outside = source->createFeatureCursor(Query(osgEarth::TileKey(2, 1, 3, grid)));
     require(!outside || !outside->hasMore(), "Unexpected road outside sample");
-    layer->setVisible(false);
-    require(!layer->getVisible(), "Cannot hide roads");
-    layer->setVisible(true);
-    require(layer->getVisible(), "Cannot show roads");
+    const auto mask = layer->getNode()->getNodeMask();
+    road_visibility(*layer, false, mask);
+    require(!layer->getVisible() && !layer->getNode()->getNodeMask(), "Hidden pager still active");
+    road_visibility(*layer, true, mask);
+    require(mask && layer->getVisible() && layer->getNode()->getNodeMask() == mask,
+            "Road traversal mask lost");
     cursor = nullptr;
     layer->close();
     require(!layer->isOpen(), "Road layer did not close");
