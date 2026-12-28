@@ -1148,8 +1148,15 @@ void run(Options options) {
                    : frames.front().vehicle.position;
     if (!camera || !camera->set_view({center, positioned ? options.zoom : 12, 0, 0}))
         throw std::runtime_error("Initial camera outside backend limits");
+#ifdef EARTHFORGE_MATHFORGE
+    const auto motion = native_motion_math();
+    constexpr FlightProjector flight_projector = native_flight_view;
+#else
+    const auto motion = navigation_math();
+    constexpr FlightProjector flight_projector = navigation_flight_view;
+#endif
     Controls controls{
-        *camera, CameraControls(*camera, navigation_math(), camera->limits().maximum_tilt_rad), {}};
+        *camera, CameraControls(*camera, motion, camera->limits().maximum_tilt_rad), {}};
     controls.explore = options.explore;
     controls.initial_view = camera->view();
     controls.renderer = renderer.get();
@@ -1262,7 +1269,7 @@ void run(Options options) {
             }
             if (controls.flight) {
                 const auto status = track_flight(*camera, snapshot, "ABC123", *controls.flight,
-                                                 index / 60.0, navigation_flight_view);
+                                                 index / 60.0, flight_projector);
                 if (status != FlightResult::applied)
                     throw std::runtime_error("Flight pose rejected: " +
                                              std::to_string(static_cast<int>(status)));
