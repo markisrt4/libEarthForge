@@ -80,10 +80,10 @@ new producer run. SDK archive publication is separate from runtime packaging.
 ## Runtime deployment
 
 The [viewer guide](viewer.md) describes packaging and launch. The archive
-contains the launcher, native executable, boundary fixtures, navigation module,
+contains the launcher, native executable, boundary fixtures, MathForge license and SDK provenance,
 notices and any required osgEarth shared library. It omits compilers, SDK trees,
 build tools, Forge CI and container software. A matching Ubuntu 24.04 target
-provides Python 3.12, libpython, SDL2, graphics drivers and the system libraries
+provides SDL2, graphics drivers and the system libraries
 listed in share/runtime-libraries.txt. Check the archive SHA-256 before
 extraction. Keep system security updates current. Builder snapshot changes
 require deliberate lock review.

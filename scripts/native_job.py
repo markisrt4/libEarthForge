@@ -42,7 +42,7 @@ elif args.job == "package":
         parser.error("Select --backend for packaging")
     cmd = ["bash", "scripts/package_viewer.sh", args.backend]
 else:
-    preset = "navigation" if args.job == "parity" else args.job
+    preset = "mathforge" if args.job == "parity" else args.job
     source = "-DEARTHFORGE_ORC_SOURCE=/workspace/build/orc-reference" if args.job == "parity" else ""
     target = "--target orc_motion_parity_test" if args.job == "parity" else ""
     selection = "-R '^orc_motion_parity[.]'" if args.job == "parity" else ""

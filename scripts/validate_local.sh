@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: MIT
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-preset="${1:-navigation}"
+preset="${1:-mathforge}"
 if (( $# > 1 )); then
-    echo "Usage: bash scripts/validate_local.sh [navigation|extended|core]" >&2
+    echo "Usage: bash scripts/validate_local.sh [mathforge|extended|core]" >&2
     exit 2
 fi
 case "$preset" in
-    navigation|extended|core) ;;
+    mathforge|extended|core) ;;
     *) echo "Unknown local preset: $preset" >&2; exit 2 ;;
 esac
 args=("-DEARTHFORGE_ORC_SOURCE=${EARTHFORGE_ORC_SOURCE:-}")

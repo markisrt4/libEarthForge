@@ -39,10 +39,10 @@ The osgEarth imagery stream selects [regional overviews](docs/architecture.md#re
 ## Build requirements
 
 For routine local checks, use `bash scripts/validate_local.sh` after explicitly
-preparing the navigation environment. This runs one incremental portable suite;
+provisioning the matching [MathForge SDK](docs/mathforge-sdk.md). This runs one incremental portable suite;
 full configuration certification belongs to hosted CI.
 
-See [maintainer validation](docs/validation.md) for the core, extended and navigation presets, optional dependencies, Doxygen and Forge CI.
+See [maintainer validation](docs/validation.md) for the core, extended and mathforge presets, optional dependencies, Doxygen and Forge CI.
 
 The default `earthforge` target requires CMake 3.20+ and a C++20 compiler. For `earthforge_geojson`, provide the nlohmann_json 3.10+ CMake package (Debian or Ubuntu package `nlohmann-json3-dev`) and configure with `-DEARTHFORGE_ENABLE_GEOJSON=ON`. CMake downloads nothing. Provision the [GoogleTest archive](docs/googletest.md) before configuring tests. With `BUILD_TESTING=ON`, this adds `geojson_boundary` alongside `boundary_geometry` and `renderer_contract`. See [boundary migration](docs/component-migration.md) for the input contract.
 
@@ -66,7 +66,8 @@ Any non-SI data arriving from external GIS formats, third-party APIs, or legacy 
 
 ## Forge ownership boundaries
 
-- **libNavigationForge:** navigation/geodetic mathematics and flight advancement already owned there.
+- **libMathForge:** reusable native geometry, geodesy and flight mathematics.
+- **libNavigationForge:** navigation domain policy and routing.
 - **libEarthForge:** geographic scene, visual motion/cameras, layers, dataset presentation and rendering adapters.
 - **OpenRoadCode:** UI, authoritative navigation/vehicle state, composition, runtime lifecycle and application behavior.
 - **libSDRForge / libWeatherForge:** acquisition and domain data, not drawing.
@@ -103,11 +104,9 @@ The library has an MIT license; upstream libraries and redistributed map data re
 
 ## Vehicle presentation
 
-`VehicleMotion` and `VehicleFollow` are part of the core. Pass navigation
-operations from the host or enable `EARTHFORGE_ENABLE_NAVIGATION` and link
-`earthforge_navigation` for `navigation_math()`. This requires pybind11,
-Python 3.12+ development headers and an initialized interpreter with
-`navigationforge.geospatial` importable. See [motion details](docs/component-migration.md).
+`VehicleMotion` and `VehicleFollow` are part of the core. Enable
+`EARTHFORGE_ENABLE_MATHFORGE` for the pinned native mathematical implementation.
+No embedded interpreter is required. See [SDK provisioning](docs/mathforge-sdk.md).
 
 The core also provides `Overlays` for aircraft, routes and POI hit state and
 `Catalog` for offline dataset selection. Neither requires additional packages.
@@ -125,7 +124,7 @@ Run `scripts/setup_host.sh` on Ubuntu before building. See [host setup](docs/hos
 
 ## Optional flight and scene services
 
-The navigation target adds a checked embedded Python runtime and NavigationForge
+The MathForge-enabled core provides native
 chase, cockpit and orbit poses for the globe viewers. The common scene supports
 ordered, independently visible layers, incremental track updates, projection-based
 picking, attributed tile contracts and renderer statistics. See the

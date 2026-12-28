@@ -29,7 +29,7 @@
       }
     },
     {
-      "name": "navigation",
+      "name": "mathforge",
       "inherits": "extended",
       "cacheVariables": {
         "EARTHFORGE_ENABLE_MATHFORGE": "ON"
@@ -82,7 +82,7 @@
     },
     {
       "name": "all",
-      "inherits": "navigation",
+      "inherits": "mathforge",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "EARTHFORGE_ENABLE_MAPLIBRE": "ON",
@@ -165,8 +165,8 @@
       "jobs": 2
     },
     {
-      "name": "navigation",
-      "configurePreset": "navigation",
+      "name": "mathforge",
+      "configurePreset": "mathforge",
       "jobs": 2
     },
     {
@@ -249,8 +249,8 @@
       }
     },
     {
-      "name": "navigation",
-      "configurePreset": "navigation",
+      "name": "mathforge",
+      "configurePreset": "mathforge",
       "output": {
         "outputOnFailure": true
       }

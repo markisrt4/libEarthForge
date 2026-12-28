@@ -1,3 +1,37 @@
-# MathForge SDK migration
+# MathForge SDK
 
-The pinned v0.1.0 native SDK is provisioned explicitly with `scripts/setup_native.sh --mathforge` on Termux or `scripts/setup_native.sh --mathforge --native` on Linux. Use `--verify` or `--paths` for offline verification, and `--dry-run` to preview the selected location. The default shared store is `$XDG_DATA_HOME/mathforge` (or `$HOME/.local/share/mathforge`); override with `MATHFORGE_SDK_ROOT`. Use the same compiler and flags for selection and provisioning. No system packages are installed. Linux container production and EarthForge CMake linkage remain pending. Existing graphics recipes and NavigationForge behavior are unchanged.
+EarthForge links pinned MathForge v0.1.0 static Core, Geometry and Geodesy
+libraries when EARTHFORGE_ENABLE_MATHFORGE is enabled. The mathforge and viewer
+presets enable this option; core and extended remain independent.
+The renderer does not embed Python or link NavigationForge.
+
+## Provisioning
+
+On Termux, use scripts/setup_native.sh --mathforge. On Linux the same command
+selects the extended container profile; use --container-profile for a viewer
+profile. Explicit --native selects local Linux compilation instead.
+Set MATHFORGE_SOURCE to a trusted local Git repository or source URL.
+The driver checks the pinned revision and clean checkout.
+
+The shared store defaults to $XDG_DATA_HOME/mathforge or
+$HOME/.local/share/mathforge; override with MATHFORGE_SDK_ROOT.
+Native --verify and --paths verify the selected compiler and flags;
+--dry-run previews the path. Linux container cache probes use the container
+compiler, not the host compiler. No host system packages are installed.
+
+## Validation
+
+The Linux producer checks the cache before acquiring sources. Missing SDKs
+are built in a network-disabled container from a host-acquired checkout.
+Corrupt SDKs fail closed. Image preparation and source acquisition may need
+network access. CI mounts the verified SDK read-only for consumer workloads.
+
+```bash
+python3 -IB tests/mathforge_container_lifecycle.py
+python3 -I scripts/native_job.py quality
+```
+
+Termux SDK and native motion/flight integration have been qualified.
+Linux container execution, hosted source access and runtime packaging remain
+pending qualification. See [migration evidence](mathforge-migration-evidence.md)
+for historical parity and performance measurements.
