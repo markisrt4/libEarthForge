@@ -319,9 +319,9 @@ ctest --preset "$preset" --output-on-failure -R '^vector_pack[.]'
 For parity on a GDAL-equipped validation host reuse the navigation tree.
 
 ```bash
-cmake --preset navigation -DEARTHFORGE_ENABLE_VECTOR_PACK=ON -DEARTHFORGE_GDAL_REFERENCE=ON &&
-cmake --build --preset navigation --parallel 2 --target vector_pack_test vector_probe &&
-ctest --preset navigation --output-on-failure -R '^vector_pack[.]'
+cmake --preset mathforge -DEARTHFORGE_ENABLE_VECTOR_PACK=ON -DEARTHFORGE_GDAL_REFERENCE=ON &&
+cmake --build --preset mathforge --parallel 2 --target vector_pack_test vector_probe &&
+ctest --preset mathforge --output-on-failure -R '^vector_pack[.]'
 ```
 
 The fixtures define expectations independently of GDAL. Compare corresponding
