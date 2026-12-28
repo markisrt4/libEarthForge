@@ -1,5 +1,8 @@
 // Adapted from ORC vehicle_motion.hpp and vehicle_follow.hpp, docs/OpenRoadCode-LICENSE.
 #include "earthforge/scene/vehicle_motion.hpp"
+#ifdef EARTHFORGE_MATHFORGE
+#include <mathforge/geodesy/spherical.hpp>
+#endif
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -14,6 +17,31 @@ double positive(double angle) {
 }
 } // namespace
 MotionMath native_motion_math() noexcept {
+#ifdef EARTHFORGE_MATHFORGE
+    return {[](GeographicPoint a, GeographicPoint b) {
+                if (!valid_point(a) || !valid_point(b))
+                    throw std::invalid_argument("Invalid distance coordinates");
+                return mathforge::distance_m(
+                    {a.latitude_rad, a.longitude_rad, std::nullopt},
+                    {b.latitude_rad, b.longitude_rad, std::nullopt},
+                    mathforge::equatorial_earth);
+            },
+            [](GeographicPoint a, double bearing, double distance) {
+                if (!valid_point(a) || !std::isfinite(bearing) || !std::isfinite(distance) ||
+                    distance < 0)
+                    throw std::invalid_argument("Invalid destination request");
+                if (distance == 0)
+                    return a;
+                const auto point = mathforge::destination(
+                    {a.latitude_rad, a.longitude_rad, std::nullopt}, bearing,
+                    std::fmod(distance, turn * mathforge::equatorial_earth.radius_m),
+                    mathforge::equatorial_earth);
+                double longitude = point.longitude_rad;
+                if (longitude == -std::numbers::pi && a.longitude_rad > 0)
+                    longitude = std::numbers::pi;
+                return GeographicPoint{longitude, point.latitude_rad};
+            }};
+#else
     constexpr double radius = 6378137.0;
     return {[](GeographicPoint a, GeographicPoint b) {
                 if (!valid_point(a) || !valid_point(b))
@@ -40,6 +68,7 @@ MotionMath native_motion_math() noexcept {
                                std::cos(angle) - std::sin(a.latitude_rad) * std::sin(lat));
                 return GeographicPoint{std::remainder(lon, turn), lat};
             }};
+#endif
 }
 
 VehicleMotion::VehicleMotion(MotionMath math) : math_(math) {
