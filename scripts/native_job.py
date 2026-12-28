@@ -15,6 +15,8 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("job", choices=["quality", "parity", "core", "extended", "release", "asan", "ubsan", "package"])
 parser.add_argument("--backend", choices=list(LAYOUT))
 args = parser.parse_args()
+if args.job == "package" and args.backend not in ("maplibre", "osgearth", "cesium"):
+    parser.error("Select a viewer backend for packaging")
 build = REPO / "build"
 build.mkdir(exist_ok=True)
 if build.is_symlink():

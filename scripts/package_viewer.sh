@@ -6,14 +6,17 @@ backend="${1:?expected backend}"
 case "$backend" in maplibre|osgearth|cesium) ;; *) exit 2 ;; esac
 preset="viewer-$backend"
 unset EARTHFORGE_CI_NATIVE
-cmake --preset "$preset" -DEARTHFORGE_ENABLE_VECTOR_PACK=ON -DCMAKE_SKIP_RPATH=ON
+cmake --fresh --preset "$preset" -DEARTHFORGE_ENABLE_VECTOR_PACK=ON -DCMAKE_SKIP_RPATH=ON
 cmake --build --preset "$preset" --target earthforge-viewer --parallel "${BUILD_JOBS:-2}"
 stage="$(mktemp -d "$PWD/build/.viewer-stage.XXXXXXXX")"
 trap 'rm -rf -- "$stage"' EXIT
 mkdir -p "$stage"/{bin,lib,share}
 cp "build/$preset/earthforge-viewer" "$stage/bin/"
 cp -R data/boundaries "$stage/share/"
-cp LICENSE docs/OpenRoadCode-LICENSE "$stage/share/"
+cp LICENSE docs/OpenRoadCode-LICENSE docs/MathForge-LICENSE "$stage/share/"
+mathforge="$(python3 -I scripts/sdk/mathforge.py --paths --compiler "${CXX:?Expected container compiler}" --flags=)"
+cp "$mathforge/manifest.json" "$stage/share/mathforge-manifest.json"
+cp "$mathforge.sha256" "$stage/share/mathforge-manifest.sha256"
 mkdir -p "$stage/share/sdk-protozero"
 cp third_party/protozero/LICENSE* "$stage/share/sdk-protozero/"
 paths="$(scripts/setup_native.sh "--$backend" --paths)"
