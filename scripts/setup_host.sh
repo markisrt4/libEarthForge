@@ -29,22 +29,22 @@ fi
 
 usage() {
     printf "%s\n" "Test sources only: scripts/setup_native.sh --googletest"
-    printf '%s\n' 'Usage: scripts/setup_host.sh [--core] [--xinput2] [--extended] [--navigation] [--maplibre] [--openscenegraph] [--osgearth] [--cesium] [--quality] [--all] [--print] [--install]'
+    printf '%s\n' 'Usage: scripts/setup_host.sh [--core] [--xinput2] [--extended] [--python-bindings] [--maplibre] [--openscenegraph] [--osgearth] [--cesium] [--quality] [--all] [--print] [--install]'
 }
-packages=(build-essential cmake git pkg-config ca-certificates curl)
-touch=0 system_osg=0 extended=0 navigation=0 maplibre=0 globe=0 quality=0 print_only=0 approved=0
-if (( $# == 0 )) || [[ $# == 1 && ( $1 == --print || $1 == --install ) ]]; then extended=1; navigation=1; quality=1; fi
+packages=(build-essential cmake git pkg-config ca-certificates curl python3)
+touch=0 system_osg=0 extended=0 bindings=0 maplibre=0 globe=0 quality=0 print_only=0 approved=0
+if (( $# == 0 )) || [[ $# == 1 && ( $1 == --print || $1 == --install ) ]]; then extended=1; quality=1; fi
 for arg in "$@"; do
     case "$arg" in
         --core) ;;
         --xinput2) touch=1 ;;
         --extended) extended=1 ;;
-        --navigation) navigation=1 ;;
+        --python-bindings) bindings=1 ;;
         --maplibre) maplibre=1; extended=1 ;;
         --openscenegraph|--osgearth) globe=1 ;;
         --cesium) globe=1; system_osg=1 ;;
         --quality) quality=1 ;;
-        --all) system_osg=1; extended=1; navigation=1; maplibre=1; globe=1; quality=1 ;;
+        --all) system_osg=1; extended=1; bindings=1; maplibre=1; globe=1; quality=1 ;;
         --print) print_only=1 ;;
         --install) approved=1 ;;
         --help|-h) usage; exit 0 ;;
@@ -62,7 +62,7 @@ fi
 if (( maplibre || globe )); then touch=1; fi
 if (( termux )); then
     packages=(clang cmake ninja git pkg-config ca-certificates curl python ccache binutils)
-    if (( extended || navigation )); then packages+=(nlohmann-json); fi
+    if (( extended || globe )); then packages+=(nlohmann-json); fi
     if (( quality )); then packages+=(doxygen graphviz); fi
     if (( touch )); then packages+=(libx11 libxi); fi
     if (( touch )); then echo "Termux repository: x11-repo"; fi
@@ -76,8 +76,8 @@ if (( termux )); then
     fi
 else
     if (( touch )); then packages+=(libx11-dev libxi-dev); fi
-    if (( extended )); then packages+=(nlohmann-json3-dev); fi
-    if (( navigation )); then packages+=(python3-dev python3-venv nlohmann-json3-dev); fi
+    if (( extended || globe )); then packages+=(nlohmann-json3-dev); fi
+    if (( bindings )); then packages+=(python3-dev python3-venv); fi
     if (( quality )); then packages+=(doxygen graphviz clang clang-format clang-tidy libclang-rt-dev python3-venv); fi
     if (( maplibre || globe )); then
         packages+=(libsdl2-dev libopengl-dev libglx-dev libgl-dev libegl-dev libx11-dev libgles-dev libgl1-mesa-dri mesa-utils ninja-build)
@@ -121,12 +121,12 @@ apt=(apt-get)
 if (( EUID != 0 )); then apt=(sudo apt-get); fi
 "${apt[@]}" -o APT::Update::Error-Mode=any update
 "${apt[@]}" install -y --no-install-recommends "${packages[@]}"
-if (( navigation )); then
+if (( bindings )); then
     if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 12))'; then
-        printf 'Navigation requires Python 3.12+ and matching development headers.\n' >&2
+        printf 'Optional Python bindings require Python 3.12+ and matching development headers.\n' >&2
         exit 1
     fi
-    printf 'Run scripts/setup_venv.sh for isolated NavigationForge dependencies.\n'
+    printf 'Run scripts/setup_venv.sh for isolated optional Python bindings dependencies.\n'
 fi
 if (( maplibre )); then
     printf 'Use scripts/install_maplibre.sh to select a compatible build or provision one.\n'
