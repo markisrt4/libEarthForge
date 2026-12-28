@@ -49,7 +49,7 @@ else
 fi
 viewer+=(--latitude "$lat" --longitude "$lon" --zoom "$zoom")
 if [[ ${EARTHFORGE_ROAD_AUDIT:-0} != 1 ]]; then
-    exec "$build/earthforge-viewer" --backend osgearth "${viewer[@]}"
+    exec python3 scripts/runEarthForgeUi.py "${viewer[@]}"
 fi
 
 export EARTHFORGE_ROAD_STATS=1

@@ -65,7 +65,7 @@ def main() -> int:
             terminate_group(stopping)
         # Slow audit cases may never meet the 30-frame stability threshold.
         ready = ("EarthForge startup first_present_ms="
-                 if env.get("EARTHFORGE_ROAD_AUDIT") == "1"
+                 if "--native-roads" in sys.argv
                  else "EarthForge startup timing_stable_ms=")
         switched = False
         assert child.stdout is not None
