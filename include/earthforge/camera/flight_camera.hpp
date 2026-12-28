@@ -18,6 +18,9 @@ enum class FlightResult {
 /** @brief Calculate an eye pose from a validated aircraft and elapsed seconds. */
 using FlightProjector = FlightView (*)(const Aircraft&, FlightMode, double elapsed_s);
 
+/** @brief Native MathForge aircraft projection (requires MathForge-enabled SDK). */
+FlightView native_flight_view(const Aircraft& plane, FlightMode mode, double elapsed_s);
+
 /** @brief Resolve a live track, then apply a NavigationForge eye pose on the owning thread.
  * @param camera Borrowed renderer camera. A successful set_view restores map mode.
  * @param scene Current validated track snapshot.
