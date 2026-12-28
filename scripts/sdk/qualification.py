@@ -29,6 +29,7 @@ LINKS = {
         for plugin, lib in zip(
             "png jpeg tiff gif gdal freetype curl gz webp".split(),
             "png jpeg tiff gif gdal freetype curl z webp".split(),
+            strict=True,
         )
     },
 }
@@ -50,7 +51,7 @@ def normalize_termux_runpaths(prefix):
             if stream.read(4) != b"\x7fELF":
                 continue
         dynamic = output("readelf", "-d", lib)
-        for field, value in re.findall(r"\((RUNPATH|RPATH)\).*?\[(.*?)\]", dynamic):
+        for _field, value in re.findall(r"\((RUNPATH|RPATH)\).*?\[(.*?)\]", dynamic):
             entries = value.split(":")
             retained = [
                 entry
@@ -480,7 +481,8 @@ def probe(name, folder, osg, build, args):
     run(build / "plane_probe", env=env, timeout=30)
     run(build / "atomic_probe", env=env, timeout=180)
     print("PASS C++20 consumer link", flush=True)
-    for backend, path in zip(("openscenegraph", "osgearth"), prefixes):
+    backends = ["openscenegraph"] + (["osgearth"] if earth else [])
+    for backend, path in zip(backends, prefixes, strict=True):
         for plugin in plugins(backend, path):
             run(build / "load_plugin", plugin, *prefixes, env=env, timeout=30)
             print(f"PASS immediate load {plugin.name}", flush=True)

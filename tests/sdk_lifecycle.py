@@ -300,7 +300,7 @@ class Lifecycle(unittest.TestCase):
             "/left-leaf.glb",
             "/right-leaf.glb",
         ]
-        requests = list(zip(paths, (99.0, 99.1, 110.1, 110.2, 120.1, 120.2)))
+        requests = list(zip(paths, (99.0, 99.1, 110.1, 110.2, 120.1, 120.2), strict=True))
         transfers = [(p, 10, t, t + 0.1) for p, t in requests]
         sizes = dict.fromkeys(paths, 10)
         log = "\n".join(

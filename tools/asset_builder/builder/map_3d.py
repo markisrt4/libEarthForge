@@ -113,7 +113,12 @@ def build_pack(root, preset, regions, *, adaptive=True, rows=16, columns=16):
     west, south, east, north = bounds
     regional = len(regions) > 1
     envelope = tuple(
-        fn(axis) for fn, axis in zip((min, min, max, max), zip(*(v[1] for v in regions.values())))
+        fn(axis)
+        for fn, axis in zip(
+            (min, min, max, max),
+            zip(*(v[1] for v in regions.values()), strict=True),
+            strict=True,
+        )
     )
     buckets = {(row, col): {} for row in range(rows) for col in range(columns)}
     height_counts = {key: 0 for key in ("osm-height", "levels-estimate", "placeholder")}

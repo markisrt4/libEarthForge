@@ -43,9 +43,9 @@ def main() -> None:
     for sequence in ("<ButtonPress-1>", "<B1-Motion>", "<ButtonRelease-1>"):
         canvas.bind(sequence, mouse)
 
-    def poll() -> None:
-        nonlocal peak
-        for event in source.poll():
+    def poll(touch_source: ef.XInput2TouchSource) -> None:
+        nonlocal peak, poll_id
+        for event in touch_source.poll():
             counts[str(event.phase)] += 1
             delta = recognizer.update(event)
             peak = max(peak, recognizer.contact_count())
@@ -72,20 +72,21 @@ def main() -> None:
                 "Escape to finish"
             ),
         )
-        root.after(16, poll)
+        poll_id = root.after(16, poll, touch_source)
 
     root.protocol("WM_DELETE_WINDOW", root.quit)
     root.bind("<Escape>", lambda _event: root.quit())
-    root.after(16, poll)
+    poll_id = root.after(16, poll, source)
     if args.seconds:
         root.after(args.seconds * 1000, root.quit)
     root.mainloop()
+    root.after_cancel(poll_id)
     print("===== Touch qualification =====")
     print("Event counts:", dict(counts))
     print("Tk mouse events:", counts["Tk mouse"])
     print("Peak contacts:", peak)
     print("Remaining contacts:", recognizer.contact_count())
-    for name, value in zip(("Pan X", "Pan Y", "Zoom", "Rotation", "Tilt"), totals):
+    for name, value in zip(("Pan X", "Pan Y", "Zoom", "Rotation", "Tilt"), totals, strict=True):
         print(f"{name}: {value:.3f}")
     del source
     root.destroy()
