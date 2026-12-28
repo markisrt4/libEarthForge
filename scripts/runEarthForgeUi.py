@@ -2,12 +2,47 @@
 # SPDX-License-Identifier: MIT
 """Launch the managed viewer and foreground Termux:X11 after startup stabilizes."""
 
+import json
+import math
 import os
 from pathlib import Path
 import shutil
 import signal
 import subprocess
 import sys
+
+
+def resolve_location(args: list[str]) -> list[str]:
+    """Resolve optional device positioning before starting the native viewer."""
+    if "--auto-location" not in args:
+        return args
+    args = [arg for arg in args if arg != "--auto-location"]
+    latitude_set = "--latitude" in args
+    longitude_set = "--longitude" in args
+    if latitude_set != longitude_set:
+        raise ValueError("Automatic location requires both coordinate overrides or neither")
+    if not latitude_set:
+        try:
+            result = subprocess.run(
+                ["forge-platform", "location", "acquire", "--json", "--include-coordinates"],
+                capture_output=True, text=True, check=True, timeout=8,
+            )
+            fix = json.loads(result.stdout)
+            if not isinstance(fix, dict) or fix.get("status") != "qualified":
+                raise ValueError("Unqualified location")
+            latitude, longitude = fix["latitude_deg"], fix["longitude_deg"]
+            if any(isinstance(v, bool) or not isinstance(v, (int, float))
+                   for v in (latitude, longitude)):
+                raise ValueError("Invalid location")
+            if not (math.isfinite(latitude) and math.isfinite(longitude)
+                    and abs(latitude) <= 85 and abs(longitude) <= 180):
+                raise ValueError("Location outside viewer limits")
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, OverflowError):
+            raise ValueError("Qualified device location unavailable or outside viewer limits") from None
+        args.extend(["--latitude", str(latitude), "--longitude", str(longitude)])
+    if "--scenario" not in args and "--explore" not in args:
+        args.append("--explore")
+    return args
 
 
 def main() -> int:
@@ -26,7 +61,11 @@ def main() -> int:
             except (subprocess.SubprocessError, OSError):
                 print("EarthForge: existing X11 display is not reachable", file=sys.stderr)
                 return 1
-    args = sys.argv[1:]
+    try:
+        args = resolve_location(sys.argv[1:])
+    except ValueError as error:
+        print(f"EarthForge: {error}", file=sys.stderr)
+        return 2
     maplibre = args[:1] == ["--maplibre"]
     if maplibre:
         args = args[1:]
@@ -36,7 +75,9 @@ def main() -> int:
             env.update(EGL_PLATFORM="surfaceless", MESA_LOADER_DRIVER_OVERRIDE="zink",
                        GALLIUM_DRIVER="zink")
         command = [str(root / "build" / preset / "earthforge-viewer"), "--backend", "maplibre",
-                   "--scenario", str(root / "data/detroit.scenario"), "--fit-display"]
+                   "--fit-display"]
+        if "--explore" not in args and "--scenario" not in args:
+            command.extend(["--scenario", str(root / "data/detroit.scenario")])
         command.extend(["--installed-map-pack", *args])
     else:
         profile = env.get("EARTHFORGE_CPU_PROFILE", "portable")
