@@ -12,14 +12,6 @@ case "$preset" in
     *) echo "Unknown local preset: $preset" >&2; exit 2 ;;
 esac
 args=("-DEARTHFORGE_ORC_SOURCE=${EARTHFORGE_ORC_SOURCE:-}")
-if [[ "$preset" == navigation ]]; then
-    python="${EARTHFORGE_VENV:-$PWD/.venv}/bin/python"
-    if [[ ! -x "$python" ]]; then
-        echo "Run scripts/setup_venv.sh explicitly before navigation validation." >&2
-        exit 2
-    fi
-    args+=("-DPython3_EXECUTABLE=$python")
-fi
 jobs=()
 if [[ -n "${BUILD_JOBS:-}" ]]; then
     [[ "$BUILD_JOBS" =~ ^[1-9][0-9]*$ ]] || { echo "BUILD_JOBS must be positive" >&2; exit 2; }

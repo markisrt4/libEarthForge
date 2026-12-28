@@ -10,7 +10,7 @@ Adapted from mature OpenRoadCode, libSDRForge, libMusicForge and libNetworkForge
 - Audit source, tests, architecture, licenses and existing Forge abstractions before creating new components.
 - Define typed, capability-specific, backend-independent contracts first; do not expose vendor types through common APIs.
 - Separate domain geometry and scene layers from rendering backends, transport, UI and application composition.
-- Keep libNavigationForge authoritative for its existing geodesic/navigation/flight mathematics.
+- Keep libMathForge authoritative for reusable geodesic, geometry and flight mathematics; retain navigation domain policy in libNavigationForge and camera policy in EarthForge.
 - Keep ORC UI, navigation authority, telemetry collection, process lifecycle and composition in ORC.
 - Backends retain their native GPU/graphics resource ownership when required. Do not pretend all engines share one low-level graphics pipeline.
 - Preserve working behaviors and regression tests; remove old implementations only after maintainer-approved integration verification.
@@ -59,7 +59,7 @@ Adapted from mature OpenRoadCode, libSDRForge, libMusicForge and libNetworkForge
 - Keep dependencies.env authoritative for source revisions, OCI base digest, archive snapshot and toolchain. Update recipes, ABI checks, notices, regression cases and docs together. Reuse verified artifacts across repositories. Reject missing pins, mismatched targets, ABI changes and checksum failures. Never fall back to an arbitrary host SDK or compile another MapLibre copy for a consumer.
 - Use the existing ORC tools/map_builder outputs read-only. Keep runtime packages independent of development checkouts and container engines. Restrict cleanup to one explicitly selected SDK after confirmation. Preserve documentation, sanitizer, nomenclature and quality gates.
 - Use C++20 and CMake. Keep backend dependencies optional and preserve third-party and data attribution.
-- Routine local validation uses one incremental navigation preset (extended or core only when explicitly selected). Do not repeat the full preset matrix locally. Use ccache when available, preserve explicit compiler launchers, and reserve fresh configuration for recovery or certification. Never implicitly select an unrelated active Python environment. Hosted certification retains separate dependency, release and sanitizer configurations; run ORC parity only once in its dedicated job.
+- Routine local validation uses one incremental navigation preset (native MathForge) (extended or core only when explicitly selected). Do not repeat the full preset matrix locally. Use ccache when available, preserve explicit compiler launchers, and reserve fresh configuration for recovery or certification. Never implicitly select an unrelated active Python environment. Hosted certification retains separate dependency, release and sanitizer configurations; run ORC parity only once in its dedicated job.
 - Add deterministic, offline core tests and common backend-conformance tests with explicit capability expectations.
 - Keep physical hardware tests separate from portable tests; prefer GitHub Actions Ubuntu runners for automated quality validation.
 - Benchmark identical datasets, quality, trajectories and resolutions. Report GPU/driver, frame-time percentiles, first frame, CPU, memory and stability; do not invent results.

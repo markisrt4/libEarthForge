@@ -10,15 +10,12 @@ cmake --preset "$preset" -DEARTHFORGE_ENABLE_VECTOR_PACK=ON -DCMAKE_SKIP_RPATH=O
 cmake --build --preset "$preset" --target earthforge-viewer --parallel "${BUILD_JOBS:-2}"
 stage="$(mktemp -d "$PWD/build/.viewer-stage.XXXXXXXX")"
 trap 'rm -rf -- "$stage"' EXIT
-mkdir -p "$stage"/{bin,lib,share,python/bin,python/lib/python3.12/site-packages}
+mkdir -p "$stage"/{bin,lib,share}
 cp "build/$preset/earthforge-viewer" "$stage/bin/"
 cp -R data/boundaries "$stage/share/"
-cp LICENSE docs/OpenRoadCode-LICENSE docs/libNavigationForge-LICENSE "$stage/share/"
+cp LICENSE docs/OpenRoadCode-LICENSE "$stage/share/"
 mkdir -p "$stage/share/sdk-protozero"
 cp third_party/protozero/LICENSE* "$stage/share/sdk-protozero/"
-cp -R "$EARTHFORGE_VENV/lib/python3.12/site-packages/navigationforge" "$stage/python/lib/python3.12/site-packages/"
-printf 'home = /usr/bin\ninclude-system-site-packages = false\n' > "$stage/python/pyvenv.cfg"
-ln -s /usr/bin/python3.12 "$stage/python/bin/python"
 paths="$(scripts/setup_native.sh "--$backend" --paths)"
 payload="$(dirname "${paths%%;*}")"
 cp -R "$payload/licenses" "$stage/share/sdk-licenses"
@@ -30,7 +27,6 @@ cat > "$stage/earthforge-viewer" <<'LAUNCH'
 #!/bin/sh
 set -eu
 base="$(dirname "$(realpath "$0")")"
-export EARTHFORGE_RUNTIME_PYTHON="$base/python/bin/python"
 export LD_LIBRARY_PATH="$base/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 exec "$base/bin/earthforge-viewer" --boundaries "$base/share/boundaries" "$@"
 LAUNCH
@@ -42,7 +38,7 @@ if ! LD_LIBRARY_PATH="$stage/lib" ldd "$stage/bin/earthforge-viewer" > "$stage/d
 fi
 sed -E 's/ \(0x[0-9a-f]+\)//g; s|/workspace/build/\.viewer-stage\.[^/]+/lib/|lib/|g' "$stage/dependencies.log" > "$stage/share/runtime-libraries.txt"
 rm "$stage/dependencies.log"
-if grep -F 'not found' "$stage/share/runtime-libraries.txt"; then exit 1; fi
+if grep -Ei 'not found|libpython|navigationforge' "$stage/share/runtime-libraries.txt"; then exit 1; fi
 archive="build/$(basename "$payload")-viewer.tar.gz"
 tar --sort=name --mtime=@0 --owner=0 --group=0 --exclude=__pycache__ -C "$stage" -czf "$archive" .
 sha256sum "$archive" > "$archive.sha256"

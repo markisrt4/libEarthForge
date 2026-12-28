@@ -11,7 +11,7 @@
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "EARTHFORGE_ENABLE_GEOJSON": "OFF",
         "EARTHFORGE_ENABLE_ORC": "OFF",
-        "EARTHFORGE_ENABLE_NAVIGATION": "OFF",
+        "EARTHFORGE_ENABLE_MATHFORGE": "OFF",
         "EARTHFORGE_ENABLE_MAPLIBRE": "OFF",
         "EARTHFORGE_ENABLE_OSGEARTH": "OFF",
         "EARTHFORGE_ENABLE_CESIUM": "OFF",
@@ -32,7 +32,7 @@
       "name": "navigation",
       "inherits": "extended",
       "cacheVariables": {
-        "EARTHFORGE_ENABLE_NAVIGATION": "ON"
+        "EARTHFORGE_ENABLE_MATHFORGE": "ON"
       }
     },
     {
@@ -110,7 +110,7 @@
       "inherits": "maplibre",
       "cacheVariables": {
         "EARTHFORGE_BUILD_VIEWER": "ON",
-        "EARTHFORGE_ENABLE_NAVIGATION": "ON",
+        "EARTHFORGE_ENABLE_MATHFORGE": "ON",
         "EARTHFORGE_ENABLE_GEOJSON": "ON",
         "EARTHFORGE_BUILD_BENCHMARKS": "OFF"
       }
@@ -120,7 +120,7 @@
       "inherits": "osgearth",
       "cacheVariables": {
         "EARTHFORGE_BUILD_VIEWER": "ON",
-        "EARTHFORGE_ENABLE_NAVIGATION": "ON",
+        "EARTHFORGE_ENABLE_MATHFORGE": "ON",
         "EARTHFORGE_ENABLE_GEOJSON": "ON",
         "EARTHFORGE_BUILD_BENCHMARKS": "OFF"
       }
@@ -130,7 +130,7 @@
       "inherits": "cesium",
       "cacheVariables": {
         "EARTHFORGE_BUILD_VIEWER": "ON",
-        "EARTHFORGE_ENABLE_NAVIGATION": "ON",
+        "EARTHFORGE_ENABLE_MATHFORGE": "ON",
         "EARTHFORGE_ENABLE_GEOJSON": "ON",
         "EARTHFORGE_BUILD_BENCHMARKS": "OFF"
       }
@@ -140,7 +140,7 @@
       "inherits": "all",
       "cacheVariables": {
         "EARTHFORGE_BUILD_VIEWER": "ON",
-        "EARTHFORGE_ENABLE_NAVIGATION": "ON",
+        "EARTHFORGE_ENABLE_MATHFORGE": "ON",
         "EARTHFORGE_ENABLE_GEOJSON": "ON",
         "EARTHFORGE_BUILD_BENCHMARKS": "OFF"
       }
