@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(EarthForgeInstalledMotion LANGUAGES CXX)
+find_package(EarthForge 0.1.0 EXACT CONFIG REQUIRED)
+add_executable(installed_motion main.cpp)
+target_link_libraries(installed_motion PRIVATE EarthForge::EarthForge)
+enable_testing()
+add_test(NAME installed_motion COMMAND installed_motion)
