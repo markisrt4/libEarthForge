@@ -21,13 +21,13 @@ using FlightProjector = FlightView (*)(const Aircraft&, FlightMode, double elaps
 /** @brief Native MathForge aircraft projection (requires MathForge-enabled SDK). */
 FlightView native_flight_view(const Aircraft& plane, FlightMode mode, double elapsed_s);
 
-/** @brief Resolve a live track, then apply a NavigationForge eye pose on the owning thread.
+/** @brief Resolve a live track, then apply an aircraft-relative eye pose on the owning thread.
  * @param camera Borrowed renderer camera. A successful set_view restores map mode.
  * @param scene Current validated track snapshot.
  * @param icao Stable track identity.
  * @param mode Requested aircraft-relative view.
  * @param elapsed_s Nonnegative seconds since entering the mode.
- * @param project Host projection or navigation_flight_view.
+ * @param project Host projection or native_flight_view.
  * @return Explicit result. Failed requests leave the previous view intact.
  */
 FlightResult track_flight(CameraIf& camera, const OverlaySnapshot& scene, std::string_view icao,

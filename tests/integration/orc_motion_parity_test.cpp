@@ -1,5 +1,5 @@
 // The reference implementation is included from an unmodified OpenRoadCode checkout.
-#include "earthforge/camera/navigation_runtime.hpp"
+#include "earthforge/scene/vehicle_motion.hpp"
 #include <cmath>
 #include <gtest/gtest.h>
 #include <iostream>
@@ -7,14 +7,8 @@
 #include <vehicle_motion.hpp>
 
 TEST(OrcMotionParity, MatchesReferenceTrajectory) {
-    std::string error;
-    auto runtime = earthforge::NavigationRuntime::start(error);
-    if (!runtime) {
-        std::cerr << error << '\n';
-        FAIL() << "case 1";
-    }
     orc::VehicleMotion reference;
-    earthforge::VehicleMotion port(earthforge::navigation_math());
+    earthforge::VehicleMotion port(earthforge::native_motion_math());
     constexpr double rad = std::numbers::pi / 180;
     auto update = [&](double lon_deg, double heading_deg, double speed_m_s, bool smooth,
                       double time_s) {

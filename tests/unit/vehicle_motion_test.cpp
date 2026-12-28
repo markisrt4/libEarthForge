@@ -7,9 +7,6 @@
 #include <limits>
 #include <numbers>
 #include <stdexcept>
-#ifdef EARTHFORGE_NAVIGATION
-#include "earthforge/camera/navigation_runtime.hpp"
-#endif
 
 using namespace earthforge;
 namespace {
@@ -25,28 +22,7 @@ struct Camera final : CameraIf {
 } // namespace
 TEST(VehicleMotion, TrajectoryAndHeading) {
     constexpr double pi = std::numbers::pi;
-#ifdef EARTHFORGE_NAVIGATION
-    std::string error;
-    auto runtime = NavigationRuntime::start(error);
-    if (!runtime) {
-        std::cerr << error << std::endl;
-        FAIL() << "case 18";
-    }
-    Aircraft plane{};
-    plane.altitude = AircraftAltitude{1000, AltitudeReference::ellipsoid};
-    plane.heading_rad = 0;
-    plane.pitch_rad = 0.1;
-    plane.roll_rad = 0.2;
-    const auto chase = navigation_flight_view(plane, FlightMode::chase, 0);
-    const auto orbit = navigation_flight_view(plane, FlightMode::orbit, 0);
-    const auto cockpit = navigation_flight_view(plane, FlightMode::cockpit, 0);
-    ASSERT_FALSE((chase.eye.latitude_rad >= 0 || std::abs(orbit.altitude_m - 1315) > 1e-6 ||
-                  std::abs(cockpit.roll_rad - 0.2) > 1e-9 || cockpit.eye != plane.position))
-        << "case 19";
-    auto math = navigation_math();
-#else
     auto math = native_motion_math();
-#endif
     const auto native = native_motion_math();
     for (const auto& row : fixtures::motion) {
         VehicleMotion replay(native);
@@ -136,7 +112,6 @@ TEST(VehicleMotion, TrajectoryAndHeading) {
         << "case 17";
 }
 
-#ifndef EARTHFORGE_NAVIGATION
 TEST(VehicleMotion, NativeGeodesyEdges) {
     constexpr double pi = std::numbers::pi;
     constexpr double radius = 6378137.0;
@@ -178,4 +153,3 @@ TEST(VehicleMotion, NativeGeodesyEdges) {
     EXPECT_THROW(math.destination(start, 0, inf), std::invalid_argument);
     EXPECT_THROW(math.destination(start, 0, -1), std::invalid_argument);
 }
-#endif

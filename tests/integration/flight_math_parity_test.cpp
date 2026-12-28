@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#include "earthforge/camera/navigation_runtime.hpp"
+#include "earthforge/camera/flight_camera.hpp"
 #include <mathforge/geometry/quaternion.hpp>
 #include <gtest/gtest.h>
 #include <cmath>
@@ -29,10 +29,7 @@ void compare(const FlightView& native, const FlightView& legacy) {
     }
 }
 } // namespace
-TEST(FlightMathParity, NativeAndPython) {
-    std::string error;
-    auto runtime = NavigationRuntime::start(error);
-    ASSERT_TRUE(runtime) << error;
+TEST(NativeFlightMath, AttitudeAndPeriodicity) {
     Aircraft plane{};
     plane.altitude = AircraftAltitude{1000, AltitudeReference::ellipsoid};
     plane.roll_rad = 0.2;
@@ -48,24 +45,27 @@ TEST(FlightMathParity, NativeAndPython) {
                 SCOPED_TRACE(heading);
                 SCOPED_TRACE(pitch);
                 compare(native_flight_view(plane, FlightMode::cockpit, 0),
-                        navigation_flight_view(plane, FlightMode::cockpit, 0));
+                        FlightView{plane.position, 1000, heading, pitch, 0.2});
             }
             plane.course_rad = heading + 0.3;
             for (auto mode : {FlightMode::chase, FlightMode::orbit}) {
                 for (double elapsed : {0.0, 8.0, 16.0, 24.0, 32.0, 1000000.0}) {
-                    compare(native_flight_view(plane, mode, elapsed),
-                            navigation_flight_view(plane, mode, elapsed));
+                    const auto view = native_flight_view(plane, mode, elapsed);
+                    EXPECT_TRUE(valid_point(view.eye));
+                    EXPECT_TRUE(std::isfinite(view.altitude_m));
                 }
                 compare(native_flight_view(plane, mode, 0),
                         native_flight_view(plane, mode, 32));
             }
             plane.course_rad.reset();
-            compare(native_flight_view(plane, FlightMode::chase, 0),
-                    navigation_flight_view(plane, FlightMode::chase, 0));
+            plane.course_rad = heading;
+            const auto explicit_course = native_flight_view(plane, FlightMode::chase, 0);
+            plane.course_rad.reset();
+            compare(native_flight_view(plane, FlightMode::chase, 0), explicit_course);
         }
     }
 }
-TEST(FlightMathParity, InvalidNativeInputs) {
+TEST(NativeFlightMath, InvalidNativeInputs) {
     Aircraft plane{};
     EXPECT_THROW(native_flight_view(plane, FlightMode::chase, 0), std::invalid_argument);
     plane.altitude = AircraftAltitude{1000, AltitudeReference::ellipsoid};

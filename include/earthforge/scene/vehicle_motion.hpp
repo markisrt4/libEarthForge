@@ -27,11 +27,6 @@ struct MotionMath {
  */
 MotionMath native_motion_math() noexcept;
 
-/** @brief Bind navigationforge.geospatial in an initialized Python host.
- * @return Functions valid until interpreter shutdown. Requires earthforge_navigation.
- */
-MotionMath navigation_math();
-
 /** @brief Frame-driven presentation on one thread, independent of authoritative fixes. */
 class VehicleMotion {
   public:

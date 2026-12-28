@@ -17,9 +17,6 @@
 #include "earthforge/camera/camera_controls.hpp"
 #include "earthforge/camera/gesture.hpp"
 #include "earthforge/camera/flight_camera.hpp"
-#ifndef EARTHFORGE_MATHFORGE
-#include "earthforge/camera/navigation_runtime.hpp"
-#endif
 #include "earthforge/datasets/geojson_boundary_provider.hpp"
 #include "earthforge/datasets/map_pack.hpp"
 #include "earthforge/layers/presentation.hpp"
@@ -1167,13 +1164,8 @@ void run(Options options) {
                    : frames.front().vehicle.position;
     if (!camera || !camera->set_view({center, positioned ? options.zoom : 12, 0, 0}))
         throw std::runtime_error("Initial camera outside backend limits");
-#ifdef EARTHFORGE_MATHFORGE
     const auto motion = native_motion_math();
     constexpr FlightProjector flight_projector = native_flight_view;
-#else
-    const auto motion = navigation_math();
-    constexpr FlightProjector flight_projector = navigation_flight_view;
-#endif
     Controls controls{
         *camera, CameraControls(*camera, motion, camera->limits().maximum_tilt_rad), {}};
     controls.explore = options.explore;
@@ -1465,12 +1457,6 @@ int main(int argc, char** argv) try {
         throw std::invalid_argument("Specify --backend maplibre|osgearth|cesium");
     if (options.software)
         require_sdl(SDL_setenv("LIBGL_ALWAYS_SOFTWARE", "1", 1) == 0);
-#ifndef EARTHFORGE_MATHFORGE
-    std::string error;
-    auto navigation = earthforge::NavigationRuntime::start(error);
-    if (!navigation)
-        throw std::runtime_error(error);
-#endif
     if (options.backend == "maplibre" && !options.gpu_window)
         SDL_SetHintWithPriority(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0", SDL_HINT_OVERRIDE);
     require_sdl(SDL_Init(SDL_INIT_VIDEO) == 0);
