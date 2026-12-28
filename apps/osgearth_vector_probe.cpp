@@ -246,10 +246,22 @@ void check_roads(const std::string& path) {
                 stats->vertices.load() == 6, "Unexpected road cursor metrics");
     {
         osg::ref_ptr<osg::Group> node = new osg::Group;
-        node->setUserData(new RoadPayloadStats(stats, *node));
-        require(stats->live.load() == 1, "Missing live tile");
+        osg::ref_ptr<osg::Group> other = new osg::Group;
+        osg::ref_ptr<LineDrawable> shared = new LineDrawable;
+        node->addChild(shared.get());
+        other->addChild(shared.get());
+        node->addChild(other.get());
+        stats->begin(3);
+        node->setUserData(new RoadPayloadStats(stats, 3, *node));
+        --stats->active;
+        require(stats->levels[3].requests == 1 && stats->levels[3].live == 1 &&
+                    stats->levels[2].live == 0 && stats->live == 1,
+                "Incorrect road tile LOD accounting");
+        require(stats->drawables == 1 && stats->line_refs == 2, "Shared line counted twice");
     }
-    require(stats->live.load() == 0 && stats->retired.load() == 1, "Leaked road metric");
+    require(stats->live == 0 && stats->retired == 1 && stats->levels[3].retired == 1 &&
+                stats->levels[3].live == 0 && stats->drawables == 0 && stats->line_refs == 0,
+            "Leaked road metric");
     mixed = nullptr;
     auto outside = source->createFeatureCursor(Query(osgEarth::TileKey(2, 1, 3, grid)));
     require(!outside || !outside->hasMore(), "Unexpected road outside sample");

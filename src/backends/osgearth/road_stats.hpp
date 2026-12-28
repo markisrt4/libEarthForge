@@ -1,5 +1,7 @@
 #pragma once
+#include <array>
 #include <atomic>
+#include <unordered_set>
 #include <chrono>
 #include <cstdint>
 #include <iostream>
@@ -14,7 +16,19 @@ struct RoadStats {
     using Counter = std::atomic<std::uint64_t>;
     Counter requests{}, active{}, cancelled{}, empty{}, built{}, elapsed_us{}, max_us{};
     Counter reads{}, decoded{}, selected{}, vertices{}, live{}, retired{}, drawables{};
-    Counter gpu_lines{}, live_vertices{}, position_bytes{};
+    Counter gpu_lines{}, live_vertices{}, position_bytes{}, line_refs{};
+    struct Level {
+        Counter requests{}, live{}, retired{};
+    };
+    // regional_profile rejects archive levels beyond 30.
+    std::array<Level, 31> levels{};
+    void begin(unsigned lod) {
+        ++levels.at(lod).requests;
+        ++requests;
+        ++active;
+        auto highest = highest_lod.load();
+        while (highest < lod && !highest_lod.compare_exchange_weak(highest, lod)) {}
+    }
     std::atomic<unsigned> highest_lod{};
     Clock::time_point next{};
 
@@ -34,8 +48,17 @@ struct RoadStats {
                   << " selected=" << selected.load() << " selected_vertices=" << vertices.load()
                   << " live_tiles=" << live.load() << " retired=" << retired.load()
                   << " live_line_drawables=" << drawables.load()
+                  << " live_line_refs=" << line_refs.load()
                   << " gpu_lines=" << gpu_lines.load() << " live_line_vertices=" << live_vertices.load()
                   << " est_position_bytes=" << position_bytes.load() << '\n';
+        std::cerr << "road_lod=requests/live/retired";
+        for (unsigned z = 0; z < levels.size(); ++z) {
+            const auto& level = levels[z];
+            if (const auto attempts = level.requests.load())
+                std::cerr << " z" << z << '=' << attempts << '/' << level.live.load()
+                          << '/' << level.retired.load();
+        }
+        std::cerr << '\n';
     }
 };
 
@@ -44,8 +67,14 @@ class RoadPayloadStats final : public osg::Referenced {
     std::shared_ptr<RoadStats> stats_;
     std::uint64_t lines_ = 0, gpu_ = 0, vertices_ = 0, bytes_ = 0;
 
-    void count(osg::Node& node) {
+    unsigned lod_;
+    std::uint64_t refs_ = 0;
+    using Lines = std::unordered_set<const osgEarth::LineDrawable*>;
+    void count(osg::Node& node, Lines& seen) {
         if (auto* line = dynamic_cast<osgEarth::LineDrawable*>(&node)) {
+            ++refs_;
+            if (!seen.insert(line).second)
+                return;
             ++lines_;
             const bool gpu = line->getUseGPU();
             gpu_ += gpu;
@@ -55,13 +84,17 @@ class RoadPayloadStats final : public osg::Referenced {
             bytes_ += sizeof(osg::Vec3) * n * (gpu ? 12u : 1u);
         } else if (auto* group = node.asGroup()) {
             for (unsigned i = 0; i < group->getNumChildren(); ++i)
-                count(*group->getChild(i));
+                count(*group->getChild(i), seen);
         }
     }
 
   public:
-    RoadPayloadStats(std::shared_ptr<RoadStats> stats, osg::Node& node) : stats_(std::move(stats)) {
-        count(node);
+    RoadPayloadStats(std::shared_ptr<RoadStats> stats, unsigned lod, osg::Node& node)
+        : stats_(std::move(stats)), lod_(lod) {
+        Lines seen;
+        count(node, seen);
+        ++stats_->levels.at(lod_).live;
+        stats_->line_refs += refs_;
         ++stats_->live;
         stats_->drawables += lines_;
         stats_->gpu_lines += gpu_;
@@ -69,6 +102,9 @@ class RoadPayloadStats final : public osg::Referenced {
         stats_->position_bytes += bytes_;
     }
     ~RoadPayloadStats() override {
+        --stats_->levels[lod_].live;
+        ++stats_->levels[lod_].retired;
+        stats_->line_refs -= refs_;
         --stats_->live;
         ++stats_->retired;
         stats_->drawables -= lines_;

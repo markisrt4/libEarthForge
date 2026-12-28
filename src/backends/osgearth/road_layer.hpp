@@ -175,10 +175,7 @@ class DrapedRoadLayer final : public osgEarth::TiledFeatureModelLayer {
             return {};
         RoadStats::Clock::time_point start;
         if (stats_) {
-            ++stats_->requests;
-            ++stats_->active;
-            auto lod = stats_->highest_lod.load();
-            while (lod < key.getLOD() && !stats_->highest_lod.compare_exchange_weak(lod, key.getLOD())) {}
+            stats_->begin(key.getLOD());
             start = RoadStats::Clock::now();
         }
         auto payload = TiledFeatureModelLayer::createTileImplementation(key, progress);
@@ -200,7 +197,7 @@ class DrapedRoadLayer final : public osgEarth::TiledFeatureModelLayer {
             return {};
         auto drape = draped_tile(*payload);
         if (stats_)
-            drape->setUserData(new RoadPayloadStats(stats_, *payload));
+            drape->setUserData(new RoadPayloadStats(stats_, key.getLOD(), *payload));
         return drape.get();
     }
 
