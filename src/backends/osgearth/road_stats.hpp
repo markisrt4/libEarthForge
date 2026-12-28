@@ -1,4 +1,5 @@
 #pragma once
+#include "road_batch.hpp"
 #include <array>
 #include <atomic>
 #include <unordered_set>
@@ -16,6 +17,7 @@ struct RoadStats {
     using Counter = std::atomic<std::uint64_t>;
     Counter requests{}, active{}, cancelled{}, empty{}, built{}, elapsed_us{}, max_us{};
     Counter reads{}, decoded{}, selected{}, vertices{}, live{}, retired{}, drawables{};
+    Counter input_lines{}, input_sets{}, output_lines{}, output_sets{};
     Counter gpu_lines{}, live_vertices{}, position_bytes{}, line_refs{};
     struct Level {
         Counter requests{}, live{}, retired{};
@@ -51,6 +53,10 @@ struct RoadStats {
                   << " live_line_refs=" << line_refs.load()
                   << " gpu_lines=" << gpu_lines.load() << " live_line_vertices=" << live_vertices.load()
                   << " est_position_bytes=" << position_bytes.load() << '\n';
+        std::cerr << "road_batch lines_before=" << input_lines.load()
+                  << " lines_after=" << output_lines.load()
+                  << " primitive_sets_before=" << input_sets.load()
+                  << " primitive_sets_after=" << output_sets.load() << '\n';
         std::cerr << "road_lod=requests/live/retired";
         for (unsigned z = 0; z < levels.size(); ++z) {
             const auto& level = levels[z];
@@ -67,6 +73,7 @@ class RoadPayloadStats final : public osg::Referenced {
     std::shared_ptr<RoadStats> stats_;
     std::uint64_t lines_ = 0, gpu_ = 0, vertices_ = 0, bytes_ = 0;
 
+    RoadBatchCounts counts_;
     unsigned lod_;
     std::uint64_t refs_ = 0;
     using Lines = std::unordered_set<const osgEarth::LineDrawable*>;
@@ -89,10 +96,15 @@ class RoadPayloadStats final : public osg::Referenced {
     }
 
   public:
-    RoadPayloadStats(std::shared_ptr<RoadStats> stats, unsigned lod, osg::Node& node)
-        : stats_(std::move(stats)), lod_(lod) {
+    RoadPayloadStats(std::shared_ptr<RoadStats> stats, unsigned lod, osg::Node& node,
+                     RoadBatchCounts counts = {})
+        : stats_(std::move(stats)), counts_(counts), lod_(lod) {
         Lines seen;
         count(node, seen);
+        stats_->input_lines += counts_.lines;
+        stats_->input_sets += counts_.primitives;
+        stats_->output_lines += counts_.lines - counts_.removed;
+        stats_->output_sets += counts_.primitives - counts_.removed;
         ++stats_->levels.at(lod_).live;
         stats_->line_refs += refs_;
         ++stats_->live;
@@ -102,6 +114,10 @@ class RoadPayloadStats final : public osg::Referenced {
         stats_->position_bytes += bytes_;
     }
     ~RoadPayloadStats() override {
+        stats_->output_lines -= counts_.lines - counts_.removed;
+        stats_->output_sets -= counts_.primitives - counts_.removed;
+        stats_->input_lines -= counts_.lines;
+        stats_->input_sets -= counts_.primitives;
         --stats_->levels[lod_].live;
         ++stats_->levels[lod_].retired;
         stats_->line_refs -= refs_;

@@ -263,13 +263,15 @@ std::unique_ptr<RendererIf> detail::asset_view(CreditSink credit, std::string ro
         const std::string_view mode = selection ? selection : "all";
         if (mode != "off" && mode != "major" && mode != "all")
             throw std::invalid_argument("EARTHFORGE_ROADS expects off, major or all");
-        std::cerr << "Native roads mode=" << mode << '\n';
+        const auto* setting = std::getenv("EARTHFORGE_ROAD_BATCH");
+        const bool batch = !setting || std::string_view(setting) != "0";
+        std::cerr << "Native roads mode=" << mode << " batch=" << batch << '\n';
         if (mode != "off") {
             std::shared_ptr<detail::RoadStats> stats;
             const auto* trace = std::getenv("EARTHFORGE_ROAD_STATS");
             if (trace && std::string_view(trace) == "1")
                 stats = std::make_shared<detail::RoadStats>();
-            roads = detail::road_layer(*pack, mode == "major", stats);
+            roads = detail::road_layer(*pack, mode == "major", stats, batch);
             map->getMap()->addLayer(roads.get());
             if (roads->getStatus().isError())
                 throw std::runtime_error("Failed to attach native roads");

@@ -150,8 +150,8 @@ inline osg::ref_ptr<osgEarth::DrapeableNode> draped_tile(osg::Node& payload) {
 // traversal to each completed payload, leaving tile creation and paging upstream.
 class DrapedRoadLayer final : public osgEarth::TiledFeatureModelLayer {
   public:
-    DrapedRoadLayer(const Options& options, std::shared_ptr<RoadStats> stats)
-        : TiledFeatureModelLayer(options), stats_(std::move(stats)) {}
+    DrapedRoadLayer(const Options& options, std::shared_ptr<RoadStats> stats, bool batch)
+        : TiledFeatureModelLayer(options), stats_(std::move(stats)), batch_(batch) {}
 
   protected:
     void create() override {
@@ -179,6 +179,10 @@ class DrapedRoadLayer final : public osgEarth::TiledFeatureModelLayer {
             start = RoadStats::Clock::now();
         }
         auto payload = TiledFeatureModelLayer::createTileImplementation(key, progress);
+        RoadBatchCounts counts;
+        if (payload && (batch_ || stats_) &&
+            !road_batch::process(*payload, batch_, counts, progress))
+            payload = nullptr;
         if (stats_) {
             const auto us = std::chrono::duration_cast<std::chrono::microseconds>(
                 RoadStats::Clock::now() - start).count();
@@ -197,12 +201,13 @@ class DrapedRoadLayer final : public osgEarth::TiledFeatureModelLayer {
             return {};
         auto drape = draped_tile(*payload);
         if (stats_)
-            drape->setUserData(new RoadPayloadStats(stats_, key.getLOD(), *payload));
+            drape->setUserData(new RoadPayloadStats(stats_, key.getLOD(), *payload, counts));
         return drape.get();
     }
 
   private:
     std::shared_ptr<RoadStats> stats_;
+    const bool batch_;
 };
 
 inline void regional_profile(osgEarth::MVTFeatureSource& source, const MapPack& pack) {
@@ -262,7 +267,8 @@ inline void road_visibility(osgEarth::VisibleLayer& layer, bool visible, osg::No
 }
 
 inline osg::ref_ptr<osgEarth::TiledFeatureModelLayer> road_layer(
-    const MapPack& pack, bool major = false, std::shared_ptr<RoadStats> stats = {}) {
+    const MapPack& pack, bool major = false, std::shared_ptr<RoadStats> stats = {},
+    bool batch = true) {
 #ifdef OSGEARTH_HAVE_MVT
     osgEarth::MVTFeatureSource::Options options;
     options.layers().push_back("transportation");
@@ -275,7 +281,7 @@ inline osg::ref_ptr<osgEarth::TiledFeatureModelLayer> road_layer(
 #else
     std::cerr << "Native roads using centroid tile selection (SDK lacks GEOS)\n";
 #endif
-    osg::ref_ptr<osgEarth::TiledFeatureModelLayer> layer = new DrapedRoadLayer(model, stats);
+    osg::ref_ptr<osgEarth::TiledFeatureModelLayer> layer = new DrapedRoadLayer(model, stats, batch);
     layer->setName("Regional roads");
     layer->setAdditive(false);
     layer->setLODMethod(osgEarth::LODMethod::SCREEN_SPACE);
