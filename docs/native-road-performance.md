@@ -108,22 +108,21 @@ Source references below use the dependencies.env pins for osgEarth
 ## Reproduction and interpretation
 
 Run `EARTHFORGE_ROAD_AUDIT=1 bash scripts/validate_osgearth_roads.sh` on a
-running Termux:X11 display. Keep the camera stationary for all five fresh
+running Termux:X11 display. Keep the camera stationary for all four fresh
 processes. The launcher foregrounds X11 on first presentation. The default
 duration is 25 seconds per case, adjustable with EARTHFORGE_CASE_SECONDS.
 Keep the archive, imagery root, GPU driver, resolution and power mode fixed.
 Repeat in reverse order manually if heat affects later trials.
 
-| Case | EARTHFORGE_ROADS | osgEarth setting |
+| Case | EARTHFORGE_ROADS | EARTHFORGE_ROAD_BATCH |
 | --- | --- | --- |
-| off | off | No road model |
-| major | major | Default drape, motorway through tertiary |
-| all | all | Default drape, all eligible classes |
-| small | all | OSGEARTH_OVERLAY_TEXTURE_SIZE=1024 |
-| cascade | all | OSGEARTH_USE_CASCADE_DRAPING=1 |
+| off | off | 0 |
+| major | major | 0 |
+| unbatched | all | 0 |
+| batched | all | 1 |
 
-Unset both osgEarth variables for default draping. Even a value of 0 for
-the cascade variable enables it. Major mode filters after native decoding.
+All cases use default draping. The script clears cascade and texture size
+overrides. The major baseline keeps motorway through tertiary.
 For an interactive visibility check run the ordinary validation script with
 EARTHFORGE_ROAD_STATS=1. Hide roads, pan beyond the previous view and wait
 for active work to drain. Compare request deltas while hidden and after
@@ -151,18 +150,33 @@ restoring the layer. Check visual quality and motorway widths at equal zoom.
   Compare late samples separately from startup and note any interrupted run.
   Repeat without counters to assess instrumentation cost.
 
-## EF-R02f batching candidates
+## EF-R02f native batching
 
-1. Compare live_line_refs and live_line_drawables after paging settles.
-   If submissions still dominate, evaluate BuildGeometryFilter's native
-   polygonized world-width lines. This path creates mergeable osg::Geometry,
-   runs MergeGeometryVisitor and supports vertex ordering. It changes width
-   semantics and can add join geometry. Compare motorway widths at matched
-   zoom, latitude and pitch before adopting it.
-2. LineSymbol useGLLines disables shader expansion but retains LineDrawable
-   wrappers. Test driver width limits and visual quality. Do not assume this
-   reduces draw calls. SimplifyFilter can reduce vertices on GEOS builds,
-   but many short independent parts may remain.
-3. Compare the 1024 overlay again after paging changes. A smaller target
-   improved the previous FPS while peak RSS rose. Resolve CPU and memory
-   effects separately before changing default texture quality.
+The maintainer measured EF-R02e at 59.10 FPS off, 58.50 major, 24.85 all,
+24.56 with smaller draping and 19.64 cascade. Full roads converged at 145
+requests, 100 live tiles, 32,614 selected features and 94,377 line drawables.
+A smaller overlay reduced GPU time without improving FPS. This motivates
+testing fewer submissions at the same detail level.
+
+Batching defaults on. Set `EARTHFORGE_ROAD_BATCH=0` for the original path.
+World-width polygonization would change stroke scaling and native GL lines
+would retain one wrapper per strip. Instead, the tile worker traverses each
+LineGroup before draping and merges compatible adjacent GPU strips using
+OSG MergeGeometryVisitor. The pinned LineDrawable exposes compiled Geometry
+through NodeVisitor traversal. The worker copies the first wrapper and merges
+expanded arrays and rebased triangle sets into that private copy. It keeps
+the native shader, color, endpoint neighbors, width and provoking vertex order.
+Every source contributes a multiple of four slots so the shader's vertex ID
+modulo four is unchanged. No index connects separate strips. Batches split
+before exceeding 65,532 expanded vertices. Unsupported layouts, callbacks,
+named lines, partial draws and state boundaries retain separate drawables.
+This relies on the pinned layout. Recheck the fixture on SDK changes.
+
+Compare the last stable `road_batch` lines for both full modes. These count
+live LineGroup child occurrences and primitive sets before and after merging.
+They exclude other scene content. The unbatched counts should match pairwise.
+For batched roads look for lower output counts with unchanged selected feature
+and vertex totals, live logical vertices and LOD distribution. Compare frame
+percentiles, compilation time and peak RSS. Inspect disconnected streets,
+sharp bends, width transitions, draping and overzoom at matching camera poses.
+Hardware performance and visual equivalence require maintainer validation.

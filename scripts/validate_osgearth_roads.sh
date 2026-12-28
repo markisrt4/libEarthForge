@@ -54,14 +54,13 @@ fi
 
 export EARTHFORGE_ROAD_STATS=1
 seconds=${EARTHFORGE_CASE_SECONDS:-25}
-for mode in off major all small cascade; do
+for mode in off major unbatched batched; do
     unset OSGEARTH_USE_CASCADE_DRAPING OSGEARTH_OVERLAY_TEXTURE_SIZE
-    export EARTHFORGE_ROADS=all
+    export EARTHFORGE_ROADS=all EARTHFORGE_ROAD_BATCH=0
     case "$mode" in
         off|major) export EARTHFORGE_ROADS="$mode" ;;
-        small) export OSGEARTH_OVERLAY_TEXTURE_SIZE=1024 ;;
-        cascade) export OSGEARTH_USE_CASCADE_DRAPING=1 ;;
+        batched) export EARTHFORGE_ROAD_BATCH=1 ;;
     esac
-    echo "===== EF-R02e case=$mode seconds=$seconds ====="
+    echo "===== EF-R02f case=$mode seconds=$seconds ====="
     python3 scripts/runEarthForgeUi.py "${viewer[@]}" --benchmark --seconds "$seconds"
 done
