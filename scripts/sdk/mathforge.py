@@ -15,7 +15,11 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sdk import LOCK, abi, compiler_version, inventory, digest, TERMUX, CXX
 
-URL = "https://github.com/markisrt4/libMathForge.git"
+URL = "git@github.com:markisrt4/libMathForge.git"
+
+
+def source_url():
+    return os.environ.get("MATHFORGE_SOURCE") or URL
 
 
 def root():
@@ -48,7 +52,10 @@ def verify(folder, expected):
 
 
 def run(*args):
-    subprocess.run(args, check=True, stdout=sys.stderr)
+    env = os.environ.copy()
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
+    subprocess.run(args, check=True, stdout=sys.stderr, env=env)
 
 
 def provision(folder, meta, compiler, jobs):
@@ -57,7 +64,8 @@ def provision(folder, meta, compiler, jobs):
     work.mkdir(parents=True, exist_ok=True)
     source = work / "source"
     if not source.exists():
-        run("git", "clone", "--no-checkout", URL, str(source))
+        run("git", "clone", "--no-checkout", source_url(), str(source))
+    run("git", "-C", str(source), "remote", "set-url", "origin", source_url())
     run("git", "-C", str(source), "fetch", "origin", meta["revision"])
     run("git", "-C", str(source), "checkout", "--detach", meta["revision"])
     actual = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
