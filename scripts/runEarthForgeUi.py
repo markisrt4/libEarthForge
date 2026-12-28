@@ -13,7 +13,7 @@ import sys
 def main() -> int:
     root = Path(__file__).resolve().parents[1]
     env = os.environ.copy()
-    termux = bool(env.get("TERMUX_VERSION")) or "/com.termux/" in env.get("PREFIX", "")
+    termux = bool(env.get("TERMUX_VERSION")) or env.get("PREFIX", "").endswith("/com.termux/files/usr")
     if termux:
         env.setdefault("DISPLAY", ":1")
         env.setdefault("SDL_VIDEODRIVER", "x11")
@@ -26,13 +26,26 @@ def main() -> int:
             except (subprocess.SubprocessError, OSError):
                 print("EarthForge: existing X11 display is not reachable", file=sys.stderr)
                 return 1
-    profile = env.get("EARTHFORGE_CPU_PROFILE", "portable")
-    command = [
-        "bash", str(root / "scripts/setup_native.sh"), "--osgearth",
-        "--profile", profile, "--run",
-        str(root / "build/viewer-osgearth/earthforge-viewer"),
-        "--backend", "osgearth", *sys.argv[1:],
-    ]
+    args = sys.argv[1:]
+    maplibre = args[:1] == ["--maplibre"]
+    if maplibre:
+        args = args[1:]
+        preset = "viewer-termux" if termux else "viewer-maplibre"
+        if termux:
+            env.pop("LIBGL_ALWAYS_SOFTWARE", None)
+            env.update(EGL_PLATFORM="surfaceless", MESA_LOADER_DRIVER_OVERRIDE="zink",
+                       GALLIUM_DRIVER="zink")
+        command = [str(root / "build" / preset / "earthforge-viewer"), "--backend", "maplibre",
+                   "--scenario", str(root / "data/detroit.scenario"), "--fit-display"]
+        command.extend(["--installed-map-pack", *args])
+    else:
+        profile = env.get("EARTHFORGE_CPU_PROFILE", "portable")
+        command = [
+            "bash", str(root / "scripts/setup_native.sh"), "--osgearth",
+            "--profile", profile, "--run",
+            str(root / "build/viewer-osgearth/earthforge-viewer"),
+            "--backend", "osgearth", *args,
+        ]
     child = None
     stopping = 0
 
@@ -54,10 +67,10 @@ def main() -> int:
         signal.alarm(5)
 
     previous = {sig: signal.signal(sig, forward)
-                for sig in (signal.SIGALRM, signal.SIGINT, signal.SIGTERM)}
+                for sig in (signal.SIGALRM, signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
     try:
         child = subprocess.Popen(
-            command, cwd=root, env=env, stdout=subprocess.PIPE,
+            command, env=env, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, text=True, errors="replace",
             start_new_session=True,
         )
@@ -65,14 +78,15 @@ def main() -> int:
             terminate_group(stopping)
         # Slow audit cases may never meet the 30-frame stability threshold.
         ready = ("EarthForge startup first_present_ms="
-                 if "--native-roads" in sys.argv
+                 if "--native-roads" in args or maplibre
                  else "EarthForge startup timing_stable_ms=")
         switched = False
         assert child.stdout is not None
         for line in child.stdout:
             print(line, end="", flush=True)
             if (
-                termux and not switched and not stopping
+                termux and env.get("EARTHFORGE_FOREGROUND_X11") != "0"
+                and not switched and not stopping
                 and line.startswith(ready)
                 and child.poll() is None
             ):

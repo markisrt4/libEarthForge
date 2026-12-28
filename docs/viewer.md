@@ -75,6 +75,56 @@ configure time. Use --boundaries DIR after relocation or to supply the same
 three filenames, schemas and source credits.
 
 
+## Installed assets and launchers
+
+Run from the repository root with an existing SDK, built viewer and graphical session.
+On Debian with a native osgEarth SDK, export `EARTHFORGE_NATIVE=1` for
+configuration, build and launch. Use the same `EARTHFORGE_CPU_PROFILE`
+as the installed SDK (default `portable`).
+
+```sh
+python3 scripts/runEarthForgeUi.py --explore --width 1280 --height 720
+python3 scripts/runEarthForgeUi.py --maplibre
+```
+
+The osgEarth viewer (except explicit earth scenes) and installed MapLibre
+launcher resolve the first available asset directory in this order.
+
+1. `--asset-root DIR`
+2. `EARTHFORGE_ASSET_ROOT`
+3. `$XDG_DATA_HOME/earthforge` (defaults to `$HOME/.local/share/earthforge` when unset or relative)
+4. `$HOME/.local/share/openroadcode`
+
+An explicit invalid directory fails immediately. Directory selection does
+not merge layouts or search other roots for missing files. Relative overrides
+use the invoking directory. Paths and sources appear on stderr. Review
+logs for private paths before sharing. With no root, osgEarth can still
+use a standalone archive or the plain globe. Existing imagery catalogs,
+terrain and map packs stay in place.
+
+MapLibre needs a complete compatible pack. Its launcher accepts `--map-pack`
+or `EARTHFORGE_MAP_PACK` for a dedicated pack. Explicit CLI paths take
+precedence. The bare MapLibre binary accepts an explicit root or pack and
+keeps its built-in style without either. Pass `--installed-map-pack` to
+enable implicit directory discovery. The legacy `scripts/viewer-termux.sh`
+entry point delegates to the managed MapLibre launcher.
+
+For native roads, `--road-archive FILE` precedes `EARTHFORGE_ROAD_ARCHIVE`,
+then `maps/vector/openroadcode.mbtiles` under the selected root. An override
+does not relocate imagery. An explicit `--map-pack` selects regional mode.
+Direct standalone launches still require dataset, revision and credit.
+Use `bash scripts/validate_osgearth_roads.sh` for the Detroit survey and
+interactive launch with the OpenRoadCode defaults. It accepts the root,
+archive and size flags above and computes the SHA-256 revision. Set
+`EARTHFORGE_ROAD_DATASET` and `EARTHFORGE_ROAD_CREDIT` for other provenance.
+
+`--width` and `--height` independently override `EARTHFORGE_WIDTH` and
+`EARTHFORGE_HEIGHT` in pixels. Defaults are 1280 by 720. For the historical
+Termux comparison set 1050 and 2100. Only Termux receives X11 foreground
+requests after readiness. Set `EARTHFORGE_FOREGROUND_X11=0` to disable them.
+Linux uses the existing desktop environment. Exit or Ctrl+C closes the
+viewer and the launcher waits for it to stop.
+
 ## Native Termux (experimental)
 
 Use an existing Termux:X11 session and installed Clang, CMake, Ninja, SDL2, Mesa and pkg-config development libraries. No packages are installed automatically. The SDK uses a separate Android ABI identity and persistent workspace; the existing MapLibre checkout supplies Git objects only. The pinned thread-name patch is applied to the managed checkout.
@@ -94,7 +144,7 @@ Set `EARTHFORGE_PROFILE=1` for MapLibre GL identity from its own backend context
 
 MapLibre retains the loaded style while overlay coordinates or vehicle heading change. Group reordering and boundary geometry changes can reload the style. Inventory changes and semantic paint edits reuse it. The profiling reload field distinguishes these paths. On qualified Termux hardware, launch with `MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink EGL_PLATFORM=surfaceless SDL_VIDEODRIVER=x11 DISPLAY=:1` and unset `LIBGL_ALWAYS_SOFTWARE`; use 1050x590 for the tested phone viewport.
 
-The persistent renderer now compares owned SI geometry and overlay descriptors before constructing style JSON. Static boundaries are compared exactly (not by borrowed pointer); only changed overlay coordinates are serialized on warm frames. Structural changes still rebuild the style. For repeatable Android launches, use `bash scripts/viewer-termux.sh` with optional viewer arguments such as `--frames 30`. The launcher uses the qualified Zink configuration and 1050x590 viewport; it does not install drivers or modify system settings.
+The persistent renderer now compares owned SI geometry and overlay descriptors before constructing style JSON. Static boundaries are compared exactly (not by borrowed pointer); only changed overlay coordinates are serialized on warm frames. Structural changes still rebuild the style. For repeatable Android launches, use `bash scripts/viewer-termux.sh` with optional viewer arguments such as `--frames 30`. The launcher uses the qualified Zink configuration and display-fitted viewport; it does not install drivers or modify system settings.
 
 On Termux, the launcher starts the viewer and brings the existing Termux:X11 activity to the foreground, following OpenRoadCode's `runOrcUi` pattern. Set `EARTHFORGE_FOREGROUND_X11=0` for unattended profiling or remote launches. A failed Android activity launch is nonfatal; open Termux:X11 manually. The X11 server must already be running.
 

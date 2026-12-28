@@ -1,34 +1,37 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Run from the repository root with an existing Termux SDK and trusted local packs.
+# Run from the repository root with an existing Linux or Termux SDK and trusted local packs.
 set -euo pipefail
-archive=${EARTHFORGE_ROAD_ARCHIVE:-}
-if [[ -z $archive && -z ${EARTHFORGE_MAP_PACK:-} ]]; then
-    archive="$HOME/.local/share/openroadcode/maps/vector/openroadcode.mbtiles"
-fi
-if [[ -n $archive && ! -f $archive ]]; then
-    echo "Missing local road archive" >&2
-    exit 1
-fi
+archive_cli=0
+paths=()
+while (( $# )); do
+    case "$1" in
+        --asset-root|--road-archive|--width|--height)
+            [[ $# -ge 2 && -n $2 ]] || { echo "$1 requires a value" >&2; exit 2; }
+            [[ $1 != --road-archive ]] || archive_cli=1
+            paths+=("$1" "$2")
+            shift 2 ;;
+        --*) echo "Unknown validation option: $1" >&2; exit 2 ;;
+        *) break ;;
+    esac
+done
 unset EARTHFORGE_CI_NATIVE
-osg=$(bash scripts/setup_native.sh --openscenegraph --paths)
-earth=$(bash scripts/setup_native.sh --osgearth --paths)
+profile=${EARTHFORGE_CPU_PROFILE:-portable}
+osg=$(bash scripts/setup_native.sh --openscenegraph --profile "$profile" --paths)
+earth=$(bash scripts/setup_native.sh --osgearth --profile "$profile" --paths)
 export OSG_LIBRARY_PATH="$osg/lib:$earth/lib${OSG_LIBRARY_PATH:+:$OSG_LIBRARY_PATH}"
-export LD_LIBRARY_PATH="$osg/lib:$earth/lib:$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH="$osg/lib:$earth/lib${PREFIX:+:$PREFIX/lib}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 build=build/viewer-osgearth
-cmake --preset viewer-osgearth -DEARTHFORGE_ENABLE_VECTOR_PACK=ON \
+cmake --preset viewer-osgearth -DEARTHFORGE_CPU_PROFILE="$profile" -DEARTHFORGE_ENABLE_VECTOR_PACK=ON \
     -DEARTHFORGE_BUILD_BENCHMARKS=OFF -DBUILD_TESTING=ON
 cmake --build "$build" --parallel 2 --target osgearth_vector_probe vector_pack_test \
-    map_pack_test geography_test earthforge-viewer
+    map_pack_test geography_test asset_paths_test earthforge-viewer
 "$build/osgearth_vector_probe" --fixture
 ctest --test-dir "$build" --output-on-failure --no-tests=error \
-    -R '^(map_pack|vector_pack|geography)[.]'
-viewer=(--native-roads --explore --touch-controls --fixed-size
-        --width 1050 --height 2100)
-if [[ -n ${EARTHFORGE_ASSET_ROOT:-} ]]; then
-    viewer+=(--asset-root "$EARTHFORGE_ASSET_ROOT")
-fi
-if [[ -n $archive ]]; then
+    -R '^(map_pack|vector_pack|geography|asset_paths)[.]'
+viewer=(--native-roads --explore --touch-controls --fixed-size "${paths[@]}")
+if [[ $archive_cli == 1 || -v EARTHFORGE_ROAD_ARCHIVE || -z ${EARTHFORGE_MAP_PACK:-} ]]; then
+    archive=$("$build/earthforge-viewer" --backend osgearth --print-road-archive "${paths[@]}")
     # Center of north-origin XYZ 14/4412/6061.
     lat=42.334184385939395
     lon=-83.045654296875

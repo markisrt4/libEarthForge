@@ -223,3 +223,11 @@ the adapter nor the JavaScript tests participate in native builds.
 ## Test dependencies
 
 [GoogleTest and GoogleMock](googletest.md) are private to test executables. The production package exports no test framework targets.
+
+### Viewer asset discovery
+
+The viewer owns [path selection](viewer.md#installed-assets-and-launchers).
+Road validation asks the same binary for `--backend osgearth --print-road-archive`
+before opening SDL. Only the selected file path goes to stdout. Discovery
+validates filesystem access and leaves provenance, coverage and schema
+checks to the existing pack and catalog readers.

@@ -150,7 +150,8 @@ wraps each compiled road tile for surface presentation. Marked bridges and
 tunnels are omitted pending vertical placement qualification. Terrain LOD,
 exaggeration and building placement remain separate qualification work.
 
-On Termux, run `bash scripts/validate_osgearth_roads.sh` for the installed
+On Debian or Termux, see [installed assets and launchers](viewer.md#installed-assets-and-launchers)
+and run `bash scripts/validate_osgearth_roads.sh` for the installed
 OpenRoadCode archive. EARTHFORGE_ROAD_ARCHIVE overrides the path and takes
 precedence over EARTHFORGE_MAP_PACK. The script computes the archive SHA-256
 and uses the existing regional OpenStreetMap credit. Override the dataset

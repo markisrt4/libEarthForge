@@ -4,6 +4,7 @@ import argparse
 from collections import Counter
 import json
 import math
+import os
 import platform
 import re
 import shutil
@@ -63,7 +64,8 @@ def offline(build, timeout):
         ("native", ["ctest", "--test-dir", str(build), "--output-on-failure",
                     "--no-tests=error"]),
         ("python", [sys.executable, "-m", "pytest", "-q", "-rs",
-                    "tools/asset_builder/tests", "browser", "tests/test_acceptance.py"]),
+                    "tools/asset_builder/tests", "browser", "tests/test_acceptance.py",
+                    "tests/test_viewer_launcher.py"]),
     ]
     results = [run_step(name, command, timeout) for name, command in steps]
     if shutil.which("node"):
@@ -244,8 +246,8 @@ def main():
     parser.add_argument("--require-all", action="store_true")
     parser.add_argument("--backend", choices=("maplibre", "osgearth", "cesium"))
     parser.add_argument("--seconds", type=int, default=10)
-    parser.add_argument("--width", type=int, default=1280)
-    parser.add_argument("--height", type=int, default=720)
+    parser.add_argument("--width", type=int, default=os.getenv("EARTHFORGE_WIDTH", "1280"))
+    parser.add_argument("--height", type=int, default=os.getenv("EARTHFORGE_HEIGHT", "720"))
     parser.add_argument("--longitude", type=float, default=0)
     parser.add_argument("--latitude", type=float, default=0)
     parser.add_argument("--zoom", type=float, default=2)
@@ -275,9 +277,15 @@ def main():
             parser.error("performance thresholds must be finite and positive")
     if args.shared_geography and not args.map_pack:
         parser.error("shared geography requires --map-pack")
-    if args.asset_root and args.backend != "osgearth":
-        parser.error("--asset-root requires osgearth")
+    if args.asset_root and args.backend not in ("maplibre", "osgearth"):
+        parser.error("--asset-root requires osgearth or maplibre")
     if args.profile == "rendering":
+        use_assets = args.backend == "osgearth" or (args.backend == "maplibre" and not args.map_pack)
+        if use_assets and args.asset_root is None and "EARTHFORGE_ASSET_ROOT" in os.environ:
+            configured_root = os.environ["EARTHFORGE_ASSET_ROOT"]
+            if not configured_root or not Path(configured_root).is_dir():
+                parser.error("EARTHFORGE_ASSET_ROOT requires an existing asset directory")
+            args.asset_root = Path(configured_root)
         if not args.backend:
             parser.error("rendering requires --backend")
         if not (0 < args.seconds <= 300 and args.seconds < args.timeout and
