@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(EarthForgeInstalledFlight LANGUAGES CXX)
+find_package(EarthForge 0.1.0 EXACT CONFIG REQUIRED)
+add_executable(installed_flight main.cpp)
+target_link_libraries(installed_flight PRIVATE EarthForge::EarthForge)
+enable_testing()
+add_test(NAME installed_flight COMMAND installed_flight)
