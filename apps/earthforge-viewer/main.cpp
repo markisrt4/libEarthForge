@@ -16,6 +16,7 @@
 #endif
 #include "earthforge/camera/camera_controls.hpp"
 #include "earthforge/camera/gesture.hpp"
+#include "earthforge/camera/flight_camera.hpp"
 #ifndef EARTHFORGE_MATHFORGE
 #include "earthforge/camera/navigation_runtime.hpp"
 #endif
