@@ -46,9 +46,11 @@ def test_qualified_fix(scenario: list[str]) -> None:
 
 
 def test_unavailable_fix() -> None:
-    with patch.object(launcher.subprocess, "run", side_effect=FileNotFoundError):
-        with pytest.raises(ValueError, match="unavailable"):
-            launcher.resolve_location(["--auto-location"])
+    with (
+        patch.object(launcher.subprocess, "run", side_effect=FileNotFoundError),
+        pytest.raises(ValueError, match="unavailable"),
+    ):
+        launcher.resolve_location(["--auto-location"])
 
 
 @pytest.mark.parametrize("latitude", [86, True, float("nan")])
@@ -56,6 +58,8 @@ def test_invalid_fix(latitude: object) -> None:
     response = subprocess.CompletedProcess([], 0, json.dumps({
         "status": "qualified", "latitude_deg": latitude, "longitude_deg": -83,
     }), "")
-    with patch.object(launcher.subprocess, "run", return_value=response):
-        with pytest.raises(ValueError):
-            launcher.resolve_location(["--auto-location"])
+    with (
+        patch.object(launcher.subprocess, "run", return_value=response),
+        pytest.raises(ValueError),
+    ):
+        launcher.resolve_location(["--auto-location"])
