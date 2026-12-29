@@ -1,4 +1,5 @@
 #include "globe.hpp"
+#include "globe_eye.hpp"
 #include "globe_stats.hpp"
 #include "building_mesh.hpp"
 #include "earthforge/graphics/vehicle_marker.hpp"
@@ -257,17 +258,8 @@ class Globe final : public RendererIf, public CameraIf {
         const double metres_per_px = ground_metres_per_pixel(pose_);
         const double range_m = size.height_px * metres_per_px / (2 * std::tan(pi / 8));
         auto eye = center + (up * std::cos(pitch) - forward * std::sin(pitch)) * range_m;
-        // Convert ECEF eye to geodetic coordinates on WGS84.
-        constexpr double a = 6378137.0, e2 = 0.0066943799901413165;
-        const double p = std::hypot(eye.x(), eye.y());
-        const double lon = std::atan2(eye.y(), eye.x());
-        double lat = std::atan2(eye.z(), p * (1 - e2));
-        for (int i = 0; i < 5; ++i) {
-            const double sin_lat = std::sin(lat);
-            const double n = a / std::sqrt(1 - e2 * sin_lat * sin_lat);
-            lat = std::atan2(eye.z() + e2 * n * sin_lat, p);
-        }
-        const GeographicPoint eye_point{lon, lat};
+        const auto eye_point = globe_eye_point({eye.x(), eye.y(), eye.z()});
+        // Clearance uses the renderer's projected vertical and ellipsoid surface.
         const auto base = project_(eye_point, 0);
         auto vertical = project_(eye_point, 100) - base;
         vertical.normalize();
@@ -333,7 +325,7 @@ class Globe final : public RendererIf, public CameraIf {
             append(path.front());
             for (std::size_t i = 1; i < path.size(); ++i) {
                 const auto a = path[i - 1], b = path[i];
-                const double dx = mathforge::remainder_angle(b.longitude_rad - a.longitude_rad);
+                const double dx = mathforge::remainder_delta(a.longitude_rad, b.longitude_rad);
                 const double dy = b.latitude_rad - a.latitude_rad;
                 // Retained boundaries sit close to the ellipsoid. Shorter chords
                 // reduce curvature-induced clipping without disabling depth tests.

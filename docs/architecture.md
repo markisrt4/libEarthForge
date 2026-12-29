@@ -246,3 +246,22 @@ Road validation asks the same binary for `--backend osgearth --print-road-archiv
 before opening SDL. Only the selected file path goes to stdout. Discovery
 validates filesystem access and leaves provenance, coverage and schema
 checks to the existing pack and catalog readers.
+
+## Globe camera coordinates
+
+The map camera passes its WGS84 ECEF eye in metres to MathForge for geodetic
+latitude. The terrestrial solver stops when the latitude update is below
+`1e-13` radians, with a limit of 20 updates. Last-bit differences from the
+former five updates are possible. Globe keeps `atan2(y, x)` for longitude
+to preserve both signed antimeridian endpoints and the polar meridian.
+
+For horizontal radii below `1e-8` m, MathForge snaps latitude to a pole.
+Inside the sphere of radius equal to the WGS84 semi-minor axis, five updates
+can differ from convergence and MathForge rejects radii below half that axis.
+Globe retains the original five updates in both regions and on solver rejection.
+
+MathForge returns ellipsoidal altitude. Globe still measures eye height from
+the backend's projected zero-height point along its projected vertical for
+terrain clearance. The same spatial reference controls orientation and
+handedness. Stroke tessellation reuses the signed longitude delta and keeps
+its existing chord intervals, linear latitude steps and original endpoints.
