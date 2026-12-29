@@ -1,4 +1,5 @@
 #include "earthforge/geography/feature_model.hpp"
+#include <mathforge/core/angles.hpp>
 #include "earthforge/layers/boundary_layer.hpp"
 #include <algorithm>
 #include <cmath>
@@ -215,8 +216,8 @@ std::vector<Geography::Match> Geography::nearby(GeographicPoint p, double radius
     e.northeast.latitude_rad = std::min(pi / 2, p.latitude_rad + d);
     if (std::abs(p.latitude_rad) + d < pi / 2) {
         const double dx = std::asin(std::min(1., std::sin(d) / std::cos(p.latitude_rad)));
-        e.southwest.longitude_rad = std::remainder(p.longitude_rad - dx, 2 * pi);
-        e.northeast.longitude_rad = std::remainder(p.longitude_rad + dx, 2 * pi);
+        e.southwest.longitude_rad = mathforge::remainder_angle(p.longitude_rad - dx);
+        e.northeast.longitude_rad = mathforge::remainder_angle(p.longitude_rad + dx);
     }
     return query(e, zoom);
 }
@@ -231,11 +232,11 @@ bool Geography::covers(const GeographicFeature& f, GeographicPoint point) {
         return false;
     bool inside = false;
     for (const auto& ring : f.paths) {
-        double ax = std::remainder(ring.front().longitude_rad - point.longitude_rad, 2 * pi);
+        double ax = mathforge::remainder_angle(ring.front().longitude_rad - point.longitude_rad);
         double ay = ring.front().latitude_rad - point.latitude_rad;
         for (std::size_t i = 1; i < ring.size(); ++i) {
             const double bx =
-                ax + std::remainder(ring[i].longitude_rad - ring[i - 1].longitude_rad, 2 * pi);
+                ax + mathforge::remainder_angle(ring[i].longitude_rad - ring[i - 1].longitude_rad);
             const double by = ring[i].latitude_rad - point.latitude_rad;
             if (ax * by == bx * ay && ax * bx <= 0 && ay * by <= 0)
                 return true;

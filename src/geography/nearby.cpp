@@ -1,4 +1,5 @@
 #include "earthforge/geography/feature_model.hpp"
+#include <mathforge/core/angles.hpp>
 #include <algorithm>
 #include <cmath>
 #include <mathforge/geodesy/earth_model.hpp>
@@ -17,7 +18,7 @@ struct Direction {
     double x, y, z;
 };
 Direction relative(GeographicPoint p, GeographicPoint origin) {
-    const double lon = std::remainder(p.longitude_rad - origin.longitude_rad, 2 * pi);
+    const double lon = mathforge::remainder_angle(p.longitude_rad - origin.longitude_rad);
     const double lat = p.latitude_rad - origin.latitude_rad;
     const double c = std::abs(p.latitude_rad) == pi / 2 ? 0 : std::cos(p.latitude_rad);
     const double half = std::sin(lon / 2);
