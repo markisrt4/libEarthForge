@@ -1,15 +1,12 @@
 #include "earthforge/camera/flight_camera.hpp"
-#ifdef EARTHFORGE_MATHFORGE
 #include <mathforge/geodesy/spherical.hpp>
 #include <mathforge/geometry/quaternion.hpp>
 #include <numbers>
-#endif
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
 namespace earthforge {
-#ifdef EARTHFORGE_MATHFORGE
 // Preserve NavigationForge camera policy while using native MathForge primitives.
 FlightView native_flight_view(const Aircraft& plane, FlightMode mode, double elapsed_s) {
     if (!valid_point(plane.position) || !plane.altitude ||
@@ -54,7 +51,6 @@ FlightView native_flight_view(const Aircraft& plane, FlightMode mode, double ela
     return {{eye.longitude_rad, eye.latitude_rad}, *eye.altitude_m, angles.z, angles.y,
             angles.x};
 }
-#endif
 FlightResult track_flight(CameraIf& camera, const OverlaySnapshot& scene, std::string_view icao,
                           FlightMode mode, double elapsed_s, FlightProjector project) {
     if (!camera.limits().flight)

@@ -32,11 +32,10 @@ if args.backend:
     mounts.append((ROOT, "/sdk"))
 profile = args.backend or "extended"
 image = container_image(profile)
-if args.backend or args.job in ("quality", "parity"):
-    store = mathforge_root()
-    provision_container(profile, store, 2, image=image)
-    mounts.append((store, "/mathforge-sdk"))
-    env.append("MATHFORGE_SDK_ROOT=/mathforge-sdk")
+store = mathforge_root()
+provision_container(profile, store, 2, image=image)
+mounts.append((store, "/mathforge-sdk"))
+env.append("MATHFORGE_SDK_ROOT=/mathforge-sdk")
 if args.job == "quality":
     cmd = ["forge-ci", "validate"]
 elif args.job == "package":

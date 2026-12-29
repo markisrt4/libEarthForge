@@ -1,8 +1,8 @@
 # MathForge SDK
 
 EarthForge links pinned MathForge v0.1.0 static Core, Geometry and Geodesy
-libraries when EARTHFORGE_ENABLE_MATHFORGE is enabled. The mathforge and viewer
-presets enable this option; core and extended remain independent.
+libraries in all builds, including core, extended and viewer presets.
+The mathforge preset remains an alias for extended.
 The renderer does not embed Python or link NavigationForge.
 
 ## Provisioning
@@ -35,3 +35,16 @@ Termux SDK and native motion/flight integration have been qualified.
 Linux container execution, hosted source access and runtime packaging remain
 pending qualification. See [migration evidence](mathforge-migration-evidence.md)
 for historical parity and performance measurements.
+
+## Installed consumers
+
+Every native job mounts the verified SDK. Core and extended share the extended
+container image. For local builds select `--native` with the same compiler
+and flags used by CMake.
+
+Installed EarthForge packages default to the SDK prefix verified at build time.
+To relocate, copy the complete directory printed by `--mathforge --paths`
+including manifest.json and pass `-DEarthForge_MathForge_ROOT=/absolute/copy`
+to the consumer. This is the individual SDK prefix, distinct from the store
+root. Discovery requires the original manifest digest and matching payload,
+including the compiler and ABI identity recorded in the manifest.

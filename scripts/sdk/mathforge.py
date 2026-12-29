@@ -103,13 +103,15 @@ def provision(folder, meta, compiler, jobs, snapshot=None):
             raise
 
 
-def provision_container(profile, store, jobs, image=None):
+def provision_container(profile, store, jobs, image=None, flags="", compiler=None):
     """Acquire pinned sources on the host; compile in the offline native image."""
     if image is None:
         image = container_image(profile)
     store.mkdir(parents=True, exist_ok=True)
     command = ["env", "MATHFORGE_SDK_ROOT=/out", "python3", "-I",
-               "scripts/sdk/mathforge.py", "--native"]
+               "scripts/sdk/mathforge.py", "--native", "--flags=" + flags]
+    if compiler:
+        command.append("--compiler=" + compiler)
     try:
         container(profile, [(store, "/out")], command + ["--cache-probe"], network=False, image=image)
         return
@@ -125,8 +127,7 @@ def provision_container(profile, store, jobs, image=None):
         container(profile, [(store, "/out"), (source, "/mathforge-source")],
                   ["env", "MATHFORGE_SDK_ROOT=/out", "GIT_CONFIG_COUNT=1",
                    "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=/mathforge-source",
-                   "python3", "-I", "scripts/sdk/mathforge.py", "--native",
-                   "--snapshot", "/mathforge-source", "--jobs", str(jobs)],
+                   *command[2:], "--snapshot", "/mathforge-source", "--jobs", str(jobs)],
                   network=False, image=image)
 
 
@@ -136,18 +137,20 @@ def main():
     for action in ("verify", "paths", "dry-run"):
         actions.add_argument("--" + action, action="store_true")
     parser.add_argument("--native", action="store_true")
-    parser.add_argument("--container-profile", default="extended", choices=["extended", "openscenegraph", "maplibre", "osgearth", "cesium"])
+    parser.add_argument("--container-profile", default="extended", choices=["core", "extended", "openscenegraph", "maplibre", "osgearth", "cesium"])
     actions.add_argument("--cache-probe", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--snapshot", type=Path, help=argparse.SUPPRESS)
-    parser.add_argument("--compiler", default=CXX)
+    parser.add_argument("--compiler")
     parser.add_argument("--flags", default=os.getenv("CXXFLAGS", ""))
     parser.add_argument("--jobs", type=int, default=2)
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
     if not (TERMUX or args.native or args.verify or args.paths or args.dry_run or args.cache_probe):
-        provision_container(args.container_profile, root(), args.jobs)
+        profile = "extended" if args.container_profile == "core" else args.container_profile
+        provision_container(profile, root(), args.jobs, flags=args.flags, compiler=args.compiler)
         return
+    args.compiler = args.compiler or CXX
     meta = identity(args.compiler, args.flags)
     key = hashlib.sha256(json.dumps(meta, sort_keys=True).encode()).hexdigest()
     folder = root() / "sdk" / meta["version"] / key

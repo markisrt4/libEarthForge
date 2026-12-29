@@ -42,9 +42,9 @@ configuration time. No packages are installed or downloaded by these options.
 
 | Preset | Enabled adapter options | Additional requirements | Registered tests |
 |---|---|---|---|
-| core | None | None | 10 |
-| extended | EARTHFORGE_ENABLE_GEOJSON, EARTHFORGE_ENABLE_ORC | nlohmann_json 3.10+ CMake package | 13 |
-| mathforge | extended plus EARTHFORGE_ENABLE_MATHFORGE | Verified MathForge SDK | Configuration dependent |
+| core | None | Verified MathForge SDK | Configuration dependent |
+| extended | EARTHFORGE_ENABLE_GEOJSON, EARTHFORGE_ENABLE_ORC | Core requirements and nlohmann_json 3.10+ | Configuration dependent |
+| mathforge | Compatibility alias for extended | Same as extended | Configuration dependent |
 
 Additional presets use the same configure, build and test names. release builds
 the core in Release. geojson and orc select single adapters. maplibre, osgearth

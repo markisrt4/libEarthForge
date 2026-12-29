@@ -49,7 +49,8 @@ add_custom_target(earthforge_verify_mathforge
   COMMAND "${CMAKE_COMMAND}" "-Dmanifest=${mathforge_prefix}/manifest.json"
     "-Dexpected=${EARTHFORGE_MATHFORGE_MANIFEST_SHA}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/MathForgeReceipt.cmake"
   VERBATIM)
-target_compile_definitions(earthforge PRIVATE EARTHFORGE_MATHFORGE)
+target_link_libraries(earthforge_geography PRIVATE MathForge::Geodesy)
+add_dependencies(earthforge_geography earthforge_verify_mathforge)
 target_link_libraries(earthforge PRIVATE MathForge::Core MathForge::Geometry MathForge::Geodesy)
 add_dependencies(earthforge earthforge_verify_mathforge)
 if(BUILD_TESTING)
@@ -63,5 +64,6 @@ if(BUILD_TESTING)
   add_executable(native_flight_math_test tests/integration/flight_math_parity_test.cpp)
   target_link_libraries(native_flight_math_test PRIVATE earthforge
     MathForge::Geometry GTest::gtest_main)
+  add_dependencies(native_flight_math_test earthforge_verify_mathforge)
   add_test(NAME native_flight_math COMMAND native_flight_math_test)
 endif()

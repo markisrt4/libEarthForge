@@ -48,7 +48,6 @@ if("$ENV{EARTHFORGE_CI_NATIVE}" MATCHES "^(maplibre|osgearth|cesium)$")
   string(TOUPPER "$ENV{EARTHFORGE_CI_NATIVE}" ci_backend)
   set(EARTHFORGE_ENABLE_${ci_backend} ON)
   set(EARTHFORGE_ENABLE_GEOJSON ON)
-  set(EARTHFORGE_ENABLE_MATHFORGE ON)
   set(EARTHFORGE_BUILD_VIEWER ON)
   set(EARTHFORGE_BUILD_BENCHMARKS ON)
 endif()
@@ -77,14 +76,11 @@ target_compile_features(earthforge PUBLIC cxx_std_20)
 target_include_directories(earthforge PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-option(EARTHFORGE_ENABLE_MATHFORGE "Qualify the pinned native MathForge SDK" OFF)
 include(CTest)
 if(BUILD_TESTING)
   include(cmake/EarthForgeTests.cmake)
 endif()
-if(EARTHFORGE_ENABLE_MATHFORGE)
-  include(cmake/MathForgeSDK.cmake)
-endif()
+include(cmake/MathForgeSDK.cmake)
 option(EARTHFORGE_ENABLE_XINPUT2 "Build optional X11 multitouch source" OFF)
 if(EARTHFORGE_ENABLE_XINPUT2)
   find_package(PkgConfig REQUIRED)
@@ -393,9 +389,9 @@ if(BUILD_TESTING)
   earthforge_test(recorded_scenario scenario_test)
 endif()
 if(EARTHFORGE_BUILD_VIEWER)
-  if(NOT (EARTHFORGE_ENABLE_GEOJSON AND EARTHFORGE_ENABLE_MATHFORGE AND
+  if(NOT (EARTHFORGE_ENABLE_GEOJSON AND
           (EARTHFORGE_ENABLE_MAPLIBRE OR EARTHFORGE_ENABLE_OSGEARTH OR EARTHFORGE_ENABLE_CESIUM)))
-    message(FATAL_ERROR "Viewer requires MathForge, GeoJSON and a native backend. Select a viewer-* preset.")
+    message(FATAL_ERROR "Viewer requires GeoJSON and a native backend. Select a viewer-* preset.")
   endif()
   find_package(SDL2 2.0.10 CONFIG REQUIRED)
   add_executable(earthforge-viewer apps/earthforge-viewer/main.cpp)
@@ -419,6 +415,13 @@ if(EARTHFORGE_BUILD_VIEWER)
 endif()
 
 include(cmake/EarthForgeInstall.cmake)
+if(BUILD_TESTING AND NOT (EARTHFORGE_ENABLE_MAPLIBRE OR EARTHFORGE_ENABLE_OSGEARTH OR
+                          EARTHFORGE_ENABLE_CESIUM OR EARTHFORGE_BUILD_PYTHON))
+  add_test(NAME installed_mathforge
+    COMMAND "${mathforge_python}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_mathforge.py"
+      "${CMAKE_COMMAND}" "${CMAKE_CURRENT_BINARY_DIR}" "${package_dir}" "${mathforge_prefix}"
+      "${CMAKE_CXX_COMPILER}" "${CMAKE_CXX_FLAGS}" "${CMAKE_EXE_LINKER_FLAGS}")
+endif()
 
 if(EARTHFORGE_BUILD_PYTHON)
   find_package(Python3 REQUIRED COMPONENTS Interpreter Development.Module)

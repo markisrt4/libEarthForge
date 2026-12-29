@@ -1,8 +1,8 @@
 // Adapted from ORC vehicle_motion.hpp and vehicle_follow.hpp, docs/OpenRoadCode-LICENSE.
 #include "earthforge/scene/vehicle_motion.hpp"
-#ifdef EARTHFORGE_MATHFORGE
+#include <mathforge/core/angles.hpp>
+#include <mathforge/core/interpolation.hpp>
 #include <mathforge/geodesy/spherical.hpp>
-#endif
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -17,7 +17,6 @@ double positive(double angle) {
 }
 } // namespace
 MotionMath native_motion_math() noexcept {
-#ifdef EARTHFORGE_MATHFORGE
     return {[](GeographicPoint a, GeographicPoint b) {
                 if (!valid_point(a) || !valid_point(b))
                     throw std::invalid_argument("Invalid distance coordinates");
@@ -41,34 +40,6 @@ MotionMath native_motion_math() noexcept {
                     longitude = std::numbers::pi;
                 return GeographicPoint{longitude, point.latitude_rad};
             }};
-#else
-    constexpr double radius = 6378137.0;
-    return {[](GeographicPoint a, GeographicPoint b) {
-                if (!valid_point(a) || !valid_point(b))
-                    throw std::invalid_argument("Invalid distance coordinates");
-                const double lat = std::sin((b.latitude_rad - a.latitude_rad) / 2);
-                const double lon = std::sin((b.longitude_rad - a.longitude_rad) / 2);
-                const double h = std::clamp(lat * lat + std::cos(a.latitude_rad) *
-                                                            std::cos(b.latitude_rad) * lon * lon,
-                                            0.0, 1.0);
-                return 2 * radius * std::atan2(std::sqrt(h), std::sqrt(1 - h));
-            },
-            [](GeographicPoint a, double bearing, double distance) {
-                if (!valid_point(a) || !std::isfinite(bearing) || !std::isfinite(distance) ||
-                    distance < 0)
-                    throw std::invalid_argument("Invalid destination request");
-                const double angle = std::remainder(distance / radius, turn);
-                const double lat = std::asin(
-                    std::clamp(std::sin(a.latitude_rad) * std::cos(angle) +
-                                   std::cos(a.latitude_rad) * std::sin(angle) * std::cos(bearing),
-                               -1.0, 1.0));
-                const double lon =
-                    a.longitude_rad +
-                    std::atan2(std::sin(bearing) * std::sin(angle) * std::cos(a.latitude_rad),
-                               std::cos(angle) - std::sin(a.latitude_rad) * std::sin(lat));
-                return GeographicPoint{std::remainder(lon, turn), lat};
-            }};
-#endif
 }
 
 VehicleMotion::VehicleMotion(MotionMath math) : math_(math) {
@@ -125,11 +96,14 @@ std::optional<VehicleFrame> VehicleMotion::sample(double now_s) {
     }
     if (!valid_point(target))
         throw std::domain_error("Invalid predicted point");
-    const double alpha = -std::expm1(-(age_s - age_s_) / 0.25);
+    const double alpha = mathforge::exponential_response(age_s - age_s_, 0.25);
     auto& point = display_->position;
-    point.latitude_rad = std::lerp(point.latitude_rad, target.latitude_rad, alpha);
+    point.latitude_rad =
+        mathforge::interpolate_linear(point.latitude_rad, target.latitude_rad, alpha);
     const auto step = [alpha](double from, double to) {
-        return from + alpha * std::remainder(to - from, turn);
+        // Both inputs span at most one turn. Preserve the sign of an exact half-turn.
+        const double delta = to - from;
+        return from + alpha * (delta == std::numbers::pi ? delta : mathforge::wrap_signed(delta));
     };
     point.longitude_rad = std::remainder(step(point.longitude_rad, target.longitude_rad), turn);
     if (display_->heading_rad && fix_.heading_rad)

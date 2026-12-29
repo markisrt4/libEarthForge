@@ -1,13 +1,14 @@
 #include "earthforge/geography/feature_model.hpp"
 #include <algorithm>
 #include <cmath>
+#include <mathforge/geodesy/earth_model.hpp>
 #include <numbers>
 #include <stdexcept>
 #include <tuple>
 
 namespace earthforge {
 namespace {
-constexpr double radius_m = 6371008.8;
+constexpr double radius_m = mathforge::mean_earth.radius_m;
 constexpr double pi = std::numbers::pi;
 
 // Unit sphere with the query at (1,0,0). Rotating before projection keeps

@@ -104,8 +104,8 @@ The library has an MIT license; upstream libraries and redistributed map data re
 
 ## Vehicle presentation
 
-`VehicleMotion` and `VehicleFollow` are part of the core. Enable
-`EARTHFORGE_ENABLE_MATHFORGE` for the pinned native mathematical implementation.
+`VehicleMotion` and `VehicleFollow` are part of the core and require the
+pinned MathForge SDK in every preset.
 No embedded interpreter is required. See [SDK provisioning](docs/mathforge-sdk.md).
 
 The core also provides `Overlays` for aircraft, routes and POI hit state and
@@ -124,7 +124,7 @@ Run `scripts/setup_host.sh` on Ubuntu before building. See [host setup](docs/hos
 
 ## Optional flight and scene services
 
-The MathForge-enabled core provides native
+The core provides native
 chase, cockpit and orbit poses for the globe viewers. The common scene supports
 ordered, independently visible layers, incremental track updates, projection-based
 picking, attributed tile contracts and renderer statistics. See the

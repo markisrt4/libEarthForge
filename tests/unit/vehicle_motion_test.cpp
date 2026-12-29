@@ -153,3 +153,23 @@ TEST(VehicleMotion, NativeGeodesyEdges) {
     EXPECT_THROW(math.destination(start, 0, inf), std::invalid_argument);
     EXPECT_THROW(math.destination(start, 0, -1), std::invalid_argument);
 }
+
+TEST(VehicleMotion, SeamAndHalfTurnResponse) {
+    constexpr double pi = std::numbers::pi;
+    const auto math = native_motion_math();
+    const double alpha = -std::expm1(-1.0);
+    for (double sign : {-1.0, 1.0}) {
+        const GeographicPoint seam{sign * pi, 0};
+        EXPECT_EQ(math.destination(seam, pi / 2, 0), seam);
+        VehicleMotion motion(math);
+        const double initial = sign > 0 ? 0 : pi;
+        motion.update({{sign * (pi - 1e-6), 0}, initial}, {}, {}, true, 0);
+        motion.update({{-sign * (pi - 1e-6), 1e-6}, initial + sign * pi}, {}, {}, true, 0);
+        const auto sample = motion.sample(0.25);
+        ASSERT_TRUE(sample && sample->heading_rad);
+        EXPECT_NEAR(*sample->heading_rad, initial + sign * pi * alpha, 1e-14);
+        EXPECT_NEAR(sample->position.latitude_rad, alpha * 1e-6, 1e-20);
+        EXPECT_NEAR(sample->position.longitude_rad, sign * (-pi + (2 * alpha - 1) * 1e-6), 1e-14);
+        EXPECT_EQ(motion.sample(0.25)->position, sample->position);
+    }
+}
