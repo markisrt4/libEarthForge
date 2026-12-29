@@ -178,3 +178,43 @@ Only the incremental mathforge preset was qualified.
 Existing core and extended build directories retained their
 previous SDK provenance. Linux qualification and hosted CI
 certification remain pending.
+
+## EF-M04: Angular mathematics migration
+
+Qualified on Android/Termux AArch64, 2026-12-29.
+
+- MathForge SDK: v0.2.0.
+- MathForge source revision: 5e2a7b0794580fcdbd062ec62a04b2efce29b746.
+- SDK manifest SHA256: adef6bcdf383ba3d7dadd85820e2a7d0002e9538aa0dd40e278d4e360a353cd1.
+- Migration revision: 8e7b218.
+- Incremental mathforge preset build: PASS.
+- Native CTest suite: 47/47 PASS.
+- SDK container lifecycle: 6/6 PASS.
+- Installed MathForge consumer regression: PASS.
+- Native flight mathematics regression: PASS.
+- ORC presentation regression: PASS.
+- Entity angular interpolation parity: PASS.
+
+Migration commits:
+
+- 8febf0d: entity angular interpolation.
+- d3c29fe: vehicle and camera angle normalization.
+- a8b44ad: geographic angle normalization.
+- 8e7b218: backend, viewer and scenario normalization.
+
+Intentional retained standard-library operations:
+
+- Public camera and input gesture headers retain standalone implementations.
+- Vehicle heading normalization retains legacy rounding behavior.
+- Vehicle distance reduction retains circumference-based modulo.
+- Flight camera and viewer playback retain temporal modulo.
+
+MathForge dependencies remain private to compiled implementation targets.
+No public EarthForge header dependency was introduced.
+
+Outstanding qualification:
+
+- Graphics-enabled Globe, MapLibre and viewer builds.
+- Dedicated ORC motion parity fixture was not configured.
+- Additional extreme timestamp and nonfinite-input compatibility review.
+- Linux and hosted qualification remain pending.
