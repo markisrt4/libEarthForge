@@ -1,5 +1,6 @@
 #include "earthforge/geography/feature_model.hpp"
 #include <mathforge/core/angles.hpp>
+#include <mathforge/geodesy/mercator.hpp>
 #include "earthforge/layers/boundary_layer.hpp"
 #include <algorithm>
 #include <cmath>
@@ -140,16 +141,21 @@ GeographicExtent tile_extent(TileKey key) {
     if (key.level > 30 || key.x >= (1u << key.level) || key.y >= (1u << key.level))
         throw std::invalid_argument("Invalid XYZ tile");
     const double n = 1u << key.level;
-    auto lon = [n](unsigned x) { return pi * (2 * x / n - 1); };
-    auto lat = [n](unsigned y) { return std::atan(std::sinh(pi * (1 - 2 * y / n))); };
-    return {{lon(key.x), lat(key.y + 1)}, {lon(key.x + 1), lat(key.y)}};
+    auto point = [n](unsigned x, unsigned y) {
+        const auto p = mathforge::inverse_normalized_mercator({x / n, y / n});
+        return GeographicPoint{p.longitude_rad, p.latitude_rad};
+    };
+    return {point(key.x, key.y + 1), point(key.x + 1, key.y)};
 }
 std::vector<TileKey> neighbourhood(GeographicPoint p, unsigned level, unsigned radius) {
     if (level > 30 || radius > 16 || !valid_point(p))
         throw std::invalid_argument("Invalid tile request");
     const int n = 1 << level;
     const int x = int((p.longitude_rad / pi + 1) * 0.5 * n) % n;
-    const double mercator = std::clamp(std::asinh(std::tan(p.latitude_rad)), -pi, pi);
+    // Preserve legacy rounding at the Web Mercator cutoff and exact tile edges.
+    const double mercator = std::abs(p.latitude_rad) == pi / 2
+                                ? std::copysign(pi, p.latitude_rad)
+                                : std::clamp(mathforge::mercator_ordinate(p.latitude_rad), -pi, pi);
     const int y = std::clamp(int((1 - mercator / pi) * 0.5 * n), 0, n - 1);
     std::vector<TileKey> keys;
     std::set<std::pair<int, int>> seen;
