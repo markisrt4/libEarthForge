@@ -1,6 +1,6 @@
 # MathForge SDK
 
-EarthForge links pinned MathForge v0.1.0 static Core, Geometry and Geodesy
+EarthForge links pinned MathForge v0.2.0 static Core, Geometry and Geodesy
 libraries in all builds, including core, extended and viewer presets.
 The mathforge preset remains an alias for extended.
 The renderer does not embed Python or link NavigationForge.

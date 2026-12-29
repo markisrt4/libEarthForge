@@ -51,7 +51,7 @@ if(NOT _ef_size EQUAL _ef_mathforge_count)
   return()
 endif()
 set(MathForge_DIR "${_ef_mathforge_prefix}/lib/cmake/MathForge")
-find_dependency(MathForge 0.1.0 EXACT CONFIG COMPONENTS Core Geometry Geodesy
+find_dependency(MathForge 0.2.0 EXACT CONFIG COMPONENTS Core Geometry Geodesy
   PATHS "${MathForge_DIR}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
 # Existing imported targets can cause MathForgeTargets.cmake to return early.
 foreach(_ef_component IN ITEMS Core Geometry Geodesy)

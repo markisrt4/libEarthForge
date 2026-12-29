@@ -36,7 +36,7 @@ set(MathForge_DIR "${mathforge_prefix}/lib/cmake/MathForge")
 if(NOT EXISTS "${MathForge_DIR}/MathForgeConfig.cmake")
   message(FATAL_ERROR "Verified MathForge package missing")
 endif()
-find_package(MathForge 0.1.0 EXACT CONFIG REQUIRED COMPONENTS Core Geometry Geodesy
+find_package(MathForge 0.2.0 EXACT CONFIG REQUIRED COMPONENTS Core Geometry Geodesy
   PATHS "${MathForge_DIR}" NO_DEFAULT_PATH)
 file(SHA256 "${mathforge_prefix}/manifest.json" EARTHFORGE_MATHFORGE_MANIFEST_SHA)
 set(EARTHFORGE_MATHFORGE_PREFIX "${mathforge_prefix}")

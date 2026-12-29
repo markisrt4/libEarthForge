@@ -142,3 +142,39 @@ The Termux viewer built and passed 12 native tests; interactive tracking
 was confirmed in earlier runs. Portable qualification does not establish
 Linux graphics behavior, Release performance, or full hosted CI success.
 No hosted workflows were dispatched for these reported runs.
+
+## MathForge v0.2.0 dependency upgrade (EF-M02/M03)
+
+MathForge release revision:
+`5e2a7b0794580fcdbd062ec62a04b2efce29b746`.
+
+EarthForge baseline revision: `187a793`, with the dependency
+version, revision and CMake package requirements updated to 0.2.0.
+No mathematical implementation changes were included.
+
+### Termux ARM64 qualification (2026-12-29)
+
+| Check | Result |
+|---|---|
+| Compiler | Clang 21.1.8 |
+| SDK provisioning | PASS |
+| SDK integrity verification | PASS |
+| Native MathForge preset | 46 passed |
+| Container lifecycle | 6 passed |
+| Installed MathForge consumers | PASS |
+| Cached SDK reuse | PASS |
+| Native CTest elapsed time | 10.72 s |
+
+Total: 52 successful test executions. Installed consumer
+validation is included in the native CTest count.
+
+SDK identity:
+`fc416e8b1824fbcc2fbf1934dabbf3e28d968d65dcebc27b913ad9b944a61368`.
+
+SDK manifest SHA256:
+`adef6bcdf383ba3d7dadd85820e2a7d0002e9538aa0dd40e278d4e360a353cd1`.
+
+Only the incremental mathforge preset was qualified.
+Existing core and extended build directories retained their
+previous SDK provenance. Linux qualification and hosted CI
+certification remain pending.
