@@ -113,3 +113,76 @@ TEST(Entities, RegistrationAndProjection) {
     inventory.update(batch);
     ASSERT_FALSE((entity_primitives(inventory).size() != 5000)) << "case 14";
 }
+
+TEST(Entities, AngularInterpolationParity) {
+    constexpr double pi = std::numbers::pi;
+    constexpr double turn = 2 * pi;
+
+    const auto reference = [](double x, double y, double t) {
+        x = std::remainder(x, turn);
+        return std::remainder(
+            x + t * std::remainder(std::remainder(y, turn) - x, turn),
+            turn);
+    };
+
+    const std::array angles{
+        -9 * pi, -3 * pi, -turn, -pi, -3.0, -1.0,
+        -0.0, 0.0, 1.0, 3.0, pi, turn, 3 * pi, 9 * pi,
+        -std::numeric_limits<double>::max(),
+        std::numeric_limits<double>::max()
+    };
+
+    const std::array fractions{0.125, 0.25, 0.5, 0.75, 0.875};
+
+    Entity a = ground_entity({{0, 0}, 0}, "parity", 0, 1);
+    Entity b = a;
+    a.timestamp_s = 0;
+    b.timestamp_s = 1;
+
+    for (double x : angles) {
+        for (double y : angles) {
+            a.heading_rad = a.roll_rad = x;
+            b.heading_rad = b.roll_rad = y;
+            a.position.longitude_rad = std::remainder(x, turn);
+            b.position.longitude_rad = std::remainder(y, turn);
+
+            for (double t : fractions) {
+                SCOPED_TRACE(::testing::Message()
+                             << "from=" << x << " to=" << y
+                             << " fraction=" << t);
+
+                const auto result = interpolate_entity(a, b, t);
+                const double expected = reference(x, y, t);
+                const double longitude = reference(
+                    a.position.longitude_rad,
+                    b.position.longitude_rad, t);
+
+                ASSERT_TRUE(result.heading_rad.has_value());
+                ASSERT_TRUE(result.roll_rad.has_value());
+                EXPECT_DOUBLE_EQ(*result.heading_rad, expected);
+                EXPECT_DOUBLE_EQ(*result.roll_rad, expected);
+                EXPECT_DOUBLE_EQ(result.position.longitude_rad, longitude);
+
+                if (expected == 0) {
+                    EXPECT_EQ(std::signbit(*result.heading_rad),
+                              std::signbit(expected));
+                    EXPECT_EQ(std::signbit(*result.roll_rad),
+                              std::signbit(expected));
+                }
+                if (longitude == 0)
+                    EXPECT_EQ(std::signbit(result.position.longitude_rad),
+                              std::signbit(longitude));
+            }
+
+            const auto first = interpolate_entity(a, b, 0);
+            const auto last = interpolate_entity(a, b, 1);
+
+            EXPECT_EQ(first.heading_rad, a.heading_rad);
+            EXPECT_EQ(last.heading_rad, b.heading_rad);
+            EXPECT_EQ(first.roll_rad, a.roll_rad);
+            EXPECT_EQ(last.roll_rad, b.roll_rad);
+            EXPECT_EQ(first.position, a.position);
+            EXPECT_EQ(last.position, b.position);
+        }
+    }
+}

@@ -1,4 +1,5 @@
 #include "earthforge/scene/entities.hpp"
+#include <mathforge/core/angles.hpp>
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -35,9 +36,7 @@ Entity interpolate_entity(const Entity& a, const Entity& b, double time_s) {
         return a;
     const double t = (time_s - a.timestamp_s) / (b.timestamp_s - a.timestamp_s);
     auto angle = [t](double x, double y) {
-        x = std::remainder(x, 2 * pi);
-        return std::remainder(x + t * std::remainder(std::remainder(y, 2 * pi) - x, 2 * pi),
-                              2 * pi);
+        return mathforge::interpolate_remainder(x, y, t);
     };
     Entity e = a;
     e.timestamp_s = time_s;
