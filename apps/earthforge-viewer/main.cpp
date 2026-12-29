@@ -29,6 +29,7 @@
 #include <chrono>
 #include <cmath>
 #include <mathforge/core/angles.hpp>
+#include <mathforge/statistics/descriptive.hpp>
 #include <cstdio>
 #include <fstream>
 #include <iostream>
@@ -809,16 +810,17 @@ double milliseconds(Clock::duration elapsed) {
 void report_samples(const char* name, std::vector<double> samples) {
     if (samples.empty())
         return;
-    std::sort(samples.begin(), samples.end());
-    const auto percentile = [&](double p) {
-        return samples.at(static_cast<std::size_t>(std::ceil(p * samples.size())) - 1);
-    };
+    const auto stats = mathforge::summarize(samples);
     const auto tail = std::max<std::size_t>(1, (samples.size() + 99) / 100);
-    const double slow = std::accumulate(samples.end() - tail, samples.end(), 0.0) / tail;
+    const auto tail_begin = samples.end() - tail;
+    if (tail_begin != samples.begin())
+        std::nth_element(samples.begin(), tail_begin, samples.end());
+    std::sort(tail_begin, samples.end());
+    const double slow = std::accumulate(tail_begin, samples.end(), 0.0) / tail;
     std::cerr << name << " mean_ms="
-              << std::accumulate(samples.begin(), samples.end(), 0.0) / samples.size()
-              << " p50_ms=" << percentile(0.5) << " p95_ms=" << percentile(0.95)
-              << " p99_ms=" << percentile(0.99) << " max_ms=" << samples.back()
+              << stats.mean
+              << " p50_ms=" << stats.p50 << " p95_ms=" << stats.p95
+              << " p99_ms=" << stats.p99 << " max_ms=" << stats.maximum
               << " slowest_1pct_equivalent_fps=" << (slow > 0 ? 1000 / slow : 0) << '\n';
 }
 /** @brief Generate viewer marker artwork.

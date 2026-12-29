@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 #include <limits>
 #include <stdexcept>
+#include <vector>
 
 /// Fixture for frame timing statistics regression tests.
 class FrameTimesTest : public testing::Test {
@@ -29,4 +30,20 @@ TEST_F(FrameTimesTest, RejectsNonfiniteAndEmptySamples) {
     samples.front() = std::numeric_limits<double>::quiet_NaN();
     EXPECT_THROW(earthforge::summarize(samples), std::invalid_argument);
     EXPECT_THROW(earthforge::summarize({}), std::invalid_argument);
+    samples.front() = -1;
+    EXPECT_THROW(earthforge::summarize(samples), std::invalid_argument);
+}
+
+TEST(FrameTimesParity, PreservesIntegerNearestRanks) {
+    for (std::size_t n = 1; n <= 512; ++n) {
+        std::vector<double> values(n);
+        for (std::size_t i = 0; i < n; ++i)
+            values[i] = static_cast<double>(n - i);
+        const auto stats = earthforge::summarize(values);
+        EXPECT_DOUBLE_EQ(stats.median_s, double((n * 50 - 1) / 100 + 1));
+        EXPECT_DOUBLE_EQ(stats.p95_s, double((n * 95 - 1) / 100 + 1));
+        EXPECT_DOUBLE_EQ(stats.p99_s, double((n * 99 - 1) / 100 + 1));
+        EXPECT_DOUBLE_EQ(stats.worst_s, double(n));
+        EXPECT_DOUBLE_EQ(values.front(), double(n));
+    }
 }

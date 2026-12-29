@@ -29,14 +29,15 @@ execute_process(COMMAND "${mathforge_python}" -I "${mathforge_driver}"
 if(NOT mathforge_status EQUAL 0)
   message(FATAL_ERROR "Provision the matching MathForge SDK with scripts/setup_native.sh --mathforge")
 endif()
-if(TARGET MathForge::Core OR TARGET MathForge::Geometry OR TARGET MathForge::Geodesy)
+if(TARGET MathForge::Core OR TARGET MathForge::Geometry OR TARGET MathForge::Geodesy
+   OR TARGET MathForge::Statistics)
   message(FATAL_ERROR "Cannot verify pre-existing MathForge targets")
 endif()
 set(MathForge_DIR "${mathforge_prefix}/lib/cmake/MathForge")
 if(NOT EXISTS "${MathForge_DIR}/MathForgeConfig.cmake")
   message(FATAL_ERROR "Verified MathForge package missing")
 endif()
-find_package(MathForge 0.2.0 EXACT CONFIG REQUIRED COMPONENTS Core Geometry Geodesy
+find_package(MathForge 0.2.0 EXACT CONFIG REQUIRED COMPONENTS Core Geometry Geodesy Statistics
   PATHS "${MathForge_DIR}" NO_DEFAULT_PATH)
 file(SHA256 "${mathforge_prefix}/manifest.json" EARTHFORGE_MATHFORGE_MANIFEST_SHA)
 set(EARTHFORGE_MATHFORGE_PREFIX "${mathforge_prefix}")
@@ -61,7 +62,8 @@ function(earthforge_link_mathforge_core target)
 endfunction()
 if(BUILD_TESTING)
   add_executable(mathforge_sdk_test tests/integration/mathforge_sdk_test.cpp)
-  target_link_libraries(mathforge_sdk_test PRIVATE earthforge MathForge::Core MathForge::Geometry MathForge::Geodesy)
+  target_link_libraries(mathforge_sdk_test PRIVATE earthforge MathForge::Core MathForge::Geometry
+    MathForge::Geodesy MathForge::Statistics)
   add_dependencies(mathforge_sdk_test earthforge_verify_mathforge)
   add_test(NAME mathforge_sdk COMMAND mathforge_sdk_test)
 endif()

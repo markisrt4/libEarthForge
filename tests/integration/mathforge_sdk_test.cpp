@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
+#include <array>
 #include <cmath>
 #include <mathforge/core/angles.hpp>
 #include <mathforge/geometry/quaternion.hpp>
 #include <mathforge/geodesy/spherical.hpp>
+#include <mathforge/statistics/descriptive.hpp>
 
 int main() {
     const auto angle = mathforge::wrap_signed(0.5);
@@ -12,6 +14,9 @@ int main() {
     const mathforge::GeodeticPoint second{.latitude_rad = 0.0, .longitude_rad = 0.01};
     const auto distance = mathforge::distance_m(
         first, second, mathforge::mean_earth);
-    return std::abs(vector.x - std::cos(0.5)) < 1e-12 &&
+    const std::array samples{4.0, 1.0, 3.0, 2.0};
+    const auto stats = mathforge::summarize(samples);
+    return stats.p50 == 2.0 && stats.p95 == 4.0 && stats.maximum == 4.0 &&
+           std::abs(vector.x - std::cos(0.5)) < 1e-12 &&
            std::abs(distance - 63710.088) < 1e-6 ? 0 : 1;
 }

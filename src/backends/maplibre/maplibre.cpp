@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cmath>
 #include <mathforge/core/angles.hpp>
+#include <mathforge/statistics/descriptive.hpp>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -241,15 +242,12 @@ struct StageSamples {
     void report(const char* name) {
         if (!count)
             return;
-        std::sort(values.begin(), values.end());
-        const auto percentile = [&](double p) {
-            return values.at(static_cast<std::size_t>(std::ceil(p * values.size())) - 1);
-        };
+        const auto stats = mathforge::summarize(values);
         std::fprintf(stderr,
                      "MapLibre stage %s count=%zu mean_ms=%.3f p50_ms=%.3f p95_ms=%.3f p99_ms=%.3f "
                      "max_ms=%.3f percentile_samples=%zu\n",
-                     name, count, total / count, percentile(0.5), percentile(0.95),
-                     percentile(0.99), maximum, values.size());
+                     name, count, total / count, stats.p50, stats.p95,
+                     stats.p99, maximum, values.size());
     }
 };
 
