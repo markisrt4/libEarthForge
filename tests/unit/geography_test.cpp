@@ -213,3 +213,39 @@ TEST(Geography, MercatorTileBoundaryParity) {
         }
     }
 }
+
+TEST(Geography, SphericalBoundsAndProximity) {
+    constexpr double pi = std::numbers::pi;
+    constexpr double radius_m = 6371008.8;
+    const GeographicExtent seam{{pi, -0.1}, {pi, 0.1}};
+    EXPECT_TRUE(seam.contains({-pi, 0}));
+    EXPECT_FALSE(seam.contains({0, 0}));
+    const GeographicExtent invalid_bounds{{0, 0.1}, {1, -0.1}};
+    EXPECT_FALSE(invalid_bounds.contains({0.5, 0}));
+
+    auto tile = sample();
+    tile.extent = {{-pi, -pi / 2}, {pi, pi / 2}};
+    auto& feature = tile.content.front();
+    feature.data = CustomFeature{"site"};
+    feature.paths = {{{1, pi / 2}}};
+    Geography polar({retain(tile)});
+    EXPECT_EQ(polar.query({{-2, 1.5}, {-1, pi / 2}}, 10).size(), 1u);
+    const auto pole = polar.nearby({{-1, pi / 2}, 0});
+    ASSERT_EQ(pole.size(), 1u);
+    EXPECT_DOUBLE_EQ(pole.front().distance_m, 0);
+    EXPECT_EQ(polar.nearby({-1, pi / 2}, 0, 10).size(), 1u);
+
+    feature.paths = {{{pi, 0}}};
+    Geography singleton({retain(tile)});
+    const auto same = singleton.nearby({{-pi, 0}, 0});
+    ASSERT_EQ(same.size(), 1u);
+    EXPECT_DOUBLE_EQ(same.front().distance_m, 0);
+    EXPECT_EQ(singleton.nearby({-pi, 0}, 0, 10).size(), 1u);
+
+    feature.data = RoadFeature{MapFeature::freeway, "", "", false, false, 0};
+    feature.paths = {{{0, 0}, {pi, 0}}};
+    Geography antipodal({retain(tile)});
+    const auto hit = antipodal.nearby({{pi / 2, 0}, pi * radius_m});
+    ASSERT_EQ(hit.size(), 1u);
+    EXPECT_NEAR(hit.front().distance_m, pi * radius_m / 2, 1e-6);
+}

@@ -1,6 +1,7 @@
 #include "earthforge/geography/feature_model.hpp"
 #include <mathforge/core/angles.hpp>
 #include <mathforge/geodesy/mercator.hpp>
+#include <mathforge/geodesy/bounds.hpp>
 #include "earthforge/layers/boundary_layer.hpp"
 #include <algorithm>
 #include <cmath>
@@ -47,10 +48,11 @@ GeographicExtent envelope(const GeographicFeature& f) {
  * @return Whether the windows share a point.
  */
 bool intersects(GeographicExtent a, GeographicExtent b) {
-    const double y = std::max(a.southwest.latitude_rad, b.southwest.latitude_rad);
-    return y <= std::min(a.northeast.latitude_rad, b.northeast.latitude_rad) &&
-           (a.contains({b.southwest.longitude_rad, y}) ||
-            b.contains({a.southwest.longitude_rad, y}));
+    return mathforge::bounds_intersect(
+        {a.southwest.latitude_rad, a.southwest.longitude_rad,
+         a.northeast.latitude_rad, a.northeast.longitude_rad},
+        {b.southwest.latitude_rad, b.southwest.longitude_rad,
+         b.northeast.latitude_rad, b.northeast.longitude_rad});
 }
 } // namespace
 MapFeature GeographicFeature::style() const noexcept {
@@ -216,16 +218,10 @@ std::vector<Geography::Match> Geography::nearby(GeographicPoint p, double radius
                                                 double zoom) const {
     if (!valid_point(p) || !std::isfinite(radius_m) || radius_m < 0)
         throw std::invalid_argument("Invalid search");
-    const double d = radius_m / 6371008.8;
-    GeographicExtent e = world;
-    e.southwest.latitude_rad = std::max(-pi / 2, p.latitude_rad - d);
-    e.northeast.latitude_rad = std::min(pi / 2, p.latitude_rad + d);
-    if (std::abs(p.latitude_rad) + d < pi / 2) {
-        const double dx = std::asin(std::min(1., std::sin(d) / std::cos(p.latitude_rad)));
-        e.southwest.longitude_rad = mathforge::remainder_angle(p.longitude_rad - dx);
-        e.northeast.longitude_rad = mathforge::remainder_angle(p.longitude_rad + dx);
-    }
-    return query(e, zoom);
+    const auto bounds = mathforge::spherical_cap_bounds(
+        {p.latitude_rad, p.longitude_rad}, radius_m, mathforge::mean_earth);
+    return query({{bounds.west_rad, bounds.south_rad},
+                  {bounds.east_rad, bounds.north_rad}}, zoom);
 }
 std::vector<Geography::Match> Geography::containing(GeographicPoint point, double zoom) const {
     auto result = query({point, point}, zoom);
