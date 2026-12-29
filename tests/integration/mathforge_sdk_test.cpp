@@ -3,10 +3,20 @@
 #include <cmath>
 #include <mathforge/core/angles.hpp>
 #include <mathforge/geometry/quaternion.hpp>
+#include <mathforge/geodesy/mercator.hpp>
 #include <mathforge/geodesy/spherical.hpp>
 #include <mathforge/statistics/descriptive.hpp>
+#include <numbers>
 
 int main() {
+    // Buffered tile coordinates must survive inversion without wrapping or clipping.
+    constexpr double pi = std::numbers::pi;
+    for (double edge : {-0.125, 1.125}) {
+        const auto point = mathforge::inverse_normalized_mercator({edge, edge});
+        if (!(std::abs(point.longitude_rad - pi * (2 * edge - 1)) < 1e-13 &&
+              std::abs(point.latitude_rad - std::atan(std::sinh(pi * (1 - 2 * edge)))) < 1e-13))
+            return 1;
+    }
     const auto angle = mathforge::wrap_signed(0.5);
     const auto rotation = mathforge::Quaternion::from_euler(0.0, 0.0, angle);
     const auto vector = rotation.rotate({1.0, 0.0, 0.0});

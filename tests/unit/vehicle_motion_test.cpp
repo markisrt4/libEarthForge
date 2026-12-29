@@ -173,3 +173,21 @@ TEST(VehicleMotion, SeamAndHalfTurnResponse) {
         EXPECT_EQ(motion.sample(0.25)->position, sample->position);
     }
 }
+
+TEST(VehicleMotion, SmoothsAcrossSeamWithDirectedHeadingHalfTurns) {
+    constexpr double pi = std::numbers::pi;
+    constexpr double offset = 1e-6;
+    const double alpha = 1 - std::exp(-1.0);
+    for (double sign : {-1.0, 1.0}) {
+        VehicleMotion motion(native_motion_math());
+        const double heading = sign > 0 ? pi / 2 : 3 * pi / 2;
+        const double start = sign * (pi - offset);
+        motion.update({{start, 0}, heading}, {}, {}, true, 0);
+        motion.update({{-start, 0}, heading + sign * pi}, {}, {}, true, 0);
+        const auto frame = motion.sample(0.25);
+        ASSERT_TRUE(frame && frame->heading_rad);
+        EXPECT_NEAR(*frame->heading_rad, heading + sign * pi * alpha, 1e-14);
+        EXPECT_NEAR(frame->position.longitude_rad, sign * (-pi + (2 * alpha - 1) * offset),
+                    1e-14);
+    }
+}

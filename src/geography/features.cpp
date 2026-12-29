@@ -153,12 +153,10 @@ std::vector<TileKey> neighbourhood(GeographicPoint p, unsigned level, unsigned r
     if (level > 30 || radius > 16 || !valid_point(p))
         throw std::invalid_argument("Invalid tile request");
     const int n = 1 << level;
-    const int x = int((p.longitude_rad / pi + 1) * 0.5 * n) % n;
-    // Preserve legacy rounding at the Web Mercator cutoff and exact tile edges.
-    const double mercator = std::abs(p.latitude_rad) == pi / 2
-                                ? std::copysign(pi, p.latitude_rad)
-                                : std::clamp(mathforge::mercator_ordinate(p.latitude_rad), -pi, pi);
-    const int y = std::clamp(int((1 - mercator / pi) * 0.5 * n), 0, n - 1);
+    const auto projected = mathforge::web_mercator({p.latitude_rad, p.longitude_rad});
+    // XYZ wraps the eastern seam and assigns the southern edge to the final row.
+    const int x = int(projected.u * n) % n;
+    const int y = std::clamp(int(projected.v * n), 0, n - 1);
     std::vector<TileKey> keys;
     std::set<std::pair<int, int>> seen;
     for (int r = 0; r <= int(radius); ++r)
@@ -234,11 +232,11 @@ bool Geography::covers(const GeographicFeature& f, GeographicPoint point) {
         return false;
     bool inside = false;
     for (const auto& ring : f.paths) {
-        double ax = mathforge::remainder_angle(ring.front().longitude_rad - point.longitude_rad);
+        double ax = mathforge::remainder_delta(point.longitude_rad, ring.front().longitude_rad);
         double ay = ring.front().latitude_rad - point.latitude_rad;
         for (std::size_t i = 1; i < ring.size(); ++i) {
             const double bx =
-                ax + mathforge::remainder_angle(ring[i].longitude_rad - ring[i - 1].longitude_rad);
+                ax + mathforge::remainder_delta(ring[i - 1].longitude_rad, ring[i].longitude_rad);
             const double by = ring[i].latitude_rad - point.latitude_rad;
             if (ax * by == bx * ay && ax * bx <= 0 && ay * by <= 0)
                 return true;

@@ -100,14 +100,14 @@ std::optional<VehicleFrame> VehicleMotion::sample(double now_s) {
     auto& point = display_->position;
     point.latitude_rad =
         mathforge::interpolate_linear(point.latitude_rad, target.latitude_rad, alpha);
-    const auto step = [alpha](double from, double to) {
-        // Both inputs span at most one turn. Preserve the sign of an exact half-turn.
-        const double delta = to - from;
-        return from + alpha * (delta == std::numbers::pi ? delta : mathforge::wrap_signed(delta));
-    };
-    point.longitude_rad = mathforge::remainder_angle(step(point.longitude_rad, target.longitude_rad));
-    if (display_->heading_rad && fix_.heading_rad)
-        display_->heading_rad = positive(step(*display_->heading_rad, *fix_.heading_rad));
+    point.longitude_rad =
+        mathforge::interpolate_remainder(point.longitude_rad, target.longitude_rad, alpha);
+    if (display_->heading_rad && fix_.heading_rad) {
+        // Reduce the difference directly. Reducing positive headings first can reverse a half-turn.
+        const double from = *display_->heading_rad;
+        const double delta = mathforge::remainder_angle(*fix_.heading_rad - from);
+        display_->heading_rad = positive(from + alpha * delta);
+    }
     age_s_ = age_s;
     return display_;
 }

@@ -1,5 +1,20 @@
 # libEarthForge architecture (foundation design)
 
+## Shared mathematics
+
+MathForge Geodesy supplies Web Mercator projection, spherical segment distances
+and wrapped bounds. EarthForge assigns XYZ indices, clips vector fragments,
+fits camera views and selects terrain samples. Corridor thinning retains its
+finite machine-pole ordinate because the unclipped projection rejects poles.
+Radius queries use spherical-cap envelopes. Ranked proximity scans all retained
+entries because a minor arc can extend beyond its vertices’ latitude range.
+
+MathForge Core interpolates signed longitudes. Vehicle smoothing reduces the
+heading difference before applying the response so opposite headings retain
+their turn direction. Statistics computes nearest ranks. MapLibre retains the
+first 18,000 warm samples for ranks and accumulates mean and peak over all
+warm samples.
+
 ## Responsibility layers
 
 ```text

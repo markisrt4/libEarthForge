@@ -1,4 +1,5 @@
 #include "earthforge/benchmarks/frame_times.hpp"
+#include <algorithm>
 #include <array>
 #include <gtest/gtest.h>
 #include <limits>
@@ -46,4 +47,16 @@ TEST(FrameTimesParity, PreservesIntegerNearestRanks) {
         EXPECT_DOUBLE_EQ(stats.worst_s, double(n));
         EXPECT_DOUBLE_EQ(values.front(), double(n));
     }
+}
+
+TEST(FrameTimesParity, RetainsAllSamplesBeyondViewerLimit) {
+    std::vector<double> samples(18000, 0);
+    std::fill_n(samples.begin(), 180, 1.0);
+    EXPECT_EQ(earthforge::summarize(samples).p99_s, 0);
+    samples.push_back(2);
+    const auto stats = earthforge::summarize(samples);
+    EXPECT_EQ(stats.p99_s, 1);
+    EXPECT_EQ(stats.worst_s, 2);
+    samples.back() = std::numeric_limits<double>::infinity();
+    EXPECT_THROW(earthforge::summarize(samples), std::invalid_argument);
 }

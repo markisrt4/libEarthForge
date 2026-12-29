@@ -1,7 +1,10 @@
 # MathForge SDK
 
-EarthForge links pinned MathForge v0.2.0 static Core, Geometry and Geodesy
-libraries in all builds, including core, extended and viewer presets.
+Every preset and installed consumer requires the verified MathForge v0.2.0
+SDK at revision `5e2a7b0794580fcdbd062ec62a04b2efce29b746` from
+`dependencies.env`. It must supply static Core, Geometry, Geodesy and
+Statistics libraries. The metrics, MapLibre and viewer targets link
+Statistics directly when enabled.
 The mathforge preset remains an alias for extended.
 The renderer does not embed Python or link NavigationForge.
 

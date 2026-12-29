@@ -249,3 +249,37 @@ TEST(Geography, SphericalBoundsAndProximity) {
     ASSERT_EQ(hit.size(), 1u);
     EXPECT_NEAR(hit.front().distance_m, pi * radius_m / 2, 1e-6);
 }
+
+TEST(Geography, SeamArcAndCoincidentEndpoints) {
+    constexpr double pi = std::numbers::pi;
+    constexpr double radius_m = 6371008.8;
+    auto tile = sample();
+    tile.content.front().paths = {{{pi - 0.1, 0}, {-pi + 0.1, 0}}};
+    Geography crossing({retain(tile)});
+    for (double seam : {-pi, pi}) {
+        const auto hits = crossing.nearby({{seam, 0.01}, 0.02 * radius_m});
+        ASSERT_EQ(hits.size(), 1u);
+        EXPECT_NEAR(hits.front().distance_m, 0.01 * radius_m, 1e-6);
+    }
+
+    tile.content.front().paths = {{{-pi + 0.01, 0}, {-pi + 0.01, 0}}};
+    Geography point({retain(tile)});
+    const GeographicPoint center{pi - 0.01, 0};
+    EXPECT_TRUE(point.nearby(center, 0.019 * radius_m, 10).empty());
+    EXPECT_EQ(point.nearby(center, 0.021 * radius_m, 10).size(), 1u);
+    const auto hits = point.nearby({center, 0.021 * radius_m});
+    ASSERT_EQ(hits.size(), 1u);
+    EXPECT_NEAR(hits.front().distance_m, 0.02 * radius_m, 1e-6);
+}
+
+TEST(Geography, PoleRowsWrapAtBothSeamAliases) {
+    constexpr double pi = std::numbers::pi;
+    for (double seam : {-pi, pi}) {
+        for (double latitude : {-pi / 2, pi / 2}) {
+            const auto keys = neighbourhood({seam, latitude}, 30, 0);
+            ASSERT_EQ(keys.size(), 1u);
+            EXPECT_EQ(keys.front().x, 0u);
+            EXPECT_EQ(keys.front().y, latitude > 0 ? 0u : (1u << 30) - 1);
+        }
+    }
+}

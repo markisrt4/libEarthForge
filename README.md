@@ -105,7 +105,8 @@ The library has an MIT license; upstream libraries and redistributed map data re
 ## Vehicle presentation
 
 `VehicleMotion` and `VehicleFollow` are part of the core and require the
-pinned MathForge SDK in every preset.
+pinned MathForge v0.2.0 SDK in every preset. The required static components
+are Core, Geometry, Geodesy and Statistics.
 No embedded interpreter is required. See [SDK provisioning](docs/mathforge-sdk.md).
 
 The core also provides `Overlays` for aircraft, routes and POI hit state and
