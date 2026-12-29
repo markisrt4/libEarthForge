@@ -1,5 +1,6 @@
 // ORC camera_controls.js and vehicle_follow.hpp, docs/OpenRoadCode-LICENSE.
 #include "earthforge/camera/camera_controls.hpp"
+#include <mathforge/core/angles.hpp>
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -19,9 +20,9 @@ bool CameraControls::orbit(double delta_rad) {
     if (!std::isfinite(delta_rad))
         throw std::invalid_argument("Invalid orbit angle");
     auto pose = camera_.view();
-    constexpr double turn = 2 * std::numbers::pi;
-    pose.bearing_rad = std::remainder(
-        std::remainder(pose.bearing_rad, turn) + std::remainder(delta_rad, turn), turn);
+    pose.bearing_rad = mathforge::remainder_angle(
+        mathforge::remainder_angle(pose.bearing_rad) +
+        mathforge::remainder_angle(delta_rad));
     return camera_.set_view(pose);
 }
 
@@ -90,7 +91,7 @@ bool CameraControls::fit_bounds(GeographicPoint southwest, GeographicPoint north
         std::min(std::log2(std::min(horizontal, vertical)), limits.maximum_zoom_level);
     if (!std::isfinite(zoom) || zoom < limits.minimum_zoom_level)
         return false;
-    return reset_view({{std::remainder(southwest.longitude_rad + span / 2, turn),
+    return reset_view({{mathforge::remainder_angle(southwest.longitude_rad + span / 2),
                         std::atan(std::sinh((south + north) / 2))},
                        zoom,
                        0,

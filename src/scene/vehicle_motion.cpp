@@ -105,7 +105,7 @@ std::optional<VehicleFrame> VehicleMotion::sample(double now_s) {
         const double delta = to - from;
         return from + alpha * (delta == std::numbers::pi ? delta : mathforge::wrap_signed(delta));
     };
-    point.longitude_rad = std::remainder(step(point.longitude_rad, target.longitude_rad), turn);
+    point.longitude_rad = mathforge::remainder_angle(step(point.longitude_rad, target.longitude_rad));
     if (display_->heading_rad && fix_.heading_rad)
         display_->heading_rad = positive(step(*display_->heading_rad, *fix_.heading_rad));
     age_s_ = age_s;
