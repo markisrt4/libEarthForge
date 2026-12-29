@@ -20,11 +20,7 @@ class LocalBuilding:
 
     def __post_init__(self) -> None:
         rings = (self.ring, *self.holes)
-        if (
-            not isinstance(self.holes, tuple)
-            or len(self.holes) > 64
-            or sum(map(len, rings)) > 2000
-        ):
+        if not isinstance(self.holes, tuple) or len(self.holes) > 64 or sum(map(len, rings)) > 2000:
             raise ValueError("Building geometry exceeds bounded ring limits")
         for ring in rings:
             if (
@@ -35,9 +31,7 @@ class LocalBuilding:
             ):
                 raise ValueError("Building outline must be a bounded closed ring")
             if any(
-                not isinstance(v, (int, float)) or not math.isfinite(v)
-                for p in ring
-                for v in p
+                not isinstance(v, (int, float)) or not math.isfinite(v) for p in ring for v in p
             ):
                 raise ValueError("Building coordinates must be finite")
             if any(
@@ -73,9 +67,7 @@ class LocalBuilding:
         """Read legacy outer-only documents and optional courtyard geometry."""
         try:
             return cls(
-                tuple(
-                    cast(tuple[float, float], tuple(p)) for p in building["ring_rad"]
-                ),
+                tuple(cast(tuple[float, float], tuple(p)) for p in building["ring_rad"]),
                 building["height_m"],
                 building["height_source"],
                 tuple(
@@ -109,17 +101,13 @@ class LocalBuilding:
         return result
 
 
-def _inside_ring(
-    point: tuple[float, float], ring: tuple[tuple[float, float], ...]
-) -> bool:
+def _inside_ring(point: tuple[float, float], ring: tuple[tuple[float, float], ...]) -> bool:
     """Basic courtyard containment; source area assembly remains Osmium-owned."""
     x, y = point
     inside = False
     for first, second in itertools.pairwise(ring):
         if (first[1] > y) != (second[1] > y):
-            crossing = first[0] + (second[0] - first[0]) * (y - first[1]) / (
-                second[1] - first[1]
-            )
+            crossing = first[0] + (second[0] - first[0]) * (y - first[1]) / (second[1] - first[1])
             if x < crossing:
                 inside = not inside
     return inside
@@ -131,11 +119,7 @@ class LocalBuildingState:
     attribution: str = "© OpenStreetMap contributors · ODbL 1.0"
 
     def __post_init__(self) -> None:
-        if (
-            not self.buildings
-            or len(self.buildings) > 10000
-            or not self.attribution.strip()
-        ):
+        if not self.buildings or len(self.buildings) > 10000 or not self.attribution.strip():
             raise ValueError("Building pack must contain 1–10000 attributed outlines")
 
     def document(self) -> dict[str, object]:

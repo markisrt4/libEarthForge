@@ -47,9 +47,7 @@ def test_persistent_timeout_stops_after_six_attempts(monkeypatch):
 
 
 def test_missing_file_is_not_retried(monkeypatch):
-    open_mock = Mock(
-        side_effect=HTTPError("https://example.org", 404, "missing", {}, None)
-    )
+    open_mock = Mock(side_effect=HTTPError("https://example.org", 404, "missing", {}, None))
     monkeypatch.setattr(source, "urlopen", open_mock)
     with pytest.raises(HTTPError):
         source.read_source_metadata("https://example.org", limit=20)

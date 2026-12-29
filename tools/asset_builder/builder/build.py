@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -15,9 +14,10 @@ import sys
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+from . import cache
 from .geofabrik import Region
 
-CACHE_ROOT = Path(os.environ.get("EARTHFORGE_CACHE_ROOT", "/cache"))
+CACHE_ROOT = cache.default_root()
 
 TILEMAKER_CONFIG = Path("/opt/tilemaker/resources/config-openmaptiles.json")
 TILEMAKER_PROCESS = Path("/opt/tilemaker/resources/process-openmaptiles.lua")
@@ -92,21 +92,22 @@ def _sha256_file(path: Path) -> str:
 
 
 def _download_and_verify(region: Region, *, cache_root: Path | None = None) -> Path:
+    root = cache_root if cache_root is not None else CACHE_ROOT
+    (root / "pbf").mkdir(parents=True, exist_ok=True)
+    with cache.directory_lock(root / "pbf"):
+        return _refresh_pbf(region, root)
+
+
+def _refresh_pbf(region: Region, root: Path) -> Path:
     if not region.pbf_url.startswith("https://download.geofabrik.de/"):
         raise BuildError("Expected a Geofabrik HTTPS source")
-    cached = (
-        (cache_root if cache_root is not None else CACHE_ROOT)
-        / "pbf"
-        / f"{region.safe_id}.osm.pbf"
-    )
+    cached = root / "pbf" / f"{region.safe_id}.osm.pbf"
     try:
         with urlopen(
             Request(region.pbf_url + ".md5", headers={"User-Agent": "EarthForge/1.0"}),
             timeout=30,
         ) as response:
-            expected = (
-                response.read().decode("utf-8", errors="replace").split()[0].lower()
-            )
+            expected = response.read().decode("utf-8", errors="replace").split()[0].lower()
     except (IndexError, OSError) as exc:
         raise BuildError(f"Cannot verify {region.id}") from exc
     if not re.fullmatch("[0-9a-f]{32}", expected):
@@ -199,9 +200,7 @@ def _build_vector_tiles(
 
 
 def _national_freeway_archive() -> Path:
-    archive = (
-        CACHE_ROOT / "census" / f"tl_{CENSUS_PRIMARY_ROADS_VINTAGE}_us_primaryroads.zip"
-    )
+    archive = CACHE_ROOT / "census" / f"tl_{CENSUS_PRIMARY_ROADS_VINTAGE}_us_primaryroads.zip"
     _download(CENSUS_PRIMARY_ROADS_URL, archive)
     return archive
 

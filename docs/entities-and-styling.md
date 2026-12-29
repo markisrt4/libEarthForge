@@ -139,7 +139,7 @@ earthforge_sync() {
         return 1
     fi
     git fetch origin &&
-    git switch feature/orc-component-migration &&
+    git switch feature/geographic-integration &&
     git pull --ff-only
 }
 earthforge_capture() (
@@ -152,13 +152,12 @@ earthforge_capture() (
     exit "$status"
 )
 earthforge_sync &&
-source .venv-quality/bin/activate &&
-export EARTHFORGE_CI_OPTIONAL=1 EARTHFORGE_VENV="$PWD/.venv" &&
-earthforge_capture bash -c 'forge-ci doctor && forge-ci validate'
+export EARTHFORGE_CI_OPTIONAL=1 &&
+earthforge_capture bash -c 'ci/forge doctor && ci/forge validate'
 ```
 
 On the provisioned native validation host repeat with
-`EARTHFORGE_CI_NATIVE=maplibre earthforge_capture forge-ci validate` for the
+`EARTHFORGE_CI_NATIVE=maplibre earthforge_capture ci/forge validate` for the
 native layer regression. Use the same procedure for osgearth and cesium
 with their matching verified SDKs. On the Termux device use the functions
 above with the existing viewer preset and SDK.

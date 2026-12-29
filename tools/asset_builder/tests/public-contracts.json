@@ -1,0 +1,5 @@
+{
+  "commands": ["earthforge-assets", "earthforge-sdk", "earthforge-ui"],
+  "scripts": ["setup-native", "setup-host", "setup-venv", "install-forge-ci", "package-viewer", "validate-local", "run-termux"],
+  "standard_formats": ["geojson", "mvt-mbtiles"]
+}

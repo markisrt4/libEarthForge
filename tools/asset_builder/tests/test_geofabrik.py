@@ -36,9 +36,7 @@ class GeofabrikTests(unittest.TestCase):
             )
 
     def test_safe_id(self):
-        self.assertEqual(
-            self.mapping["europe/germany/bavaria"].safe_id, "europe__germany__bavaria"
-        )
+        self.assertEqual(self.mapping["europe/germany/bavaria"].safe_id, "europe__germany__bavaria")
 
 
 if __name__ == "__main__":

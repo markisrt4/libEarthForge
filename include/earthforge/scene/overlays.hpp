@@ -93,7 +93,7 @@ class Overlays {
     std::string hovered_;
 };
 
-/** @brief Pick the ORC route color. @param route Active route. @return Packed sRGB. */
+/** @brief Pick the route color. @param route Active route. @return Packed sRGB. */
 constexpr std::uint32_t route_color(const Route& route) {
     return route.off_route ? 0xff633f : 0x35bfff;
 }

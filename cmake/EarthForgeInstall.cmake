@@ -67,11 +67,26 @@ if(TARGET earthforge_maplibre)
   list(APPEND earthforge_exports earthforge_maplibre)
 endif()
 set(package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/EarthForge")
+if(NOT TARGET earthforge_orc)
+  # Never silently mix compatibility headers from a previous installation.
+  install(CODE "
+    if(EXISTS \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_INCLUDEDIR}/earthforge/transport/orc_presentation.hpp\")
+      message(FATAL_ERROR \"Legacy ORC header in destination. Use a separate OFF prefix.\")
+    endif()" COMPONENT Development)
+endif()
+include("${CMAKE_CURRENT_LIST_DIR}/PackageProvenance.cmake")
+add_custom_target(earthforge_development)
+add_dependencies(earthforge_development ${earthforge_exports})
 install(TARGETS ${earthforge_exports} EXPORT EarthForgeTargets
-  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT Development)
 install(DIRECTORY include/earthforge DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
-  FILES_MATCHING PATTERN "*.hpp" PATTERN "*.h")
-install(EXPORT EarthForgeTargets NAMESPACE EarthForge:: DESTINATION "${package_dir}")
+  COMPONENT Development FILES_MATCHING PATTERN "*.hpp" PATTERN "*.h"
+  PATTERN "orc_presentation.hpp" EXCLUDE)
+if(TARGET earthforge_orc)
+  install(FILES include/earthforge/transport/orc_presentation.hpp
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/earthforge/transport" COMPONENT Development)
+endif()
+install(EXPORT EarthForgeTargets NAMESPACE EarthForge:: DESTINATION "${package_dir}" COMPONENT Development)
 configure_package_config_file(
   "${CMAKE_CURRENT_LIST_DIR}/EarthForgeConfig.cmake.in"
   "${CMAKE_CURRENT_BINARY_DIR}/EarthForgeConfig.cmake"
@@ -80,4 +95,4 @@ write_basic_package_version_file(
   "${CMAKE_CURRENT_BINARY_DIR}/EarthForgeConfigVersion.cmake"
   VERSION "${PROJECT_VERSION}" COMPATIBILITY ExactVersion)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/EarthForgeConfig.cmake"
-  "${CMAKE_CURRENT_BINARY_DIR}/EarthForgeConfigVersion.cmake" DESTINATION "${package_dir}")
+  "${CMAKE_CURRENT_BINARY_DIR}/EarthForgeConfigVersion.cmake" DESTINATION "${package_dir}" COMPONENT Development)

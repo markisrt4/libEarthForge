@@ -1,6 +1,6 @@
 # Maintainer validation
 
-Use the checkout containing the migration commits on feature/mathforge-integration.
+Use the checkout containing the migration commits on feature/geographic-integration.
 If synchronizing a separate clone, stop when a merge is in progress. The
 following commands assume the commits are already present locally or published
 to that branch. A fetch cannot retrieve unpublished commits.
@@ -10,7 +10,7 @@ if git rev-parse -q --verify MERGE_HEAD; then
     echo "Resolve the current merge before synchronizing."
 else
     git fetch origin &&
-    git switch feature/mathforge-integration &&
+    git switch feature/geographic-integration &&
     git pull --ff-only &&
     git log -1 --oneline
 fi
@@ -54,9 +54,9 @@ The asan and ubsan presets instrument the extended configuration separately
 with frame pointers and fatal sanitizer findings. Both run in the PR workflow.
 
 Routine local validation uses the comprehensive mathforge preset once. Run
-`scripts/setup_native.sh --mathforge` explicitly if its SDK is missing; validation
-never installs packages. Use `bash scripts/validate_local.sh` (or pass `extended`
-or `core` explicitly). `BUILD_JOBS` overrides the conservative preset default.
+`scripts/earthforge-sdk --mathforge` explicitly if its SDK is missing; validation
+never installs packages. Use `bash scripts/validate-local.sh` (or pass `extended`
+or `core` explicitly). `EARTHFORGE_BUILD_JOBS` overrides `BUILD_JOBS` and the preset default.
 Build trees are incremental; use `--fresh` only for recovery or certification.
 CMake uses ccache when available unless disabled with `-DEARTHFORGE_USE_CCACHE=OFF`
 or a compiler launcher is explicitly selected. MathForge requires a verified SDK matching the active compiler and flags.
@@ -91,25 +91,39 @@ See [native setup](native-backends.md).
 
 ## Forge CI
 
+The integration branch awaits qualification. Results recorded for either
+parent describe only that revision. Repeat installed consumer relocation
+and corruption rejection, asset cache and publication checks, launcher
+coverage, and native rendering on Linux and Termux. Exercise the graphics
+backends and hardware benchmarks separately.
+
+The host bootstrap (`scripts/setup-quality.sh`) retains 0.12.5.
+The offline native workflow uses the image built with the checksum-pinned
+0.11.1 installer in `dependencies.env`. The active `forge-ci.toml` selects
+C++. Keep `ci/forge-ci-mixed.toml` staged until the host and container
+toolchains, builder wheel contents, installed CLI, Python dependencies and
+strict diagnostics have been qualified together. Reconcile the formatting
+of the two [recipe-hashed globe scripts](native-infrastructure.md) during
+an approved SDK recipe transition. Do not bypass receipt checks.
+
+
 Use Forge CI with native C++ support, CMake 3.24+, GCC, Clang, Make, clang-format,
 clang-tidy, CTest and Doxygen. The configuration uses separate Debug builds
 under build/forge-ci. Formatting covers tracked C++ sources in include, src,
 apps and tests. Analysis uses the compilation database for this build.
-The pull-request and manual Forge workflow also exercises native motion with the
-pinned ORC reference. It uses read-only repository permissions. The optional native workflow dispatch input also provisions each SDK
+Manual parity jobs exercise native motion with the pinned ORC reference. It uses read-only repository permissions. The optional native workflow dispatch input also provisions each SDK
 in its own job and runs Forge CI with that adapter, benchmark and viewer.
 Hardware and on-screen validation remain manual.
 
 ```bash
-source .venv-quality/bin/activate
 export EARTHFORGE_CI_OPTIONAL=1
-forge-ci doctor
-forge-ci validate
+ci/forge doctor
+ci/forge validate
 ```
 
 The native validation command covers formatting, compilation, analysis, tests
 and strict documentation checks. For maintainer-approved formatting changes
-use forge-ci format and review the diff. Nomenclature auditing belongs to
+use ci/forge format and review the diff. Nomenclature auditing belongs to
 Forge CI. Doxygen HTML is generated under build/doxygen/html. Record the
 commit, tool versions, actual output and exit status for each run. The test
 counts above describe registrations only.
@@ -129,7 +143,7 @@ Keep expected keys literal and add rows for new cases.
 | JavaScript | `tests/fixtures/locations.mjs` exports fresh records. Run `node --test tests/fixtures/locations.test.mjs` with an existing Node installation. |
 | Native motion | `tests/fixtures/motion.hpp` holds independent single-sample references. The unit test also checks heading wrap. Live ORC comparison remains separate. |
 
-Run `python3 -m pytest -q tools/asset_builder/tests` offline. To include a
+Run `python3 -m pytest -q tools/asset_builder/tests tests/test_acceptance.py tests/test_viewer_launcher.py tests/python/test_launcher_location.py` offline. To include a
 local schema 1 imagery pack, set `EARTHFORGE_TEST_IMAGERY` to its directory.
 The local validation script clears cached ORC paths by default. Set
 `EARTHFORGE_ORC_SOURCE` for motion parity or select the manual workflow's

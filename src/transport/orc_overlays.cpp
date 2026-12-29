@@ -1,5 +1,5 @@
 // ORC aircraft_overlay.py and route_geojson_mapper.py, docs/OpenRoadCode-LICENSE.
-#include "../datasets/geojson_coordinates.hpp"
+#include "earthforge/datasets/geojson_coordinates.hpp"
 #include "earthforge/transport/orc_presentation.hpp"
 #include <map>
 #include <utility>
@@ -10,7 +10,7 @@ using Json = nlohmann::json;
 
 Aircraft read_aircraft(const Json& props, const Json& coords) {
     Aircraft plane{};
-    plane.position = detail::read_point(coords);
+    plane.position = geojson::read_point(coords);
     plane.icao = props.at("icao").get<std::string>();
     if (plane.icao.size() != 6)
         throw std::invalid_argument("Invalid aircraft identity");
@@ -62,7 +62,7 @@ bool apply_orc_overlay(std::string_view payload, Overlays& overlays) {
         const auto command = Json::parse(payload.begin(), payload.end());
         const auto name = command.at("command").get<std::string>();
         const auto& root = command.at("geojson");
-        detail::check_crs(root);
+        geojson::check_crs(root);
         if (name != "set_route" && name != "set_aircraft" && name != "set_poi_results")
             return false;
         OverlaySnapshot next;
@@ -75,17 +75,17 @@ bool apply_orc_overlay(std::string_view payload, Overlays& overlays) {
             const auto& points = geometry.at("coordinates");
             const auto& props = feature.at("properties");
             if (name == "set_route" && type == "LineString" && next.route.points.empty()) {
-                next.route.points = detail::read_path(points);
+                next.route.points = geojson::read_path(points);
                 next.route.off_route = props.value("off_route", false);
                 next.route.complete = props.value("route_complete", false);
             } else if (name == "set_poi_results" && type == "Point") {
                 next.pois.push_back({props.at("id").get<std::string>(),
                                      props.value("label", props.value("name", "Place")),
-                                     props.value("category", ""), detail::read_point(points)});
+                                     props.value("category", ""), geojson::read_point(points)});
             } else if (name == "set_aircraft" && type == "Point") {
                 next.aircraft.push_back(read_aircraft(props, points));
             } else if (name == "set_aircraft" && type == "LineString") {
-                if (!trails.emplace(props.at("icao").get<std::string>(), detail::read_path(points))
+                if (!trails.emplace(props.at("icao").get<std::string>(), geojson::read_path(points))
                          .second)
                     throw std::invalid_argument("Duplicate aircraft trail");
             } else {

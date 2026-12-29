@@ -16,16 +16,19 @@ python3 -I scripts/native_job.py package --backend maplibre
 Extract the resulting viewer archive into a dedicated directory on a compatible
 Ubuntu host and run `./earthforge-viewer --backend maplibre`. Substitute osgearth
 or cesium when selecting the package and launching it. The launcher uses the
-bundled offline boundaries. For a complete ORC builder deployment, pass
+bundled offline boundaries. The native job calls `scripts/package-viewer.sh`
+and stages the configured MathForge license, manifest and checksum alongside
+backend provenance. Python bindings and the asset builder ship separately.
+For a complete compatible map pack, pass
 `--map-pack /path/to/build-output`. This overrides --boundaries. MapLibre also
 loads the local basemap, glyphs and labels. Globe adapters use the pack's
 administrative lines. Choose a recording inside the pack coverage.
 
-On an already provisioned development host with the pinned ABI, navigation
-venv, SDL2 and SDK prerequisites, the combined viewer remains available.
+On an already provisioned development host with the pinned ABI, verified
+MathForge SDK, SDL2 and graphics SDK prerequisites, the combined viewer remains available.
 
 ```bash
-scripts/setup_native.sh --all &&
+scripts/earthforge-sdk --all &&
 cmake --preset viewer-all &&
 cmake --build --preset viewer-all --parallel 2
 ```
@@ -77,14 +80,17 @@ three filenames, schemas and source credits.
 
 ## Installed assets and launchers
 
-Run from the repository root with an existing SDK, built viewer and graphical session.
+The examples use the repository root with an existing SDK, built viewer and graphical session.
+Both `scripts/earthforge-ui` and `scripts/runEarthForgeUi.py` link to
+`scripts/run_earthforge_ui.py`. The launcher starts the child in the repository
+and resolves caller-supplied file and directory arguments before launch.
 On Debian with a native osgEarth SDK, export `EARTHFORGE_NATIVE=1` for
 configuration, build and launch. Use the same `EARTHFORGE_CPU_PROFILE`
 as the installed SDK (default `portable`).
 
 ```sh
-python3 scripts/runEarthForgeUi.py --explore --width 1280 --height 720
-python3 scripts/runEarthForgeUi.py --maplibre
+scripts/earthforge-ui --explore --width 1280 --height 720
+scripts/earthforge-ui --maplibre
 ```
 
 The osgEarth viewer (except explicit earth scenes) and installed MapLibre
@@ -107,7 +113,15 @@ or `EARTHFORGE_MAP_PACK` for a dedicated pack. Explicit CLI paths take
 precedence. The bare MapLibre binary accepts an explicit root or pack and
 keeps its built-in style without either. Pass `--installed-map-pack` to
 enable implicit directory discovery. The legacy `scripts/viewer-termux.sh`
-entry point delegates to the managed MapLibre launcher.
+and `scripts/run-termux.sh` both delegate to the managed MapLibre launcher.
+Set `EARTHFORGE_SCENARIO` to override the Detroit recording. Explicit
+`--scenario`, `--explore` or `--relative-scenario` takes precedence.
+For unattended sessions set `EARTHFORGE_FOREGROUND_X11=0`.
+
+With `--auto-location`, supply both coordinates to bypass acquisition.
+Otherwise a qualified device fix is required. Missing or out-of-range fixes
+stop launch. Automatic location selects relative playback unless a recording
+or another playback mode has been selected.
 
 For native roads, `--road-archive FILE` precedes `EARTHFORGE_ROAD_ARCHIVE`,
 then `maps/vector/openroadcode.mbtiles` under the selected root. An override
@@ -130,7 +144,7 @@ viewer and the launcher waits for it to stop.
 Use an existing Termux:X11 session and installed Clang, CMake, Ninja, SDL2, Mesa and pkg-config development libraries. No packages are installed automatically. The SDK uses a separate Android ABI identity and persistent workspace; the existing MapLibre checkout supplies Git objects only. The pinned thread-name patch is applied to the managed checkout.
 
 ```sh
-scripts/setup_native.sh --maplibre
+scripts/earthforge-sdk --maplibre
 cmake --preset viewer-termux
 cmake --build --preset viewer-termux --parallel "$(nproc)"
 DISPLAY=:1 EGL_PLATFORM=surfaceless ./build/viewer-termux/earthforge-viewer --backend maplibre

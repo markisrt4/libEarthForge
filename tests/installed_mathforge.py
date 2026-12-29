@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: MIT
 """Exercise installed static exports and verify relocation without touching the SDK."""
-from pathlib import Path
+import hashlib
+import json
 import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 
 def main():
@@ -13,6 +15,10 @@ def main():
         root = Path(temporary)
         prefix = root / "install"
         subprocess.run([cmake, "--install", build, "--prefix", prefix], check=True)
+        provenance = json.loads((prefix / package / "EarthForgeProvenance.json").read_text())
+        expected = hashlib.sha256((Path(sdk) / "manifest.json").read_bytes()).hexdigest()
+        if provenance["sdk_manifest_sha256"]["mathforge"] != expected:
+            raise RuntimeError("Installed MathForge provenance differs from the configured SDK")
         moved = root / "relocated sdk"
         shutil.copytree(sdk, moved)
         (root / "CMakeLists.txt").write_text("""
@@ -23,6 +29,14 @@ add_executable(motion motion.cpp)
 target_link_libraries(motion PRIVATE EarthForge::EarthForge)
 add_executable(geography geography.cpp)
 target_link_libraries(geography PRIVATE EarthForge::Geography)
+if(TARGET EarthForge::GeoJSON)
+  add_executable(coordinates coordinates.cpp)
+  target_link_libraries(coordinates PRIVATE EarthForge::GeoJSON)
+endif()
+""")
+        (root / "coordinates.cpp").write_text("""
+#include <earthforge/datasets/geojson_coordinates.hpp>
+int main() { return earthforge::geojson::read_point({0, 0}).latitude_rad != 0; }
 """)
         (root / "motion.cpp").write_text("""
 #include <earthforge/scene/vehicle_motion.hpp>

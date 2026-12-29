@@ -7,7 +7,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from . import build, catalog, map_3d, poi_index, raster, validate
+from . import build, catalog, formats, map_3d, poi_index, raster, validate
 from .local_imagery_state import LocalImageryState
 
 
@@ -57,17 +57,11 @@ def plan(path):
         ("imagery", "usgs-naip-export"),
     }:
         raise ValueError("Local sources required")
-    overview = (
-        kind == "imagery" and not sources and spec["provider"] == "usgs-naip-export"
-    )
+    overview = kind == "imagery" and not sources and spec["provider"] == "usgs-naip-export"
     if overview:
         size = spec["image_size"]
-        if len(size) != 2 or any(
-            type(n) is not int or not 4 <= n <= 8192 or n % 4 for n in size
-        ):
-            raise ValueError(
-                "Expected two image dimensions divisible by four, up to 8192"
-            )
+        if len(size) != 2 or any(type(n) is not int or not 4 <= n <= 8192 or n % 4 for n in size):
+            raise ValueError("Expected two image dimensions divisible by four, up to 8192")
     elif kind == "imagery":
         raster.check_imagery(spec)
     if kind == "terrain":
@@ -87,9 +81,7 @@ def plan(path):
                 or len(spec["levels"]) != 1
                 or "spacing_m" in spec
             ):
-                raise ValueError(
-                    "Paged terrain requires one explicit LOD and at most 4096 grids"
-                )
+                raise ValueError("Paged terrain requires one explicit LOD and at most 4096 grids")
         if (sources or spec["provider"] == "usgs-dem") and (
             not spec.get("vertical_datum") or spec.get("units") != "m"
         ):
@@ -102,24 +94,13 @@ def plan(path):
         raise ValueError("Expected one TIGER archive")
     if kind == "boundaries" and len({p.name for p in sources}) != len(sources):
         raise ValueError("Duplicate boundary filename")
-    formats = {
-        "terrain": "orc-terrain-3",
-        "imagery": "orc-imagery-pyramid-1",
-        "buildings": "orc-buildings-3",
-        "vector": "mvt-mbtiles",
-        "roads": "mvt-mbtiles",
-        "search": "orc-search-sqlite",
-        "boundaries": "geojson",
-    }
-    metadata = {
-        "format": formats[kind],
-        "crs": "EPSG:3857" if kind in ("imagery", "vector", "roads") else "EPSG:4326",
-    }
+    representation = formats.OUTPUTS[kind]
     if kind == "terrain" and "partitions" in spec:
-        metadata["format"] = "terrain-index-1"
+        representation = formats.TERRAIN_INDEX
     if overview:
-        metadata = {"format": "orc-imagery-1", "crs": "EPSG:4326"}
-    elif kind in ("vector", "roads", "imagery"):
+        representation = formats.OVERVIEW
+    metadata = {"format": representation, "crs": formats.output_crs(representation)}
+    if not overview and kind in ("vector", "roads", "imagery"):
         metadata["tile_scheme"] = "TMS"
     if kind == "terrain":
         metadata.update(units="m", order="north-first")
@@ -143,7 +124,7 @@ def plan(path):
     return inputs, sources
 
 
-def process(root, spec, sources, jobs):
+def process(root, spec, sources, jobs, *, overview_cache=None):
     maps = root / "maps"
     name = spec["dataset"]
     pack = maps / "3d/packs" / name
@@ -160,7 +141,7 @@ def process(root, spec, sources, jobs):
             pack,
             bounds=spec["bounds_deg"],
             title=name,
-            cache_directory=root.parent / (".naip-" + catalog.identity(spec)),
+            cache_directory=overview_cache or root.parent / (".naip-" + catalog.identity(spec)),
             image_size=tuple(spec["image_size"]),
         )
     elif kind == "imagery":
@@ -187,9 +168,7 @@ def process(root, spec, sources, jobs):
             (maps / "vector").mkdir(parents=True, exist_ok=True)
             if kind == "roads":
                 build._build_national_freeways(root, scratch, sources[0])
-                (maps / "vector/us-freeways.mbtiles").rename(
-                    maps / "vector/major-roads.mbtiles"
-                )
+                (maps / "vector/us-freeways.mbtiles").rename(maps / "vector/major-roads.mbtiles")
                 return
             pbf, bbox = build._merge_for_build(sources, scratch)
             if kind == "vector":
@@ -203,28 +182,37 @@ def process(root, spec, sources, jobs):
                 poi_index.build_search_index(pbf, output)
 
 
-def generate(path, output, jobs=1, force=False, dry_run=False):
+def needs_receipts(inputs):
+    """Static regional crops become content-addressable after acquisition."""
+    return (
+        not inputs["sources"]
+        and not inputs.get("receipts")
+        and inputs["config"]["provider"] in ("usgs-dem", "usda-naip")
+    )
+
+
+def generate(path, output, jobs=1, force=False, dry_run=False, *, cache_root=None):
     inputs, sources = plan(path)
     key = catalog.identity(inputs)
     if not 1 <= jobs <= min(16, os.cpu_count() or 1):
         raise ValueError("Invalid worker count")
     spec = inputs["config"]
-    staged = not sources and spec["provider"] in ("usgs-dem", "usda-naip")
+    staged = needs_receipts(inputs)
     if dry_run:
         return {"id": None if staged else key, "inputs": inputs}
     if output.exists():
-        previous = catalog.read(output / "earthforge.json")
-        if force or any(previous["inputs"].get(k) != v for k, v in inputs.items()):
-            raise ValueError(
-                "Choose a new output path to preserve the installed dataset"
-            )
+        previous = formats.comparable(catalog.read(output / "earthforge.json")["inputs"])
+        if force or any(previous.get(k) != v for k, v in inputs.items()):
+            raise ValueError("Choose a new output path to preserve the installed dataset")
         return catalog.inventory(output, True)
+    if cache_root is not None and not force:
+        from .cached_generation import publish
+
+        return publish(cache_root, path, output, inputs, sources, jobs)
     if staged:
         from .static_region_sources import acquire
 
-        sources, inputs["receipts"] = acquire(
-            spec, output.parent / ".earthforge-crops", jobs
-        )
+        sources, inputs["receipts"] = acquire(spec, output.parent / ".earthforge-crops", jobs)
         key = catalog.identity(inputs)
     output.parent.mkdir(parents=True, exist_ok=True)
     stage = output.with_name(f".{output.name}.{key}.partial")
@@ -233,13 +221,23 @@ def generate(path, output, jobs=1, force=False, dry_run=False):
     stage.mkdir(exist_ok=True)
     if stage.is_symlink() or any(p.is_symlink() for p in stage.rglob("*")):
         raise ValueError("Unexpected staging link")
+    copy_style(path, stage, inputs)
+    process(stage, inputs["config"], sources, jobs)
+    result = seal(stage, inputs, key)
+    stage.rename(output)
+    return result
+
+
+def copy_style(path, stage, inputs):
     for name, digest in inputs.get("style_files", {}).items():
         target = stage / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path.parent / name, target)
         if validate.sha256(target) != digest:
             raise ValueError("Style input changed during generation")
-    process(stage, inputs["config"], sources, jobs)
+
+
+def seal(stage, inputs, key):
     catalog.write(
         stage / "earthforge.json",
         {
@@ -249,6 +247,4 @@ def generate(path, output, jobs=1, force=False, dry_run=False):
             "artifacts": catalog.artifacts(stage),
         },
     )
-    result = catalog.inventory(stage, True)
-    stage.rename(output)
-    return result
+    return catalog.inventory(stage, True)

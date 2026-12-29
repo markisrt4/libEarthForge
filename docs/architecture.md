@@ -33,13 +33,14 @@ OpenRoadCode and other consumers
 
 The common core must not link against MapLibre, osgEarth, Cesium Native, GLFW, ZeroMQ, or application-specific frameworks. Optional backends may own graphics contexts and native resources according to their engine's requirements.
 
-The optional `earthforge_geojson` adapter owns input documents and privately uses nlohmann/json. It normalizes WGS84 positions before shared topology processing. The adapter and `BoundaryLayer` call the same snapshot validator. Renderers will consume validated paths and resolve `boundary_style(kind, emphasized)` without parsing datasets. The offline renderer contract test uses a fake backend to exercise these paths.
+The optional `earthforge_geojson` adapter owns input documents and exports its nlohmann/json dependency for public coordinate decoding. It normalizes WGS84 positions before shared topology processing. The adapter and `BoundaryLayer` call the same snapshot validator. Renderers will consume validated paths and resolve `boundary_style(kind, emphasized)` without parsing datasets. The offline renderer contract test uses a fake backend to exercise these paths.
 
 The existing ORC MapLibre executable is production-adjacent functionality: extract it incrementally while retaining its current host lifetime, message replay, event semantics, deployed styles and tile formats. ZeroMQ belongs in an optional transport adapter. Do not remove ORC's implementation before acceptance.
 
 ## Dependency direction
 
-- `libNavigationForge`: authoritative reusable geodesic, navigation and flight calculations. Avoid duplication and dependency cycles.
+- `libMathForge` v0.2.0 supplies mandatory verified native mathematics.
+- `libNavigationForge` owns routing and navigation policy outside the renderer.
 - `libEarthForge`: scene representation, presentation motion, cameras, overlays and rendering.
 - `OpenRoadCode`: application state and composition; vehicle, route and flight control; UI presentation-unit conversion.
 - `libSDRForge`, `libWeatherForge`: external domain data sources.
@@ -108,8 +109,8 @@ its follow mode disabled when CameraControls owns tracking.
 CameraControls adapts ORC camera_controls.js to a ground-target map camera.
 Orbit retains the surface target. Absolute tilt clamps to the host limit.
 The host converts gestures to ground metres before pan. The controller rotates
-screen-relative displacement by the bearing and uses the supplied NavigationForge
-destination operation. A successful pan suspends tracking. Aircraft tracking
+screen-relative displacement by the bearing and uses the supplied
+destination operation from `MotionMath`. A successful pan suspends tracking. Aircraft tracking
 locks onto a WGS84 ground position by ICAO and holds the last view while the
 target is absent. This is a map view, without a free-flight altitude model.
 
@@ -124,9 +125,9 @@ host and camera limits. Orbit and pan preserve the remaining pose fields.
 The flight adapter follows OpenRoadCode controllers/adsb/aircraft_camera_controller.py
 and frontends/web/cesium/aircraft_camera.js at fc93ea03a60c7770a8c8eb09a824b3df26c3c83e.
 Use track_flight once per frame with elapsed seconds since mode entry and
-navigation_flight_view. NavigationForge computes chase, orbit and cockpit poses.
+`native_flight_view`. EarthForge computes chase, orbit and cockpit poses with MathForge.
 Orbit retains ORC's 430 m horizontal offset, 315 m rise and 32 s period. Chase
-uses NavigationForge's 180 m default range. True course falls back to heading.
+uses a 180 m default range. True course falls back to heading.
 Cockpit requires heading, roll and pitch. Missing attitude is reported explicitly.
 Only ellipsoid heights can drive an eye pose. Terrain, mean sea level and
 pressure conversions require an authoritative provider upstream. Flight is
@@ -185,8 +186,14 @@ selects the same OSG prefix for EarthForge and the osgEarth consumer probe. Appl
 configuration checks content and compiler compatibility before loading vendor
 configuration. A platform or recipe change selects another artifact directory.
 
-ORC tools/map_builder owns PBF processing, tile generation, glyph installation,
-reference assets and the deployment manifest. The EarthForge map-pack adapter
+The [standalone asset builder](geographic-assets.md) plans operations, verifies
+source and derivative identities, and publishes versioned assets under a lock.
+Applications choose datasets and own activation. Backend-neutral scene specifications
+allow imagery-free scenes and discovery of verified installed datasets. Scene
+intent does not imply support for every layer in every backend.
+
+Existing ORC tools/map_builder deployments remain read-only inputs.
+The EarthForge map-pack adapter
 reads the deployed schema, relocates the approved offline sources and keeps the
 builder's basemap layers. EarthForge supplies the common overlay geometry and
 credits. No navigation service, ORC checkout or container daemon participates
@@ -239,7 +246,7 @@ the adapter nor the JavaScript tests participate in native builds.
 
 [GoogleTest and GoogleMock](googletest.md) are private to test executables. The production package exports no test framework targets.
 
-### Viewer asset discovery
+## Viewer asset discovery
 
 The viewer owns [path selection](viewer.md#installed-assets-and-launchers).
 Road validation asks the same binary for `--backend osgearth --print-road-archive`
@@ -265,3 +272,13 @@ the backend's projected zero-height point along its projected vertical for
 terrain clearance. The same spatial reference controls orientation and
 handedness. Stroke tessellation reuses the signed longitude delta and keeps
 its existing chord intervals, linear latitude steps and original endpoints.
+
+## Geographic presentation and transport
+
+VehicleFrame combines WGS84 position and optional heading. VehicleMotion samples
+that pose using injected MotionMath. VehicleFollow owns camera tracking and
+gesture suspension. Aircraft and trails remain typed overlay data with styling
+and camera controls independent of transport. Hosts own telemetry and lifecycle.
+Use earthforge/datasets/geojson_coordinates.hpp with nlohmann_json for CRS,
+point and path decoding. The application maps feature properties to Overlays.
+EarthForge::ORC remains deprecated pending application qualification.

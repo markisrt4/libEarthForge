@@ -69,9 +69,7 @@ def fetch_archive(url, descriptor, cache):
             if response.status == 206:
                 expected = f"bytes {offset}-{size - 1}/{size}"
                 if response.headers.get("Content-Range") != expected:
-                    raise ValueError(
-                        "Artifact server returned an unexpected byte range"
-                    )
+                    raise ValueError("Artifact server returned an unexpected byte range")
             elif response.status == 200:
                 offset = 0  # Server does not support resume: restart safely.
             else:
@@ -111,17 +109,12 @@ def unpack(
     max_unpacked_bytes=MAX_ARCHIVE_BYTES,
 ):
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(
-        dir=destination.parent, prefix=".artifact-unpack-"
-    ) as temporary:
+    with TemporaryDirectory(dir=destination.parent, prefix=".artifact-unpack-") as temporary:
         root = Path(temporary) / "pack"
         root.mkdir()
         with zipfile.ZipFile(archive) as source:
             members = source.infolist()
-            if (
-                len(members) > 2048
-                or sum(item.file_size for item in members) > max_unpacked_bytes
-            ):
+            if len(members) > 2048 or sum(item.file_size for item in members) > max_unpacked_bytes:
                 raise ValueError("Geographic archive exceeds extraction limits")
             names = set()
             for item in members:

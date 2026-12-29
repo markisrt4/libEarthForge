@@ -26,8 +26,11 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - run: python3 -IB tests/sdk_lifecycle.py
+      - run: python3 -IB tests/mathforge_container_lifecycle.py
+      - run: python3 -I scripts/native_job.py quality
       - name: Read ORC motion reference
-        if: inputs.parity
+        if: inputs.parity && (success() || failure())
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: markisrt4/OpenRoadCode
@@ -35,9 +38,6 @@ jobs:
           path: build/orc-reference
           sparse-checkout: apps/map_renderer/src
           persist-credentials: false
-      - run: python3 -IB tests/sdk_lifecycle.py
-      - run: python3 -IB tests/mathforge_container_lifecycle.py
-      - run: python3 -I scripts/native_job.py quality
       - name: Exercise dedicated ORC motion parity
         if: inputs.parity && (success() || failure())
         run: python3 -I scripts/native_job.py parity
@@ -55,7 +55,8 @@ jobs:
       - name: Check offline asset builder
         run: |
           export PATH="/usr/bin:$PATH"
-          python3 -m pytest -q tools/asset_builder/tests
+          python3 -m pytest -q tools/asset_builder/tests tests/test_acceptance.py \
+            tests/test_viewer_launcher.py tests/python/test_launcher_location.py
   portable:
     runs-on: ubuntu-24.04
     strategy:
@@ -100,7 +101,7 @@ jobs:
           if-no-files-found: error
       - name: Archive verified SDK with relative links
         run: |
-          scripts/setup_native.sh --${{ matrix.backend }} --export build/sdk
+          scripts/earthforge-sdk --${{ matrix.backend }} --export build/sdk
           tar -C build/sdk -czf build/sdk.tar.gz .
           sha256sum build/sdk/manifest.json > build/manifest.sha256
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -131,17 +132,17 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="/usr/bin:$PATH"
-          scripts/setup_native.sh --doctor
+          scripts/earthforge-sdk --doctor
           python3 -IB tests/sdk_lifecycle.py
           for backend in openscenegraph osgearth; do
-            scripts/setup_native.sh --"$backend" 2>&1 | tee "$RUNNER_TEMP/$backend.log"
-            scripts/setup_native.sh --"$backend" --verify
+            scripts/earthforge-sdk --"$backend" 2>&1 | tee "$RUNNER_TEMP/$backend.log"
+            scripts/earthforge-sdk --"$backend" --verify
           done
           export EARTHFORGE_SDK_ROOT="$RUNNER_TEMP/relocated"
           mkdir -p "$EARTHFORGE_SDK_ROOT"
           mv .sdk/forge-v1-* "$EARTHFORGE_SDK_ROOT/"
           for backend in openscenegraph osgearth; do
-            scripts/setup_native.sh --"$backend" --qualify 2>&1 | tee "$RUNNER_TEMP/$backend-relocated.log"
+            scripts/earthforge-sdk --"$backend" --qualify 2>&1 | tee "$RUNNER_TEMP/$backend-relocated.log"
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

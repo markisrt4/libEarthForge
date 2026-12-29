@@ -47,19 +47,19 @@ percentiles and input-to-presentation latency, not only average FPS.
 
 The following findings are based on inspection of CMakeLists.txt,
 src/interfaces/renderer_if.cpp, src/datasets/map_pack.cpp,
-src/scene/navigation_math.cpp and src/scene/vehicle_motion.cpp.
+src/camera/flight_camera.cpp and src/scene/vehicle_motion.cpp.
 
 | Evidence | Disposition |
 | --- | --- |
 | Optional earthforge_vector target and optional GDAL reference | Retain |
 | Core includes geography repository and Threads dependency | Review target separation; preserve public compatibility |
 | Viewer links vector target whenever available | Review explicit experimental build boundary |
-| Viewer requires navigation and GeoJSON adapters | Review basic viewer dependency requirements |
+| Viewer requires GeoJSON, MathForge and a native backend | Keep bindings optional |
 | JSON target availability implicitly enables theme serialization | Review explicit feature contract |
 | Map pack loader strips native road/building layers in shared mode | Isolate experimental path |
 | Standard map pack loader adjusts road opacity and national minimum zoom | Preserve observed baseline; trace original requirements |
 | RendererIf::set_geography scans features and sorts zoom thresholds on renderer thread | Isolate from native base-map path; profile before optimizing |
-| Navigation math delegates distance, destination and flight poses to NavigationForge through Python | Retain delegation; profile interpreter overhead |
+| Native motion and flight use MathForge | Keep camera policies in EarthForge |
 | VehicleMotion owns visual smoothing and camera following | Retain presentation responsibility; verify ORC callers |
 
 These are source-level findings, not measured timing results or a complete
@@ -292,7 +292,7 @@ Stop for an unfinished merge or overlapping local changes.
 ```bash
 if ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then
     git fetch origin &&
-    git switch feature/orc-component-migration &&
+    git switch feature/geographic-integration &&
     git pull --ff-only
 fi
 ```
@@ -302,8 +302,8 @@ After successful sync and integration of the reviewed commits, use the
 when collecting output. In the existing quality environment run
 
 ```bash
-export EARTHFORGE_CI_OPTIONAL=1 EARTHFORGE_CI_VECTOR_PACK=1 EARTHFORGE_VENV="$PWD/.venv"
-forge-ci doctor && forge-ci validate
+export EARTHFORGE_CI_OPTIONAL=1 EARTHFORGE_CI_VECTOR_PACK=1
+ci/forge doctor && ci/forge validate
 ```
 
 For an incremental viewer build select one verified preset. Substitute
@@ -312,11 +312,11 @@ For an incremental viewer build select one verified preset. Substitute
 ```bash
 preset=viewer-maplibre
 cmake --preset "$preset" -DEARTHFORGE_ENABLE_VECTOR_PACK=ON -DEARTHFORGE_GDAL_REFERENCE=OFF &&
-cmake --build --preset "$preset" --parallel 2 --target earthforge-viewer vector_pack_test vector_probe &&
+cmake --build --preset "$preset" --parallel 2 --target earthforge_viewer vector_pack_test vector_probe &&
 ctest --preset "$preset" --output-on-failure -R '^vector_pack[.]'
 ```
 
-For parity on a GDAL-equipped validation host reuse the navigation tree.
+For parity on a GDAL-equipped validation host reuse the mathforge tree.
 
 ```bash
 cmake --preset mathforge -DEARTHFORGE_ENABLE_VECTOR_PACK=ON -DEARTHFORGE_GDAL_REFERENCE=ON &&
@@ -332,11 +332,11 @@ before deciding which result is correct.
 Use an immutable pack and locally selected representative XYZ addresses.
 Supply a real credit and checksum. The probe repeats each direct provider
 lookup 20 times without the repository LRU. Append `--reference` to the
-navigation probe for the same inputs. Only native decoding separates
+mathforge probe for the same inputs. Only native decoding separates
 geometry and conversion times. Totals include SQLite and allocation costs.
 
 ```bash
-"build/$preset/vector_probe" "$ARCHIVE" regional "$REVISION" "$CREDIT" "$Z" "$X" "$Y"
+"build/$preset/earthforge-vector-probe" "$ARCHIVE" regional "$REVISION" "$CREDIT" "$Z" "$X" "$Y"
 "build/$preset/earthforge-viewer" --backend maplibre --map-pack "$EARTHFORGE_MAP_PACK" \
     --scenario data/detroit.scenario --width 1280 --height 720 --gpu-window \
     --shared-geography --benchmark --seconds 30 --stress-entities 500

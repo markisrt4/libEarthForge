@@ -1,5 +1,6 @@
 #include "../fixtures/boundary.hpp"
 #include "earthforge/datasets/geojson_boundary_provider.hpp"
+#include "earthforge/datasets/geojson_coordinates.hpp"
 #include "earthforge/layers/boundary_layer.hpp"
 #include <fstream>
 #include <gtest/gtest.h>
@@ -113,4 +114,12 @@ TEST(GeojsonBoundary, ImportsAndRejectsInvalidGeometry) {
     ASSERT_FALSE((layer.snapshot().regions.size() != 4 ||
                   layer.snapshot().attribution != "Census · Natural Earth"))
         << "case 20";
+}
+
+TEST(GeojsonCoordinates, DecodesLongitudeFirstAndRejectsInvalidTracks) {
+    const auto point = geojson::read_point({90, -45});
+    EXPECT_DOUBLE_EQ(point.longitude_rad, std::numbers::pi / 2);
+    EXPECT_DOUBLE_EQ(point.latitude_rad, -std::numbers::pi / 4);
+    EXPECT_THROW(geojson::read_path({{0, 0}, {0, 91}}), std::invalid_argument);
+    EXPECT_THROW(geojson::read_point({0, nullptr}), std::invalid_argument);
 }

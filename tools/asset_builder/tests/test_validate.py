@@ -133,9 +133,7 @@ class ReferenceMapValidationTest(unittest.TestCase):
                     json.dumps(
                         {
                             "type": "FeatureCollection",
-                            "features": [
-                                {"type": "Feature", "properties": {}, "geometry": None}
-                            ],
+                            "features": [{"type": "Feature", "properties": {}, "geometry": None}],
                         }
                     )
                 )
@@ -168,9 +166,7 @@ class ReferenceMapValidationTest(unittest.TestCase):
     def test_rejects_missing_reference_map_asset(self):
         with (
             tempfile.TemporaryDirectory() as directory,
-            self.assertRaisesRegex(
-                ValidationError, "Missing/empty reference map asset"
-            ),
+            self.assertRaisesRegex(ValidationError, "Missing/empty reference map asset"),
         ):
             validate_reference_maps(Path(directory), REFERENCE_MAP_FILES)
 

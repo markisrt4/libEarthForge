@@ -64,8 +64,10 @@ def select_images(images, center=None, budget_mib=256, max_layers=1):
             if not (s <= lat <= n and w <= lon <= e):
                 continue
         # Pyramids are tiled; reserve a conservative working-set allowance.
-        cost = 64 * 2**20 if kind == "imagery-pyramid" else (
-            int(pack["width"]) * int(pack["height"]) * 4
+        cost = (
+            64 * 2**20
+            if kind == "imagery-pyramid"
+            else (int(pack["width"]) * int(pack["height"]) * 4)
         )
         if cost <= 0:
             raise ValueError("Invalid imagery dimensions")
@@ -83,8 +85,9 @@ def select_images(images, center=None, budget_mib=256, max_layers=1):
     return selected, budget_mib * 2**20 - remaining
 
 
-def scene(root: Path, destination: Path, dry_run: bool, *,
-          center=None, budget_mib=256, max_layers=1):
+def scene(
+    root: Path, destination: Path, dry_run: bool, *, center=None, budget_mib=256, max_layers=1
+):
     root = root.resolve()
     destination = destination.absolute()
     if (
@@ -103,8 +106,10 @@ def scene(root: Path, destination: Path, dry_run: bool, *,
         loader.load(path.parent)
     credits = list(dict.fromkeys(catalog.read(p)["attribution"] for p, _ in images))
     result = {
-        "scene": str(destination / "local.earth"), "attribution": credits,
-        "discovered": discovered, "selected": len(images),
+        "scene": str(destination / "local.earth"),
+        "attribution": credits,
+        "discovered": discovered,
+        "selected": len(images),
         "estimated_decoded_bytes": estimated,
         "selected_manifests": [str(p) for p, _ in images],
     }
@@ -118,9 +123,7 @@ def scene(root: Path, destination: Path, dry_run: bool, *,
         doc = ET.Element("map", name="EarthForge local imagery", type="geocentric")
         for i, (path, kind) in enumerate(images):
             pack = catalog.read(path)
-            node = ET.SubElement(
-                doc, "GDALImage", name=pack["title"] + " · " + pack["attribution"]
-            )
+            node = ET.SubElement(doc, "GDALImage", name=pack["title"] + " · " + pack["attribution"])
             if kind == "imagery-pyramid":
                 source = (path.parent / pack["database"]).resolve()
                 url = str(source)
@@ -154,9 +157,7 @@ def scene(root: Path, destination: Path, dry_run: bool, *,
                         filename.set("relativeToVRT", "0")
                 tree.write(source, encoding="utf-8")
                 url = source.name
-            data = json.loads(
-                subprocess.check_output(["gdalinfo", "-json", source], env=env)
-            )
+            data = json.loads(subprocess.check_output(["gdalinfo", "-json", source], env=env))
             if "coordinateSystem" not in data or not data.get("bands"):
                 raise ValueError("GDAL cannot locate imagery")
             ET.SubElement(node, "url").text = url

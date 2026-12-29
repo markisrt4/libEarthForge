@@ -20,7 +20,7 @@ For the direct Linux or Termux workflow see [native qualification](native-qualif
 Use Python 3.11+ on native Linux x86-64 or ARM64. Building needs Docker or
 Podman. Set CONTAINER_ENGINE=podman for rootless Podman. Use BUILD_JOBS to set
 SDK build concurrency. Package operations run in the builder. On a host,
-scripts/setup_host.sh only lists packages unless the maintainer explicitly
+scripts/setup-host.sh only lists packages unless the maintainer explicitly
 approves --install. The SDK coordinator never invokes host apt or creates a host
 environment. A separate trust-bootstrap stage uses the pinned base image's
 signed Ubuntu archive to obtain the CA bundle before accessing the HTTPS
@@ -31,11 +31,11 @@ fetch failures are fatal.
 
 ```bash
 export EARTHFORGE_SDK_ROOT="$PWD/.sdk"
-scripts/setup_native.sh --all --dry-run
-scripts/setup_native.sh --maplibre
-scripts/setup_native.sh --maplibre --status
-scripts/setup_native.sh --maplibre --verify
-scripts/setup_native.sh --maplibre --export "$PWD/build/maplibre-export"
+scripts/earthforge-sdk --all --dry-run
+scripts/earthforge-sdk --maplibre
+scripts/earthforge-sdk --maplibre --status
+scripts/earthforge-sdk --maplibre --verify
+scripts/earthforge-sdk --maplibre --export "$PWD/build/maplibre-export"
 ```
 
 Select --osgearth or --cesium individually, combine switches, or use --all.
@@ -43,7 +43,7 @@ Status and verification read the entire inventory and return nonzero for a
 missing or inconsistent selection. Add --compiler g++ to compare a local
 toolchain. The plan creates no files. Normal setup reuses verified directories
 and fails on corruption. Cleanup requires exactly one current identity, for
-example `scripts/setup_native.sh --osgearth --clean --confirm`. Preview with
+example `scripts/earthforge-sdk --osgearth --clean --confirm`. Preview with
 --dry-run in place of --confirm. Cleanup leaves other revisions, locks, datasets,
 exports and engine caches alone. Stop active consumers first.
 
@@ -65,7 +65,7 @@ directory preserving relative links, or extract the trusted CI SDK archive to
 a fresh directory. Import with the approved digest.
 
 ```bash
-scripts/setup_native.sh --maplibre --import "$SDK_DIRECTORY" --sha256 "$APPROVED_MANIFEST_SHA256"
+scripts/earthforge-sdk --maplibre --import "$SDK_DIRECTORY" --sha256 "$APPROVED_MANIFEST_SHA256"
 ```
 
 Share an absolute EARTHFORGE_SDK_ROOT between checkouts of the same recipe.
@@ -127,8 +127,14 @@ newer. On Debian these correspond to `libsqlite3-dev`, `zlib1g-dev` and
 Only reference builds require GDAL 3.1+ with the MVT driver. A backend
 can independently bring a transitive GDAL dependency.
 
-The root `dependencies.env` is hashed wholesale by `scripts/sdk.py`. To
-preserve existing SDK identities, consumer-only pins live in
+The SDK driver selects backend-specific pins and recipe inputs from the
+checkout. MathForge has its own revision, compiler, flags and ABI identity.
+The native osgEarth recipe hashes `scripts/sdk/globe.py` and
+`scripts/sdk/globe_osgearth.py`. The arm64-lse OSG recipe also hashes
+the shared builder after normalizing one exact osgEarth dispatch block.
+Preserve these files byte-for-byte until a coordinated recipe change.
+Host diagnostics and qualification scripts are outside these recipe hashes.
+Consumer-only vector pins live in
 `third_party/dependencies.env`. The vector target checks the protozero
 revision and SHA-256 of the concatenated lowercase SHA-256 header digests
 in filename order. Updating requires reviewing the upstream source,

@@ -25,7 +25,7 @@ int main(int argc, char** argv) try {
     using namespace earthforge;
     if (argc < 8 || argc > 9 || (argc == 9 && std::string_view(argv[8]) != "--reference"))
         throw std::invalid_argument(
-            "vector_probe archive dataset revision credit z x y [--reference]");
+            "earthforge-vector-probe archive dataset revision credit z x y [--reference]");
     const TileKey key{parse(argv[5]), parse(argv[6]), parse(argv[7])};
     auto timing = std::make_shared<VectorTiming>();
     auto provider = open_vector_pack(argv[1], argv[2], argv[3], argv[4], false, true,

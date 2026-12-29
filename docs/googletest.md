@@ -1,8 +1,6 @@
 # Native test inventory
 
-The 29 original C++ sources build as 30 test executables across all options.
-They define 42 GoogleTest cases including parameter instances and both motion
-variants. A single preset discovers only the cases its feature guards enable.
+A single preset discovers only the cases its feature guards enable.
 Stateful sequences stay together so later assertions see the same mutations,
 failures and resource lifetimes. Original case numbers appear in assertion
 messages where multiple regressions share a test.
@@ -12,7 +10,7 @@ messages where multiple regressions share a test.
 Host installation and native image setup cache the GoogleTest 1.14.0 archive
 (including GoogleMock, BSD-3-Clause, see the archive's LICENSE). For an existing
 Linux x86_64, Linux ARM64 or native Android/Termux toolchain, use
-`scripts/setup_native.sh --googletest` to provision only that archive.
+`scripts/earthforge-sdk --googletest` to provision only that archive.
 This needs curl and sha256sum on first use and leaves renderer SDKs alone.
 
 For offline reuse, copy `googletest-1.14.0.tar.gz` into
@@ -40,7 +38,7 @@ Source paths are relative to `tests/`.
 | --- | --- | --- |
 | `renderer_contract` | `backend_conformance/renderer_contract_test.cpp` | `RendererContract.CapabilitiesAndFrameSubmission` |
 | `runtime_style` | `backend_conformance/runtime_style_test.cpp` | `RuntimeStyle.AppliesRoadStyle` |
-| `navigation_failure` | `integration/navigation_failure_test.cpp` | `NavigationFailure.RejectsInvalidNavigation` |
+| `globe_eye` | `unit/globe_eye_test.cpp` | Analytical WGS84 eye positions and pole conventions |
 | `orc_motion_parity` | `integration/orc_motion_parity_test.cpp` | `OrcMotionParity.MatchesReferenceTrajectory` |
 | `orc_presentation` | `integration/orc_presentation_test.cpp` | `OrcPresentation.AdaptsPresentation` |
 | `boundary_geometry` | `unit/boundary_test.cpp` | `Boundary.SharedEdgesAndSnapshots` |
@@ -66,12 +64,10 @@ Source paths are relative to `tests/`.
 | `vector_pack` | `unit/vector_pack_test.cpp` | `VectorPack.ReadsAndValidatesTiles` |
 | `vehicle_marker` | `unit/vehicle_marker_test.cpp` | `VehicleMarker.PixelsAndHeading` |
 | `vehicle_motion` | `unit/vehicle_motion_test.cpp` | `VehicleMotion.TrajectoryAndHeading` |
-| `navigation_motion` | `unit/vehicle_motion_test.cpp` | `VehicleMotion.TrajectoryAndHeading` |
 | `viewer_surface` | `unit/viewer_surface_test.cpp` | `ViewerSurface.FloorAndProjection`, `LayerActionsTest.AppliesExaggeration`, `LayerActionsTest.RepeatedActionTogglesOnce` |
 
 ResidencyBudget runs with 60 and 100 bytes. InvalidScenario runs all five
-malformed inputs. The navigation motion executable enables the NavigationForge
-path in the same source. GoogleMock checks that repeating the layer action
+malformed inputs. Native motion parity uses a separately supplied ORC reference. GoogleMock checks that repeating the layer action
 calls the renderer toggle exactly once.
 
 ## Retained standalone checks

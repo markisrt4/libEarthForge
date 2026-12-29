@@ -97,9 +97,7 @@ def select_regions(
     def run(stdscr) -> list[Region] | None:
         curses.curs_set(0)
         state = State(expanded=expanded_ancestors(selected, mapping))
-        status = (
-            "RIGHT expand  LEFT collapse  SPACE select  ENTER accept  / search  q quit"
-        )
+        status = "RIGHT expand  LEFT collapse  SPACE select  ENTER accept  / search  q quit"
         while True:
             height, width = stdscr.getmaxyx()
             visible = visible_regions(regions, state.expanded, state.query)
@@ -116,16 +114,12 @@ def select_regions(
             title = f"EarthForge Map Builder | selected={len(selected)} | filter={state.query or '<none>'}"
             stdscr.addnstr(0, 0, title, width - 1, curses.A_BOLD)
             stdscr.addnstr(1, 0, status, width - 1)
-            for row, item in enumerate(
-                visible[state.offset : state.offset + page], start=3
-            ):
+            for row, item in enumerate(visible[state.offset : state.offset + page], start=3):
                 absolute = state.offset + row - 3
                 region = item.region
                 marker = "[x]" if region.id in selected else "[ ]"
                 if item.has_children:
-                    disclosure = (
-                        "▼" if state.query or region.id in state.expanded else "▶"
-                    )
+                    disclosure = "▼" if state.query or region.id in state.expanded else "▶"
                 else:
                     disclosure = " "
                 text = f"{marker} {'  ' * item.depth}{disclosure} {region.name}  ({region.id})"
@@ -184,9 +178,7 @@ def select_regions(
                 stdscr.move(2, 0)
                 stdscr.clrtoeol()
                 stdscr.addstr(2, 0, "Search: ")
-                value = stdscr.getstr(2, 8, max(1, width - 9)).decode(
-                    "utf-8", errors="replace"
-                )
+                value = stdscr.getstr(2, 8, max(1, width - 9)).decode("utf-8", errors="replace")
                 curses.noecho()
                 curses.curs_set(0)
                 state.query = value

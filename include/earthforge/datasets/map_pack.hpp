@@ -4,7 +4,7 @@
 #include <string>
 
 namespace earthforge {
-/** @brief Offline ORC presentation or standalone EarthForge vector data. */
+/** @brief Offline map presentation and vector data. */
 struct MapPack {
     std::filesystem::path boundaries; ///< Canonical directory of builder reference data.
     std::string style;                ///< Local MapLibre style (legacy overlays removed).
@@ -15,7 +15,7 @@ struct MapPack {
     std::vector<Dataset> assets{}; ///< Resolved vector artifact metadata; legacy fields retained.
 };
 /** @brief Open a trusted, immutable map-builder deployment without updating it.
- * @param root Trusted ORC root or validated EarthForge vector root.
+ * @param root Trusted legacy root or validated EarthForge vector root.
  * @param shared For legacy packs, omit native road and building paint when supplied by shared
  * geometry.
  * @return Local style and boundaries, both empty for an unstyled standalone vector source.

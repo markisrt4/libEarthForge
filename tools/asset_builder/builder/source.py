@@ -29,9 +29,7 @@ def wait_to_retry(error, attempt, stage):
             requested = int(value)
         except ValueError:
             try:
-                requested = int(
-                    (parsedate_to_datetime(value) - datetime.now(UTC)).total_seconds()
-                )
+                requested = int((parsedate_to_datetime(value) - datetime.now(UTC)).total_seconds())
             except (TypeError, ValueError, OverflowError):
                 requested = 0
         delay = min(120, max(delay, requested))
@@ -95,16 +93,10 @@ def approved_url(url):
     staged = parsed.hostname == "prd-tnm.s3.amazonaws.com" and parsed.path.startswith(
         "/StagedProducts/"
     )
-    mirror = (
-        parsed.hostname == "naipeuwest.blob.core.windows.net"
-        and parsed.path.startswith("/naip/")
+    mirror = parsed.hostname == "naipeuwest.blob.core.windows.net" and parsed.path.startswith(
+        "/naip/"
     )
-    if (
-        parsed.scheme != "https"
-        or not (staged or mirror)
-        or parsed.query
-        or parsed.fragment
-    ):
+    if parsed.scheme != "https" or not (staged or mirror) or parsed.query or parsed.fragment:
         raise ValueError(
             f"Source is not an approved staged NAIP/3DEP file: {parsed.hostname}{parsed.path}"
         )
@@ -118,9 +110,7 @@ def staged_imagery_url(record):
     if urlsplit(url).hostname != "earthexplorer.usgs.gov":
         return approved_url(url)
     stems = {Path(str(record.get(key) or "")).stem for key in ("Name", "raster_name")}
-    stems = {
-        stem for stem in stems if re.fullmatch(r"m_[0-9]{7}_[a-z0-9_]+", stem.lower())
-    }
+    stems = {stem for stem in stems if re.fullmatch(r"m_[0-9]{7}_[a-z0-9_]+", stem.lower())}
     if not stems:
         raise ValueError("NAIP catalog lacks a recognizable staged raster name")
     cells = {stem[2:7] for stem in stems}
@@ -145,9 +135,7 @@ def staged_imagery_url(record):
         if (
             key.startswith(prefix)
             and path.suffix.lower() in (".jp2", ".tif")
-            and any(
-                path.stem == stem or path.stem.startswith(stem + "_") for stem in stems
-            )
+            and any(path.stem == stem or path.stem.startswith(stem + "_") for stem in stems)
         ):
             matches.append(key)
     if not matches:
@@ -156,9 +144,7 @@ def staged_imagery_url(record):
             {"list-type": 2, "prefix": state_prefix, "delimiter": "/", "max-keys": 1000}
         )
         listing = ET.fromstring(read_source_metadata(address, limit=2 * 1024 * 1024))
-        folders = [
-            item.findtext("{*}Prefix") for item in listing.findall("{*}CommonPrefixes")
-        ]
+        folders = [item.findtext("{*}Prefix") for item in listing.findall("{*}CommonPrefixes")]
         keys = [item.findtext("{*}Key") for item in document.findall("{*}Contents")]
         raise ValueError(
             f"No matching staged NAIP file for catalog names {sorted(stems)}; directory keys={keys[:8]}; state folders={folders[:12]}"

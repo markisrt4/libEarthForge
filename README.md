@@ -11,7 +11,7 @@ Native, offline-first geospatial rendering for embedded Linux and desktop system
 [Shared geographic features](docs/shared-geography.md) cover retained roads, political boundaries, building geometry, spatial queries and optional offline MVT streaming.
 Enable `EARTHFORGE_ENABLE_VECTOR_PACK` for the native SQLite and zlib provider.
 The [qualification guide](docs/shared-geography.md#maintainer-validation) covers the read-only
-`vector_probe`, incremental viewer builds and optional GDAL comparisons.
+`earthforge-vector-probe`, incremental viewer builds and optional GDAL comparisons.
 See the [osgEarth MVT probe](docs/native-backends.md#offline-osgearth-vector-probe) for native SDK and archive checks.
 See [installed assets and launchers](docs/viewer.md#installed-assets-and-launchers) for Linux and Termux discovery and viewport settings.
 
@@ -19,7 +19,7 @@ The osgEarth asset viewer supports opt-in [regional roads](docs/native-backends.
 
 See [generic entities, themes and maintainer validation](docs/entities-and-styling.md) for the new SDK APIs, backend support and migration requirements.
 
-The C++20 static core provides scene management, orbit, tilt, screen-relative ground pan, vehicle and aircraft tracking, heading-aware marker geometry, WGS84 polylines, boundary topology, validated layers and common styling. `RendererIf` and `CameraIf` define frame submission and map camera control. An optional offline GeoJSON adapter reads the OpenRoadCode boundary schema. Optional native boundary prototypes await maintainer validation. Python bindings remain planned.
+The C++20 static core provides scene management, orbit, tilt, screen-relative ground pan, vehicle and aircraft tracking, heading-aware marker geometry, WGS84 polylines, boundary topology, validated layers and common styling. `RendererIf` and `CameraIf` define frame submission and map camera control. An optional offline GeoJSON adapter reads the OpenRoadCode boundary schema. Optional native boundary prototypes await maintainer validation. Optional native Python bindings use `EARTHFORGE_BUILD_PYTHON`.
 
 ## SDK provisioning
 
@@ -38,7 +38,7 @@ The osgEarth imagery stream selects [regional overviews](docs/architecture.md#re
 
 ## Build requirements
 
-For routine local checks, use `bash scripts/validate_local.sh` after explicitly
+For routine local checks, use `bash scripts/validate-local.sh` after explicitly
 provisioning the matching [MathForge SDK](docs/mathforge-sdk.md). This runs one incremental portable suite;
 full configuration certification belongs to hosted CI.
 
@@ -81,7 +81,7 @@ include/earthforge/    Public contracts (interfaces, geometry, scene, layers, ..
 src/                   Core and optional backend implementations
 src/backends/          maplibre/, osgearth/, cesium_native/
 apps/                  Standalone viewer and benchmark
-bindings/python/       Optional bindings (planned)
+src/bindings/python/   Optional native bindings
 tests/                 Unit, integration, backend conformance, hardware
 benchmarks/            Reproducible comparison scenarios
 scripts/               Host, environment and native SDK installers
@@ -115,13 +115,13 @@ The core also provides `Overlays` for aircraft, routes and POI hit state and
 See [native backend setup and limitations](docs/native-backends.md) for the
 optional offline boundary and overlay prototypes and host graphics requirements.
 
-The optional `EARTHFORGE_ENABLE_ORC` JSON adapter accepts camera, vehicle and GeoJSON overlay
+The deprecated optional `EARTHFORGE_ENABLE_ORC` JSON adapter accepts camera, vehicle and GeoJSON overlay
 commands without a broker. `EARTHFORGE_BUILD_BENCHMARKS` adds a Linux
 measurement executable per enabled backend. See the [measurement protocol](docs/native-backends.md#linux-measurement-protocol).
 
 ## Host dependencies
 
-Run `scripts/setup_host.sh` on Ubuntu before building. See [host setup](docs/host-setup.md) for optional profiles and SDK requirements.
+Run `scripts/setup-host.sh` on Ubuntu before building. See [host setup](docs/host-setup.md) for optional profiles and SDK requirements.
 
 ## Optional flight and scene services
 
@@ -131,3 +131,27 @@ ordered, independently visible layers, incremental track updates, projection-bas
 picking, attributed tile contracts and renderer statistics. See the
 [architecture](docs/architecture.md#flight-and-scene-extensions) and
 [host setup](docs/host-setup.md) for dependencies and unsupported operations.
+
+## Standalone tools
+
+Use `scripts/earthforge-assets --help` for planning, generation, validation,
+installation and scene export. Use `scripts/earthforge-sdk --help` for SDK
+selection and `scripts/earthforge-ui` for the managed viewer. The Termux
+launcher `scripts/run-termux.sh` accepts optional EARTHFORGE_MAP_PACK and
+EARTHFORGE_SCENARIO paths. EARTHFORGE_BUILD_JOBS supersedes BUILD_JOBS.
+Previous script paths remain available, including those pinned by SDK recipes.
+
+Public binaries use earthforge- and kebab-case. Shell entry points start with
+a verb. Workflows and configuration use kebab-case, Python modules and C++
+files and targets use snake_case, and environment overrides use EARTHFORGE_.
+The `earthforge_viewer` target produces `earthforge-viewer`. The `vector_probe`,
+`osgearth_vector_probe` and `benchmark_<backend>` targets produce
+`earthforge-vector-probe`, `earthforge-osgearth-vector-probe` and
+`earthforge-benchmark-<backend>`. Each retains a copy under its target name. Forge CI owns source naming.
+The native-only viewer archive uses `scripts/package-viewer.sh` through the
+offline native job. The standalone `earthforge-assets` wheel comes from
+`pyproject.toml`. Neither the builder nor optional Python bindings are viewer
+runtime dependencies. See the [quality policy and integration gates](docs/validation.md#forge-ci).
+
+The asset suite checks published paths and formats against
+`tools/asset_builder/tests/public-contracts.json` with the current toolchain.

@@ -68,14 +68,9 @@ def mark_part_outlines(buckets):
             if (e - w) * (n - s) / CELL**2 > 10000:
                 candidates = (part for group in indexed.values() for part in group)
             else:
-                candidates = (
-                    part for key in cells(extent) for part in indexed.get(key, ())
-                )
+                candidates = (part for key in cells(extent) for part in indexed.get(key, ()))
             for (pw, ps, pe, pn), part in candidates:
-                if not (
-                    w - 1e-12 <= pw <= pe <= e + 1e-12
-                    and s - 1e-12 <= ps <= pn <= n + 1e-12
-                ):
+                if not (w - 1e-12 <= pw <= pe <= e + 1e-12 and s - 1e-12 <= ps <= pn <= n + 1e-12):
                     continue
                 points = part["ring_rad"][:-1]
                 if all(

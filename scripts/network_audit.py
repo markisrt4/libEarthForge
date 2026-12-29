@@ -54,8 +54,11 @@ def classify(trace):
             except ValueError:
                 unknown.append(line)
     return {
-        "status": "external_observed" if external else
-                  "inconclusive" if unknown else "no_external_observed",
+        "status": "external_observed"
+        if external
+        else "inconclusive"
+        if unknown
+        else "no_external_observed",
         "local_address_count": local,
         "external_count": len(external),
         "unknown_count": len(unknown),

@@ -90,12 +90,8 @@ class TerrainMeshSampler:
         )
 
     def __init__(self, catalog):
-        self.vertical_datum = (
-            catalog.state.tiles[0].vertical_datum if catalog.state.tiles else None
-        )
-        self.reference = (
-            catalog.state.tiles[0].reference_height_m if catalog.state.tiles else 0
-        )
+        self.vertical_datum = catalog.state.tiles[0].vertical_datum if catalog.state.tiles else None
+        self.reference = catalog.state.tiles[0].reference_height_m if catalog.state.tiles else 0
         self.index = getattr(catalog, "index", None)
         baseline = []
         for metadata, path in zip(catalog.state.tiles, catalog.payloads, strict=True):
@@ -216,9 +212,7 @@ class TerrainMeshSampler:
         for row in range(33):
             latitude = math.radians(90 - (y * 32 + row) * 180 / (32 * 2**zoom))
             for col in range(33):
-                longitude = math.radians(
-                    -180 + (x * 32 + col) * 360 / (32 * 2 ** (zoom + 1))
-                )
+                longitude = math.radians(-180 + (x * 32 + col) * 360 / (32 * 2 ** (zoom + 1)))
                 heights.append(self.value(longitude, latitude, zoom))
         result = {
             "width": 33,

@@ -27,7 +27,7 @@ execute_process(COMMAND "${mathforge_python}" -I "${mathforge_driver}"
   RESULT_VARIABLE mathforge_status OUTPUT_VARIABLE mathforge_prefix
   OUTPUT_STRIP_TRAILING_WHITESPACE)
 if(NOT mathforge_status EQUAL 0)
-  message(FATAL_ERROR "Provision the matching MathForge SDK with scripts/setup_native.sh --mathforge")
+  message(FATAL_ERROR "Provision the matching MathForge SDK with scripts/earthforge-sdk --mathforge")
 endif()
 if(TARGET MathForge::Core OR TARGET MathForge::Geometry OR TARGET MathForge::Geodesy
    OR TARGET MathForge::Statistics)

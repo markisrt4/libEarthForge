@@ -11,8 +11,9 @@ class MapCamera:
     zoom_level: float
     bearing_rad: float
     pitch_rad: float
-    def __init__(self, center: GeographicPoint, zoom_level: float,
-                 bearing_rad: float, pitch_rad: float) -> None: ...
+    def __init__(
+        self, center: GeographicPoint, zoom_level: float, bearing_rad: float, pitch_rad: float
+    ) -> None: ...
 
 class Viewport:
     width_px: int
@@ -119,7 +120,6 @@ class PointerPhase(Enum):
 
 class PointerEvent:
     def __init__(self, id: int, phase: PointerPhase, x: float, y: float) -> None: ...
-
     @property
     def id(self) -> int: ...
     @property

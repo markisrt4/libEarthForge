@@ -10,7 +10,7 @@ The renderer does not embed Python or link NavigationForge.
 
 ## Provisioning
 
-On Termux, use scripts/setup_native.sh --mathforge. On Linux the same command
+On Termux, use scripts/earthforge-sdk --mathforge. On Linux the same command
 selects the extended container profile; use --container-profile for a viewer
 profile. Explicit --native selects local Linux compilation instead.
 Set MATHFORGE_SOURCE to a trusted local Git repository or source URL.

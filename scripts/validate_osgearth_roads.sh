@@ -17,16 +17,16 @@ while (( $# )); do
 done
 unset EARTHFORGE_CI_NATIVE
 profile=${EARTHFORGE_CPU_PROFILE:-portable}
-osg=$(bash scripts/setup_native.sh --openscenegraph --profile "$profile" --paths)
-earth=$(bash scripts/setup_native.sh --osgearth --profile "$profile" --paths)
+osg=$(bash scripts/earthforge-sdk --openscenegraph --profile "$profile" --paths)
+earth=$(bash scripts/earthforge-sdk --osgearth --profile "$profile" --paths)
 export OSG_LIBRARY_PATH="$osg/lib:$earth/lib${OSG_LIBRARY_PATH:+:$OSG_LIBRARY_PATH}"
 export LD_LIBRARY_PATH="$osg/lib:$earth/lib${PREFIX:+:$PREFIX/lib}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 build=build/viewer-osgearth
 cmake --preset viewer-osgearth -DEARTHFORGE_CPU_PROFILE="$profile" -DEARTHFORGE_ENABLE_VECTOR_PACK=ON \
     -DEARTHFORGE_BUILD_BENCHMARKS=OFF -DBUILD_TESTING=ON
 cmake --build "$build" --parallel 2 --target osgearth_vector_probe vector_pack_test \
-    map_pack_test geography_test asset_paths_test earthforge-viewer
-"$build/osgearth_vector_probe" --fixture
+    map_pack_test geography_test asset_paths_test earthforge_viewer
+"$build/earthforge-osgearth-vector-probe" --fixture
 ctest --test-dir "$build" --output-on-failure --no-tests=error \
     -R '^(map_pack|vector_pack|geography|asset_paths)[.]'
 viewer=(--native-roads --explore --touch-controls --fixed-size "${paths[@]}")
@@ -40,19 +40,19 @@ if [[ $archive_cli == 1 || -v EARTHFORGE_ROAD_ARCHIVE || -z ${EARTHFORGE_MAP_PAC
     revision=${digest%% *}
     dataset=${EARTHFORGE_ROAD_DATASET:-openroadcode}
     credit=${EARTHFORGE_ROAD_CREDIT:-"© OpenStreetMap contributors · ODbL"}
-    "$build/osgearth_vector_probe" "$archive" "$dataset" "$revision" "$credit" 14 4412 6061
+    "$build/earthforge-osgearth-vector-probe" "$archive" "$dataset" "$revision" "$credit" 14 4412 6061
     viewer+=(--road-archive "$archive" --road-dataset "$dataset" --road-revision "$revision"
             --road-credit "$credit")
 else
     lat=${1:-42.3314}
     lon=${2:--83.0458}
     zoom=${3:-14}
-    "$build/osgearth_vector_probe" --pack "$EARTHFORGE_MAP_PACK" "$lat" "$lon" "$zoom"
+    "$build/earthforge-osgearth-vector-probe" --pack "$EARTHFORGE_MAP_PACK" "$lat" "$lon" "$zoom"
     viewer+=(--map-pack "$EARTHFORGE_MAP_PACK")
 fi
 viewer+=(--latitude "$lat" --longitude "$lon" --zoom "$zoom")
 if [[ ${EARTHFORGE_ROAD_AUDIT:-0} != 1 ]]; then
-    exec python3 scripts/runEarthForgeUi.py "${viewer[@]}"
+    exec scripts/earthforge-ui "${viewer[@]}"
 fi
 
 export EARTHFORGE_ROAD_STATS=1
@@ -65,5 +65,5 @@ for mode in off major unbatched batched; do
         batched) export EARTHFORGE_ROAD_BATCH=1 ;;
     esac
     echo "===== EF-R02f case=$mode seconds=$seconds ====="
-    python3 scripts/runEarthForgeUi.py "${viewer[@]}" --benchmark --seconds "$seconds"
+    scripts/earthforge-ui "${viewer[@]}" --benchmark --seconds "$seconds"
 done

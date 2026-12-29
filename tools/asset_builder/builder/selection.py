@@ -17,9 +17,7 @@ def load_region_ids(path: Path) -> set[str]:
     if not isinstance(payload, dict) or payload.get("schema") != 1:
         raise ValueError("unsupported saved-selection format")
     regions = payload.get("regions")
-    if not isinstance(regions, list) or not all(
-        isinstance(item, str) for item in regions
-    ):
+    if not isinstance(regions, list) or not all(isinstance(item, str) for item in regions):
         raise ValueError("saved selection must contain a list of region IDs")
     return set(regions)
 

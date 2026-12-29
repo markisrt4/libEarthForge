@@ -1,4 +1,4 @@
-"""ORC-compatible relief and imagery packs from georeferenced rasters."""
+"""Offline relief and imagery packs from georeferenced rasters."""
 
 import math
 import sqlite3
@@ -121,11 +121,7 @@ def definitions(spec):
     if not 1 <= len(definitions) <= 64 or len(levels) > 9:
         raise ValueError("Terrain pack exceeds LOD limits")
     maximum = spec["maximum_zoom"]
-    if (
-        type(maximum) is not int
-        or not 1 <= maximum <= 18
-        or any(z > maximum for _, _, z in levels)
-    ):
+    if type(maximum) is not int or not 1 <= maximum <= 18 or any(z > maximum for _, _, z in levels):
         raise ValueError("Invalid terrain zoom limits")
     return definitions
 
@@ -194,8 +190,7 @@ def check_imagery(spec):
         return math.asinh(math.tan(math.radians(lat))) / (2 * math.pi)
 
     estimate = sum(
-        (math.ceil((e - w) * 2**z / 360) + 1)
-        * (math.ceil((mercator(n) - mercator(s)) * 2**z) + 1)
+        (math.ceil((e - w) * 2**z / 360) + 1) * (math.ceil((mercator(n) - mercator(s)) * 2**z) + 1)
         for z in range(minimum_zoom, maximum_zoom + 1)
     )
     if estimate > min(spec.get("max_tiles", 100000), 100000):
@@ -216,9 +211,7 @@ def imagery(pack, spec, sources):
             region,
             {
                 "type": "FeatureCollection",
-                "features": [
-                    {"type": "Feature", "geometry": spec["polygon"], "properties": {}}
-                ],
+                "features": [{"type": "Feature", "geometry": spec["polygon"], "properties": {}}],
             },
         )
         cutline = ["-cutline", region]
@@ -261,9 +254,7 @@ def imagery(pack, spec, sources):
             raise ValueError(f"Unexpected zoom coverage {low}–{high}")
         for key, value in (("minzoom", low), ("maxzoom", high)):
             connection.execute("DELETE FROM metadata WHERE name=?", (key,))
-            connection.execute(
-                "INSERT INTO metadata(name,value) VALUES(?,?)", (key, str(value))
-            )
+            connection.execute("INSERT INTO metadata(name,value) VALUES(?,?)", (key, str(value)))
         connection.commit()
     write(
         pack / "manifest.json",
@@ -294,9 +285,7 @@ def paged(root, spec, sources, jobs):
         path = root / "maps/3d/packs" / name
         mosaic(path, spec | {"bounds_deg": bounds}, sources, jobs)
         tiles = read(path / "manifest.json")["tiles"]
-        for i, (tile, state) in enumerate(
-            zip(tiles, load_terrain(path).tiles, strict=True)
-        ):
+        for i, (tile, state) in enumerate(zip(tiles, load_terrain(path).tiles, strict=True)):
             records.append(
                 {
                     "id": f"{name}--{i}",

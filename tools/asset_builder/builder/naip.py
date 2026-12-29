@@ -18,9 +18,7 @@ from PIL import Image
 from .local_imagery_pack import LocalImageryPack
 from .source import retry_request, retryable
 
-SERVICE = (
-    "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer"
-)
+SERVICE = "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer"
 MAX_BYTES = 20 * 1024 * 1024
 CATALOG_FIELDS = "OBJECTID,Name,Year,raster_name,agency,vendor,download_url,acquisition_date,resolution_value,resolution_units"
 CATALOG_BATCH_SIZE = 20
@@ -95,13 +93,9 @@ def source_catalog(bounds):
             middle = len(ids) // 2
             return fetch(ids[:middle]) + fetch(ids[middle:])
         features = document.get("features", [])
-        returned = [
-            feature.get("attributes", {}).get("OBJECTID") for feature in features
-        ]
+        returned = [feature.get("attributes", {}).get("OBJECTID") for feature in features]
         if len(returned) != len(ids) or set(returned) != set(ids):
-            raise RuntimeError(
-                "USGS imagery catalog batch is incomplete; retry download"
-            )
+            raise RuntimeError("USGS imagery catalog batch is incomplete; retry download")
         return features
 
     features = []
@@ -130,9 +124,7 @@ def read_image(response, *, max_bytes=MAX_BYTES):
         total = 0
     total = max(total, 0)
     if total > max_bytes:
-        raise RuntimeError(
-            f"USGS export exceeds the {max_bytes / 1024 / 1024:g} MiB image limit"
-        )
+        raise RuntimeError(f"USGS export exceeds the {max_bytes / 1024 / 1024:g} MiB image limit")
     content = bytearray()
     last_report = 0.0
 
@@ -241,17 +233,13 @@ def validate_export_image(payload, expected_size):
     """Reject malformed or empty service exports before they enter a resume cache."""
     with Image.open(BytesIO(payload)) as image:
         if image.format != "JPEG" or image.size != expected_size:
-            raise RuntimeError(
-                "USGS export JPEG dimensions differ from the requested image size"
-            )
+            raise RuntimeError("USGS export JPEG dimensions differ from the requested image size")
         extrema = image.convert("RGB").getextrema()
     if all(maximum <= 4 for _, maximum in extrema):
         raise RuntimeError("USGS export contains only black no-data pixels")
 
 
-def download(
-    destination, *, bounds, title, image_size=(2048, 1536), max_bytes=MAX_BYTES
-):
+def download(destination, *, bounds, title, image_size=(2048, 1536), max_bytes=MAX_BYTES):
     if destination.exists():
         pack = LocalImageryPack.load(destination)
         print(f"Already installed: {pack.image} ({pack.image.stat().st_size:,} bytes)")
@@ -269,8 +257,7 @@ def download(
     def naip(record):
         names = (record.get("Name") or "", record.get("raster_name") or "")
         text = " ".join(
-            str(record.get(key) or "")
-            for key in ("Name", "raster_name", "agency", "download_url")
+            str(record.get(key) or "") for key in ("Name", "raster_name", "agency", "download_url")
         ).lower()
         return (
             "naip" in text
@@ -327,9 +314,7 @@ def download(
     if parsed.scheme != "https" or parsed.hostname != "imagery.nationalmap.gov":
         raise RuntimeError("USGS export returned an unexpected download host")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(
-        prefix="naip-imagery-", dir=destination.parent
-    ) as temporary:
+    with TemporaryDirectory(prefix="naip-imagery-", dir=destination.parent) as temporary:
         root = Path(temporary)
         print("USGS imagery: downloading exported JPEG…", flush=True)
         try:

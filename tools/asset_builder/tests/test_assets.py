@@ -98,13 +98,11 @@ def test_resume(tmp_path, monkeypatch, raster_source):
     from tools.asset_builder.builder.terrain_mesh_sampler import TerrainMeshSampler
 
     sampler = TerrainMeshSampler.from_pack(pack)
-    assert sampler.vertical_datum == "orthometric" and sampler.value(
-        0.005, 0.005
-    ) == pytest.approx(25)
-    assert len(layers) == 5 and layers[1].minimum_zoom == 8
-    assert all(
-        t.vertical_datum == "orthometric" and set(t.heights_m) == {25} for t in layers
+    assert sampler.vertical_datum == "orthometric" and sampler.value(0.005, 0.005) == pytest.approx(
+        25
     )
+    assert len(layers) == 5 and layers[1].minimum_zoom == 8
+    assert all(t.vertical_datum == "orthometric" and set(t.heights_m) == {25} for t in layers)
     assert catalog.read(out / "earthforge.json")["id"] == key
     assert cli("generate", path, out) == cli("validate", out)
     (pack / "l0-r0-c0/terrain.json").write_text("{}")
@@ -117,6 +115,19 @@ def test_imagery(tmp_path, raster_source):
     path = spec(tmp_path, "imagery", minimum_zoom=8, maximum_zoom=10)
     out = tmp_path / "image"
     cli("generate", path, out)
+    manifest = out / "earthforge.json"
+    data = catalog.read(manifest)
+    output = data["inputs"]["output"]
+    assert output["format"] == "earthforge-imagery-pyramid-1"
+    output["format"] = "orc-imagery-pyramid-1"
+    catalog.write(manifest, data)
+    with pytest.raises(ValueError, match="identity"):
+        catalog.inventory(out, True)
+    data["id"] = catalog.identity(data["inputs"])
+    catalog.write(manifest, data)
+    original = manifest.read_bytes()
+    generate.generate(path, out)
+    assert manifest.read_bytes() == original
     pyramid = LocalImageryPyramidPack.load(out / "maps/3d/packs/sample")
     assert pyramid.tile(10, 512, 511)
     assert pyramid.tile(7, 64, 63) is None
@@ -136,9 +147,7 @@ def test_registration(tmp_path):
             "features": [{"type": "Feature", "geometry": None}],
         },
     )
-    catalog.write(
-        root / "build-manifest.json", {"schema": 2, "regions": [{}], "validation": {}}
-    )
+    catalog.write(root / "build-manifest.json", {"schema": 2, "regions": [{}], "validation": {}})
     before = catalog.artifacts(root)
     registry = tmp_path / "registry"
     result = cli("import", root, "--catalog", registry)
@@ -155,9 +164,7 @@ def test_provider_restriction(tmp_path):
 
 def test_identity(tmp_path):
     base = {"algorithm": 1, "inputs": [1, 2]}
-    assert catalog.identity(base) == catalog.identity(
-        dict(reversed(list(base.items())))
-    )
+    assert catalog.identity(base) == catalog.identity(dict(reversed(list(base.items()))))
     assert catalog.identity(base) != catalog.identity(base | {"algorithm": 2})
 
 
@@ -239,9 +246,7 @@ def test_naip_overview(tmp_path, monkeypatch):
         generate.generate(path, tmp_path / destination)
         assert len(requested) == 16
     assert (
-        catalog.read(tmp_path / "two/maps/3d/packs/sample/manifest.json")[
-            "usable_pixel_fraction"
-        ]
+        catalog.read(tmp_path / "two/maps/3d/packs/sample/manifest.json")["usable_pixel_fraction"]
         == 1
     )
 
@@ -302,9 +307,7 @@ def test_polygon(tmp_path, raster_source):
         tmp_path / "region.json",
         {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]},
     )
-    path = spec(
-        tmp_path, "imagery", polygon="region.json", minimum_zoom=9, maximum_zoom=10
-    )
+    path = spec(tmp_path, "imagery", polygon="region.json", minimum_zoom=9, maximum_zoom=10)
     result = cli("generate", path, tmp_path / "image")
     assert "imagery-pyramid" in result.values()
 
@@ -385,13 +388,9 @@ def test_pbf_refresh_preserves_prior_version(tmp_path, monkeypatch):
     cached = tmp_path / "pbf/test.osm.pbf"
     cached.parent.mkdir()
     cached.write_bytes(b"known")
-    region = geofabrik.Region(
-        "test", "Test", None, "https://download.geofabrik.de/test.osm.pbf"
-    )
+    region = geofabrik.Region("test", "Test", None, "https://download.geofabrik.de/test.osm.pbf")
     monkeypatch.setattr(build, "urlopen", lambda *args, **kw: BytesIO(b"0" * 32))
-    monkeypatch.setattr(
-        build, "_download", lambda url, path: path.write_bytes(b"invalid")
-    )
+    monkeypatch.setattr(build, "_download", lambda url, path: path.write_bytes(b"invalid"))
     with pytest.raises(build.BuildError, match="mismatch"):
         build._download_and_verify(region, cache_root=tmp_path)
     assert cached.read_bytes() == b"known"
@@ -455,9 +454,7 @@ def test_standalone_artifact_layout(tmp_path, monkeypatch, kind, relative):
     assert inputs["output"]["artifact_layout"] == 2
     root = tmp_path / "output"
     root.mkdir()
-    monkeypatch.setattr(
-        generate.build, "_merge_for_build", lambda *args: (source, None)
-    )
+    monkeypatch.setattr(generate.build, "_merge_for_build", lambda *args: (source, None))
     monkeypatch.setattr(
         generate.build,
         "_build_vector_tiles",
@@ -472,9 +469,7 @@ def test_standalone_artifact_layout(tmp_path, monkeypatch, kind, relative):
     monkeypatch.setattr(
         generate.build,
         "_build_national_freeways",
-        lambda root, *args: (root / "maps/vector/us-freeways.mbtiles").write_bytes(
-            b"roads"
-        ),
+        lambda root, *args: (root / "maps/vector/us-freeways.mbtiles").write_bytes(b"roads"),
     )
     generate.process(root, inputs["config"], sources, 1)
     assert set(catalog.artifacts(root)) == {relative}
@@ -492,7 +487,9 @@ def test_generated_style(tmp_path, monkeypatch):
                 "INSERT INTO tiles VALUES(0,0,0,X'');"
             )
             layers = [{"id": name} for name in ("transportation", "transportation_name")]
-            db.execute("INSERT INTO metadata VALUES('json',?)", (json.dumps({"vector_layers": layers}),))
+            db.execute(
+                "INSERT INTO metadata VALUES('json',?)", (json.dumps({"vector_layers": layers}),)
+            )
 
     source = tmp_path / "source.tif"
     source.write_bytes(b"synthetic")
@@ -502,9 +499,11 @@ def test_generated_style(tmp_path, monkeypatch):
     edge = "maps/boundaries/edge.geojson"
     for name in (style, edge):
         (tmp_path / name).parent.mkdir(parents=True)
-    feature = {"type": "Feature", "properties": {}, "geometry": {
-        "type": "LineString", "coordinates": [[0, 0], [1, 1]]
-    }}
+    feature = {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {"type": "LineString", "coordinates": [[0, 0], [1, 1]]},
+    }
     catalog.write(tmp_path / edge, {"type": "FeatureCollection", "features": [feature]})
     document = {
         "version": 8,
@@ -513,11 +512,16 @@ def test_generated_style(tmp_path, monkeypatch):
             "edge": {"type": "geojson", "data": edge},
         },
         "layers": [
-            {"id": "blocks", "source": "base", "source-layer": "building",
-             "type": "fill-extrusion", "paint": {
-                 "fill-extrusion-height": ["get", "render_height"],
-                 "fill-extrusion-base": ["get", "render_min_height"],
-             }},
+            {
+                "id": "blocks",
+                "source": "base",
+                "source-layer": "building",
+                "type": "fill-extrusion",
+                "paint": {
+                    "fill-extrusion-height": ["get", "render_height"],
+                    "fill-extrusion-base": ["get", "render_min_height"],
+                },
+            },
             {"id": "border", "source": "edge", "type": "line"},
         ],
     }

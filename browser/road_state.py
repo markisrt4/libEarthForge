@@ -4,6 +4,7 @@
 import math
 from dataclasses import dataclass
 
+
 @dataclass(frozen=True, slots=True)
 class GeoPoint:
     latitude_rad: float

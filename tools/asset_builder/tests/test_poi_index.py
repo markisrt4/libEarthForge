@@ -34,9 +34,7 @@ def test_index_retains_structured_business_identity():
                 "geometry": {"type": "Point", "coordinates": [-83.0, 42.5]},
             },
         )
-        assert connection.execute(
-            "SELECT brand_wikidata, operator FROM poi"
-        ).fetchone() == (
+        assert connection.execute("SELECT brand_wikidata, operator FROM poi").fetchone() == (
             "Q7130852",
             "Panera Bread",
         )

@@ -66,8 +66,8 @@ License and Cesium Native Apache 2.0 obligations, before distribution.
 ## Linux measurement protocol
 
 Enable EARTHFORGE_BUILD_BENCHMARKS and one or more native options. Each
-enabled backend produces a separate benchmark_maplibre, benchmark_osgearth
-or benchmark_cesium executable. Supply GPU and driver descriptions as two
+enabled backend produces a separate `earthforge-benchmark-maplibre`,
+`earthforge-benchmark-osgearth` or `earthforge-benchmark-cesium` executable. Supply GPU and driver descriptions as two
 arguments. These labels are operator-provided. Record host, graphics profile,
 driver, swap interval, power mode and revision with each run.
 
@@ -101,7 +101,7 @@ Enable EARTHFORGE_ENABLE_VECTOR_PACK for the following offline modes.
   multipart polygons, courtyard and height attributes. It creates a temporary
   SQLite archive and removes it on exit.
 - `archive dataset revision credit z x y` takes the same trusted local inputs
-  as vector_probe. Select a known populated XYZ tile from a validated pack.
+  as `earthforge-vector-probe`. Select a known populated XYZ tile from a validated pack.
   EarthForge checks archive access and nonempty provenance and reports bounds
   metadata availability. Only osgEarth decodes the tile. Both survey modes
   count supported and skipped features by layer, geometry and road class,
@@ -117,7 +117,7 @@ and defaults to spherical Mercator. Its profile extent can cover the world
 even for regional packs. Keep manifest coverage and attribution with the
 caller. The probe does not enable viewer layers.
 
-With VECTOR_PACK enabled, run `osgearth_vector_probe --pack ROOT LAT LON ZOOM`
+With VECTOR_PACK enabled, run `earthforge-osgearth-vector-probe --pack ROOT LAT LON ZOOM`
 with decimal degrees and an integer tile zoom. This opens the regional archive
 through open_map_pack, checks the survey point against declared bounds and
 reports observed layers, transportation classes and building attribute names
