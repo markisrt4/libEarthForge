@@ -28,6 +28,7 @@
 #include <charconv>
 #include <chrono>
 #include <cmath>
+#include <mathforge/core/angles.hpp>
 #include <cstdio>
 #include <fstream>
 #include <iostream>
@@ -865,8 +866,7 @@ struct Stress {
             e.timestamp_s = tick / 60.0;
             const double angle = i * 2.399963 + tick * 0.002;
             const double radius = 0.0002 + 0.000015 * (i % 30);
-            e.position = {std::remainder(center.longitude_rad + radius * std::cos(angle),
-                                         2 * std::numbers::pi),
+            e.position = {mathforge::remainder_angle(center.longitude_rad + radius * std::cos(angle)),
                           std::clamp(center.latitude_rad + radius * std::sin(angle),
                                      -std::numbers::pi / 2, std::numbers::pi / 2)};
         }
@@ -970,7 +970,7 @@ struct Playback {
             if (plane.course_rad && a.b.plane.course_rad)
                 *plane.course_rad +=
                     a.fraction *
-                    std::remainder(*a.b.plane.course_rad - *plane.course_rad, 2 * std::numbers::pi);
+                    mathforge::remainder_angle(*a.b.plane.course_rad - *plane.course_rad);
             flight_state.aircraft = {std::move(plane)};
         }
         if (v.fraction > 0 || (!stress && a.fraction > 0))

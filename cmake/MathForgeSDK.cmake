@@ -53,6 +53,12 @@ target_link_libraries(earthforge_geography PRIVATE MathForge::Geodesy)
 add_dependencies(earthforge_geography earthforge_verify_mathforge)
 target_link_libraries(earthforge PRIVATE MathForge::Core MathForge::Geometry MathForge::Geodesy)
 add_dependencies(earthforge earthforge_verify_mathforge)
+
+# Attach verified MathForge Core to a direct native consumer.
+function(earthforge_link_mathforge_core target)
+  target_link_libraries(${target} PRIVATE MathForge::Core)
+  add_dependencies(${target} earthforge_verify_mathforge)
+endfunction()
 if(BUILD_TESTING)
   add_executable(mathforge_sdk_test tests/integration/mathforge_sdk_test.cpp)
   target_link_libraries(mathforge_sdk_test PRIVATE earthforge MathForge::Core MathForge::Geometry MathForge::Geodesy)

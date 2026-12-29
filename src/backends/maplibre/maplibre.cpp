@@ -10,6 +10,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <mathforge/core/angles.hpp>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -469,8 +470,11 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
         if (!std::isfinite(pixel.x_px) || !std::isfinite(pixel.y_px))
             return {};
         const auto coordinate = map_->latLngForPixel({pixel.x_px, pixel.y_px});
+        const double longitude = coordinate.longitude() * radians;
+        if (!std::isfinite(longitude))
+            return {};
         GeographicPoint point{
-            std::remainder(coordinate.longitude() * radians, 2 * std::numbers::pi),
+            mathforge::remainder_angle(longitude),
             coordinate.latitude() * radians};
         return valid_point(point) ? std::optional<GeographicPoint>(point) : std::nullopt;
     }
@@ -494,7 +498,7 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
                                          pose.center.longitude_rad / radians))
                 .withZoom(pose.zoom_level)
                 .withPitch(pose.pitch_rad / radians)
-                .withBearing(std::remainder(pose.bearing_rad, 2 * std::numbers::pi) / radians));
+                .withBearing(mathforge::remainder_angle(pose.bearing_rad) / radians));
         return true;
     }
     /** @brief Apply pending raster requests on the owner thread. */
@@ -633,7 +637,7 @@ class MapLibreRenderer final : public RendererIf, public CameraIf {
                     std::snprintf(color, sizeof color, "#%06x", static_cast<unsigned>(p->rgb));
                     const auto angle = rotation(*p);
                     const double heading =
-                        angle ? std::remainder(*angle, 2 * std::numbers::pi) / radians : 0;
+                        angle ? mathforge::remainder_angle(*angle) / radians : 0;
                     mapbox::feature::feature<double> feature;
                     feature.geometry = overlay_geometry(p->vertices);
                     feature.properties.emplace("color", std::string(color));

@@ -1,5 +1,6 @@
 #include "scenario.hpp"
 #include <cmath>
+#include <mathforge/core/angles.hpp>
 #include <numbers>
 #include <sstream>
 #include <stdexcept>
@@ -58,7 +59,7 @@ std::vector<RecordedFrame> relative_scenario(GeographicPoint origin) {
     frames.reserve(3600);
     for (int i = 0; i < 3600; ++i) {
         const double angle = omega * i / 60;
-        const double heading = std::remainder(angle + pi / 2, 2 * pi);
+        const double heading = mathforge::remainder_angle(angle + pi / 2);
         RecordedFrame frame{};
         frame.vehicle = {math.destination(ground_center, angle, ground_radius), heading};
         auto& plane = frame.plane;

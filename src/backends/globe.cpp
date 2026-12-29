@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <mathforge/core/angles.hpp>
 #include <numbers>
 #include <osg/AutoTransform>
 #include <osg/BlendFunc>
@@ -332,7 +333,7 @@ class Globe final : public RendererIf, public CameraIf {
             append(path.front());
             for (std::size_t i = 1; i < path.size(); ++i) {
                 const auto a = path[i - 1], b = path[i];
-                const double dx = std::remainder(b.longitude_rad - a.longitude_rad, 2 * pi);
+                const double dx = mathforge::remainder_angle(b.longitude_rad - a.longitude_rad);
                 const double dy = b.latitude_rad - a.latitude_rad;
                 // Retained boundaries sit close to the ellipsoid. Shorter chords
                 // reduce curvature-induced clipping without disabling depth tests.
@@ -340,7 +341,7 @@ class Globe final : public RendererIf, public CameraIf {
                 const int steps = std::max(1, int(std::ceil(std::hypot(dx, dy) / interval)));
                 for (int j = 1; j < steps; ++j) {
                     const double t = double(j) / steps;
-                    append({std::remainder(a.longitude_rad + t * dx, 2 * pi),
+                    append({mathforge::remainder_angle(a.longitude_rad + t * dx),
                             a.latitude_rad + t * dy});
                 }
                 append(b);
