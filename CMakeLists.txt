@@ -133,6 +133,8 @@ if(EARTHFORGE_ENABLE_VECTOR_PACK)
   endif()
   add_library(earthforge_vector STATIC src/datasets/vector_pack.cpp src/datasets/corridors.cpp
     src/datasets/mvt.cpp src/datasets/mvt_geometry.cpp src/datasets/vector_semantics.cpp)
+  target_link_libraries(earthforge_vector PRIVATE MathForge::Geodesy)
+  add_dependencies(earthforge_vector earthforge_verify_mathforge)
   target_include_directories(earthforge_vector SYSTEM PRIVATE "${protozero}/include")
   target_link_libraries(earthforge_vector PUBLIC earthforge_geography PRIVATE ZLIB::ZLIB ${vector_sqlite}
     nlohmann_json::nlohmann_json)

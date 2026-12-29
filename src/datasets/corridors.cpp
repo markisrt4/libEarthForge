@@ -1,5 +1,6 @@
 #include "earthforge/datasets/vector_pack.hpp"
 #include <cmath>
+#include <mathforge/geodesy/mercator.hpp>
 #include <cstdio>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -20,12 +21,17 @@ void thin(Polyline& path, unsigned level) {
     if (path.size() < 3)
         return;
     const double step = std::numbers::pi / (512 * (1u << level));
+    // Retain the legacy finite machine-pole ordinate for exact polar vertices.
+    const auto ordinate = [](double latitude_rad) {
+        return std::abs(latitude_rad) == std::numbers::pi / 2
+                   ? std::asinh(std::tan(latitude_rad))
+                   : mathforge::mercator_ordinate(latitude_rad);
+    };
     std::size_t n = 1;
     for (std::size_t i = 1; i + 1 < path.size(); ++i) {
         auto a = path[n - 1], b = path[i];
         if (std::hypot(b.longitude_rad - a.longitude_rad,
-                       std::asinh(std::tan(b.latitude_rad)) -
-                           std::asinh(std::tan(a.latitude_rad))) >= step)
+                       ordinate(b.latitude_rad) - ordinate(a.latitude_rad)) >= step)
             path[n++] = b;
     }
     path[n++] = path.back();

@@ -3,7 +3,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
-#include <numbers>
+#include <mathforge/geodesy/mercator.hpp>
 #include <stdexcept>
 
 namespace earthforge::mvt {
@@ -137,13 +137,13 @@ void geometry(const std::vector<std::uint32_t>& words, unsigned type, unsigned e
         auto& output = tile.content.back().paths.emplace_back();
         output.reserve(path.size() + 1);
         const auto before = Clock::now();
-        constexpr double pi = std::numbers::pi;
         for (auto [x, y] : path) {
             if ((output.size() & 1023U) == 0 && budget.stop.stop_requested())
                 return;
             const double u = (key.x + x / extent) / width;
             const double v = (key.y + y / extent) / width;
-            output.push_back({pi * (2 * u - 1), std::atan(std::sinh(pi * (1 - 2 * v)))});
+            const auto point = mathforge::inverse_normalized_mercator({u, v});
+            output.push_back({point.longitude_rad, point.latitude_rad});
         }
         if (type == 3)
             output.push_back(output.front());

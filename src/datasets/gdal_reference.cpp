@@ -1,7 +1,7 @@
 #include "mvt.hpp"
 #include <algorithm>
 #include <atomic>
-#include <cmath>
+#include <mathforge/geodesy/mercator.hpp>
 #include <gdal_priv.h>
 #include <mutex>
 #include <numbers>
@@ -15,10 +15,12 @@ namespace {
  */
 Polyline convert(const OGRLineString& line) {
     Polyline path;
-    constexpr double radius_m = 6378137;
-    for (int i = 0; i < line.getNumPoints(); ++i)
-        path.push_back({std::clamp(line.getX(i) / radius_m, -std::numbers::pi, std::numbers::pi),
-                        std::atan(std::sinh(line.getY(i) / radius_m))});
+    for (int i = 0; i < line.getNumPoints(); ++i) {
+        const auto point = mathforge::inverse_mercator(
+            {line.getX(i), line.getY(i)}, mathforge::equatorial_earth);
+        path.push_back({std::clamp(point.longitude_rad, -std::numbers::pi, std::numbers::pi),
+                        point.latitude_rad});
+    }
     return path;
 }
 /** @brief Decompose supported geometry into tile fragments.

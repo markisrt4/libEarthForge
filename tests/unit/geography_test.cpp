@@ -1,6 +1,7 @@
 #include "../fixtures/locations.hpp"
 #include "earthforge/geography/repository.hpp"
 #include "earthforge/layers/geographic_style.hpp"
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <gtest/gtest.h>
@@ -177,4 +178,38 @@ TEST(Geography, CoordinatesTilesAndRepository) {
     ASSERT_FALSE((held->tiles()[0] == uncached.request({key}).get()->tiles()[0] ||
                   held->tiles()[0]->content.front().name != "Seam"))
         << "case 12";
+}
+
+TEST(Geography, MercatorTileBoundaryParity) {
+    constexpr double pi = std::numbers::pi;
+    for (unsigned level : {0u, 1u, 4u, 12u, 30u}) {
+        const unsigned n = 1u << level;
+        for (unsigned x : {0u, n / 2, n - 1}) {
+            for (unsigned y : {0u, n / 2, n - 1}) {
+                const auto bounds = tile_extent({level, x, y});
+                const auto lon = [n](unsigned i) { return pi * (2.0 * i / n - 1); };
+                const auto lat = [n](unsigned i) {
+                    return std::atan(std::sinh(pi * (1 - 2.0 * i / n)));
+                };
+                EXPECT_DOUBLE_EQ(bounds.southwest.longitude_rad, lon(x));
+                EXPECT_DOUBLE_EQ(bounds.northeast.longitude_rad, lon(x + 1));
+                EXPECT_DOUBLE_EQ(bounds.southwest.latitude_rad, lat(y + 1));
+                EXPECT_DOUBLE_EQ(bounds.northeast.latitude_rad, lat(y));
+                for (double latitude_rad : {lat(y), lat(y + 1), -pi / 2, pi / 2,
+                                            std::nextafter(lat(y), -pi / 2),
+                                            std::nextafter(lat(y), pi / 2)}) {
+                    for (double longitude_rad : {lon(x), lon(x + 1), -pi, pi}) {
+                        const auto keys = neighbourhood({longitude_rad, latitude_rad}, level, 0);
+                        ASSERT_EQ(keys.size(), 1u);
+                        const auto old_x = int((longitude_rad / pi + 1) * 0.5 * n) % n;
+                        const auto m = std::clamp(std::asinh(std::tan(latitude_rad)), -pi, pi);
+                        const auto old_y = std::clamp(int((1 - m / pi) * 0.5 * n),
+                                                      0, int(n) - 1);
+                        EXPECT_EQ(keys.front().x, unsigned(old_x));
+                        EXPECT_EQ(keys.front().y, unsigned(old_y));
+                    }
+                }
+            }
+        }
+    }
 }
