@@ -1,11 +1,12 @@
 #include "earthforge/interfaces/camera_if.hpp"
 #include <cmath>
+#include <mathforge/geodesy/earth_model.hpp>
 #include <numbers>
 #include <stdexcept>
 
 namespace earthforge {
 double ground_metres_per_pixel(const MapCamera& view) noexcept {
-    constexpr double radius_m = 6378137.0;
+    constexpr double radius_m = mathforge::equatorial_earth.radius_m;
     return 2 * std::numbers::pi * radius_m * std::cos(view.center.latitude_rad) /
            (512 * std::exp2(view.zoom_level));
 }

@@ -1,6 +1,7 @@
 // ORC camera_controls.js and vehicle_follow.hpp, docs/OpenRoadCode-LICENSE.
 #include "earthforge/camera/camera_controls.hpp"
 #include <mathforge/core/angles.hpp>
+#include <mathforge/geodesy/mercator.hpp>
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -73,12 +74,11 @@ bool CameraControls::fit_bounds(GeographicPoint southwest, GeographicPoint north
     constexpr double pi = std::numbers::pi;
     constexpr double turn = 2 * pi;
     const double latitude_limit =
-        std::min(camera_.limits().maximum_latitude_rad, std::atan(std::sinh(pi)));
+        std::min(camera_.limits().maximum_latitude_rad, mathforge::clip_web_mercator_latitude(pi / 2));
     if (southwest.latitude_rad < -latitude_limit || northeast.latitude_rad > latitude_limit)
         return false;
-    const auto mercator = [](double lat) { return std::asinh(std::tan(lat)); };
-    const double south = mercator(southwest.latitude_rad);
-    const double north = mercator(northeast.latitude_rad);
+    const double south = mathforge::mercator_ordinate(southwest.latitude_rad);
+    const double north = mathforge::mercator_ordinate(northeast.latitude_rad);
     double span = northeast.longitude_rad - southwest.longitude_rad;
     if (span < 0)
         span += turn;
@@ -92,7 +92,7 @@ bool CameraControls::fit_bounds(GeographicPoint southwest, GeographicPoint north
     if (!std::isfinite(zoom) || zoom < limits.minimum_zoom_level)
         return false;
     return reset_view({{mathforge::remainder_angle(southwest.longitude_rad + span / 2),
-                        std::atan(std::sinh((south + north) / 2))},
+                        mathforge::inverse_mercator_ordinate((south + north) / 2)},
                        zoom,
                        0,
                        0});
