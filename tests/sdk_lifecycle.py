@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -16,7 +17,77 @@ spec = importlib.util.spec_from_file_location("sdk", ROOT / "scripts/sdk.py")
 sdk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sdk)
 import host
+from compatibility import BuildContract
 from host import native_termux
+
+
+class Compatibility(unittest.TestCase):
+    def setUp(self):
+        self.contract = BuildContract(
+            backend="openscenegraph",
+            platform="linux",
+            arch="arm64",
+            producer="native",
+            cpu_profile="portable",
+            compiler={"cc": "clang 18", "cxx": "clang++ 18"},
+            abi={"glibc": "2.39"},
+            flags={"cxx": ["-O2", "-O3"]},
+            revisions={"openscenegraph": "a"},
+            dependencies={"zlib": "1"},
+            patches={"openscenegraph.patch": "a" * 64},
+            recipe_revisions={"globe": 1},
+        )
+
+    def test_canonical_contract(self):
+        contract = self.contract
+        snapshot = contract.payload()
+        self.assertEqual(snapshot["contract_version"], 1)
+        self.assertNotIn("schema", snapshot)
+        snapshot["compiler"].clear()
+        reordered = replace(contract, compiler=dict(reversed(contract.compiler.items())))
+        self.assertEqual(contract.fingerprint(), reordered.fingerprint())
+        self.assertEqual(
+            contract.fingerprint(),
+            "86ad4d96834989246fd98545ee96d95b04bdeb29916a0571a8b575c04fe809f7",
+        )
+
+    def test_build_inputs(self):
+        baseline = self.contract.fingerprint()
+        changes = dict(
+            backend="osgearth",
+            platform="android",
+            arch="amd64",
+            producer="container",
+            cpu_profile="arm64-lse",
+            compiler={"cc": "clang 19", "cxx": "clang++ 18"},
+            abi={"glibc": "2.40"},
+            flags={"cxx": ["-O3", "-O2"]},
+            revisions={"openscenegraph": "b"},
+            dependencies={"zlib": "2"},
+            patches={"openscenegraph.patch": "b" * 64},
+            recipe_revisions={"globe": 2},
+        )
+        for field, value in changes.items():
+            with self.subTest(field=field):
+                self.assertNotEqual(
+                    baseline, replace(self.contract, **{field: value}).fingerprint()
+                )
+        with mock.patch.object(BuildContract, "VERSION", 2):
+            self.assertNotEqual(baseline, self.contract.fingerprint())
+
+    def test_invalid_inputs(self):
+        lse = replace(self.contract, cpu_profile="arm64-lse")
+        for change in (
+            dict(backend="maplibre"),
+            dict(backend="cesium"),
+            dict(arch="amd64"),
+            dict(producer="container"),
+            dict(cpu_profile="unknown"),
+            dict(recipe_revisions={}),
+            dict(recipe_revisions={"globe": 0}),
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                replace(lse, **change).fingerprint()
 
 
 class IdentityFingerprint(unittest.TestCase):
