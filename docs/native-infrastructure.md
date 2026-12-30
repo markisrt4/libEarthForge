@@ -77,6 +77,65 @@ or CesiumGeospatial. Configure afresh when switching roots. Use the same pinned
 build profile for transitive system libraries. A new lock or recipe needs a
 new producer run. SDK archive publication is separate from runtime packaging.
 
+## Build compatibility contract v1
+
+[BuildContract](../scripts/sdk/compatibility.py) describes the intended build.
+Its fingerprint answers whether two producers declared the same build inputs.
+It cannot establish that an artifact was built correctly or that its contents
+are intact. Production still uses the complete historical schema-2 identity,
+including its source digests, SDK keys, sealed metadata and verified dependency
+receipts. The driver does not call this contract. Existing manifests, legacy
+readers, verification and cache selection are unchanged.
+
+The payload includes `contract_version` and every declared field. Version 1
+uses SHA-256 over UTF-8 Python JSON with sorted keys, ASCII escaping and compact
+separators. Mapping order is immaterial. Flag lists preserve order and repeats.
+Change the contract version when changing field meanings or encoding. This
+version is independent of the SDK manifest schema.
+
+### Producer responsibilities
+
+Pass resolved backend, target platform and architecture, producer mode, CPU
+profile, compiler versions, ABI values, ordered flags by tool, upstream pins,
+dependency versions or compatibility fingerprints, patch digests and positive
+recipe revisions. Supply only inputs used by that build. Keep the input maps
+and lists unchanged while using the contract. Future producers such as
+MathForge can construct a portable BuildContract directly with their own pins,
+configuration and recipe revisions.
+
+The graphics adapter accepts the existing SDK lock mapping and file digest
+function. It selects the backend revision and the following additional inputs.
+
+| Build | Adapter inputs |
+| --- | --- |
+| Native OpenSceneGraph and osgEarth | Shared globe configuration and revision, backend patch and recipe revision, applicable LSE flags |
+| Native osgEarth | Required OpenSceneGraph compatibility fingerprint supplied by the producer |
+| Android MapLibre | Termux recipe revision and thread patch |
+| Linux native MapLibre | Native MapLibre recipe revision |
+| Linux containers | Backend recipe revision, base, snapshot, GCC and glibc pins, plus vcpkg for Cesium |
+
+Supply flags before adapter-added LSE options. Only native ARM64 globe builds
+support LSE. The producer must still call the existing host profile selector
+to check kernel capabilities before building. The contract describes targets
+without probing the machine running the comparison.
+
+### Changing recipes and migrating producers
+
+Python text, comments, logging and dispatch layout are outside the fingerprint.
+Patch bytes are hashed directly. For build changes outside the declared inputs,
+including changes in shell scripts, CMake files or Python build steps, increment
+the affected recipe revision in `compatibility.py`. Increment the shared globe
+revision only for changes affecting both native globe builds. Retain source
+digests and exact manifest checksums separately for provenance.
+
+Before using compatibility for cache selection, connect each producer to its
+resolved toolchain, flags and dependencies, including applicable builder pins.
+Derive the OSG fingerprint from verified build inputs while retaining the exact
+OSG receipt for integrity checks. Compare old and proposed decisions on
+qualified artifacts and define versioned storage, lookup and legacy fallback
+rules in the production migration. A matching fingerprint alone must never
+authorize reuse.
+
 ## Runtime deployment
 
 The [viewer guide](viewer.md) describes packaging and launch. The archive
