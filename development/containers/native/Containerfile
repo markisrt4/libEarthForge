@@ -17,5 +17,11 @@ RUN sed -i -E "s|^URIs: .*|URIs: https://snapshot.ubuntu.com/ubuntu/${NATIVE_SNA
     . /opt/forge/dependencies.env && test "$("${CXX}" -dumpfullversion)" = "$NATIVE_GCC_VERSION" && \
     /opt/forge/scripts/install_forge_ci.sh && \
     chmod -R a+rX /opt/forge && git config --system --add safe.directory /workspace
+# Globe builders need the distribution Python packages installed by setup_host.
+# Keep the quality environment available explicitly, without shadowing host Python.
+RUN case "${PROFILE}" in openscenegraph|osgearth) \
+        /usr/bin/python3 -c 'import PIL, jinja2' ;; \
+    esac
+ENV EARTHFORGE_SDK_PYTHON=/usr/bin/python3
 ENV PATH=/opt/forge/.venv-quality/bin:${PATH}
 WORKDIR /workspace
