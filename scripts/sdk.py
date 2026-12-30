@@ -30,6 +30,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(REPO / "scripts/sdk"))
 import globe
 import qualification
+from compatibility import graphics_contract
 from host import (
     ARCH,
     CC,
@@ -41,6 +42,7 @@ from host import (
     resources,
     select_cpu_profile,
 )
+from provenance import Producer
 
 ROOT = Path(os.environ.get("EARTHFORGE_SDK_ROOT") or REPO / ".sdk").resolve()
 IMAGE = "development/containers/native/Containerfile"
@@ -367,20 +369,114 @@ def workspace(name, image):
     return ROOT / "work" / key(name) / image_key
 
 
+IMAGE_INPUTS = (
+    IMAGE,
+    "dependencies.env",
+    "scripts/setup_host.sh",
+    "scripts/setup_venv.sh",
+    "scripts/install_forge_ci.sh",
+)
+
+
+def producer_paths(identity):
+    paths = set(identity["inputs"])
+    paths.update(
+        (
+            "dependencies.env",
+            "scripts/sdk.py",
+            "scripts/setup_native.sh",
+            "scripts/sdk/host.py",
+            "scripts/sdk/globe.py",
+            "scripts/sdk/qualification.py",
+            "scripts/sdk/compatibility.py",
+            "scripts/sdk/provenance.py",
+        )
+    )
+    if not native(identity["backend"]):
+        paths.update(IMAGE_INPUTS)
+    if any(path.endswith(".sh") for path in identity["inputs"]) and not TERMUX:
+        paths.add("scripts/native_sdk.sh")
+    return paths
+
+
+def producer_snapshot(identity):
+    return Producer.capture(REPO, producer_paths(identity), digest)
+
+
+def osg_compatibility(dependency):
+    # Consume only the dependency manifest previously authenticated by osg_dependency.
+    data = (ROOT / key("openscenegraph") / "manifest.json").read_bytes()
+    if hashlib.sha256(data).hexdigest() != dependency["manifest_sha256"]:
+        raise ValueError("OpenSceneGraph manifest changed during production")
+    manifest = json.loads(data)
+    if "provenance" not in manifest:
+        # Historical producers have no compatibility record. Keep their identity distinct.
+        return "schema2:" + dependency["identity"]["recipe"]
+    link = manifest["provenance"]["compatibility"]
+    return f"v{link['version']}:{link['fingerprint']}"
+
+
+def write_manifest(folder, meta, snapshot):
+    identity = meta["identity"]
+    name = identity["backend"]
+    if set(dict(snapshot.sources)) != producer_paths(identity):
+        raise ValueError("Unexpected producer source list")
+    for path, expected in snapshot.sources:
+        if digest(REPO / path) != expected:
+            raise ValueError(f"Producer source changed during build: {path}")
+    if not identity["inputs"].items() <= dict(snapshot.sources).items():
+        raise ValueError("Producer inputs differ from build snapshot")
+    dependencies = dict(identity.get("libraries", {}))
+    if "gif" in identity:
+        dependencies["gif"] = identity["gif"]
+    if "openscenegraph" in identity:
+        dependencies["openscenegraph"] = osg_compatibility(identity["openscenegraph"])
+    compiler = {"cxx": meta["version"]}
+    if "c_compiler" in identity:
+        compiler["cc"] = identity["c_compiler"]
+    contract = graphics_contract(
+        name,
+        platform=identity["system"],
+        arch=identity["arch"],
+        producer="native" if native(name) else "container",
+        cpu_profile=identity.get("cpu_profile", "portable"),
+        lock=LOCK,
+        digest=digest,
+        compiler=compiler,
+        abi=meta["abi"],
+        flags={k: shlex.split(v) for k, v in identity.get("flags", {}).items()},
+        dependencies=dependencies,
+    )
+    environment = {
+        "image": meta["image"],
+        "python": sys.version.split()[0],
+        "kernel": os.uname().release,
+    }
+    tools = {
+        "cmake": query("cmake", "--version").split("\n")[0],
+        "ninja": query("ninja", "--version"),
+        "cc": query(CC, "--version").split("\n")[0],
+        "cxx": query("clang++" if TERMUX and name == "maplibre" else CXX, "--version").split("\n")[
+            0
+        ],
+    }
+    meta["provenance"] = snapshot.record(contract, environment, tools)
+    manifest = folder / "manifest.json"
+    with manifest.open("x") as stream:
+        stream.write(json.dumps(meta, sort_keys=True, indent=2) + "\n")
+    return digest(manifest)
+
+
 def container(profile, mounts, command, network=True, persistent=False):
+    if persistent:
+        snapshot = producer_snapshot(identity(profile))
     engine = os.environ.get("CONTAINER_ENGINE", "docker")
     if engine not in ("docker", "podman"):
         raise ValueError("Select docker or podman")
     tag = f"localhost/forge-native:{profile}-{ARCH}"
     # Limit build context to bootstrap inputs. Never send .git, datasets or SDK caches.
     with tempfile.TemporaryDirectory() as tmp:
-        for file in (
-            IMAGE,
-            "dependencies.env",
-            "scripts/setup_host.sh",
-            "scripts/setup_venv.sh",
-            "scripts/install_forge_ci.sh",
-        ):
+        for file in IMAGE_INPUTS:
             dest = Path(tmp) / file
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(REPO / file, dest)
@@ -413,6 +509,8 @@ def container(profile, mounts, command, network=True, persistent=False):
     if not network:
         args.extend(["--network=none", "--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev"])
     if persistent:
+        evidence = json.dumps([snapshot.revision, snapshot.dirty, snapshot.sources])
+        args.extend(["-e", "FORGE_PRODUCER_SNAPSHOT=" + evidence])
         work = workspace(profile, image)
         work.mkdir(parents=True, exist_ok=True)
         mounts = [*mounts, (work, "/native-work")]
@@ -435,9 +533,10 @@ def seal(name):
         image=os.environ["FORGE_IMAGE_ID"],
         version=subprocess.check_output([compiler, "-dumpfullversion"], text=True).strip(),
     )
-    manifest = folder / "manifest.json"
-    manifest.write_text(json.dumps(meta, sort_keys=True, indent=2) + "\n")
-    verify(name, folder, digest(manifest), compiler)
+    revision, dirty, sources = json.loads(os.environ["FORGE_PRODUCER_SNAPSHOT"])
+    snapshot = Producer(revision, dirty, tuple((path, value) for path, value in sources))
+    expected = write_manifest(folder, meta, snapshot)
+    verify(name, folder, expected, compiler)
 
 
 def qualify(name, folder, build, args):
@@ -595,6 +694,7 @@ def process(name, args):
                 with (work / ".build.lock").open("a") as work_lock:
                     fcntl.flock(work_lock, fcntl.LOCK_EX)
                     producer = identity(name)
+                    snapshot = producer_snapshot(producer)
                     build_info = {}
                     if name in globe.UPSTREAM:
                         osg = (
@@ -621,9 +721,7 @@ def process(name, args):
                     image=image,
                     version=producer["compiler"],
                 )
-                manifest = stage / "manifest.json"
-                manifest.write_text(json.dumps(meta, sort_keys=True, indent=2) + "\n")
-                expected = digest(manifest)
+                expected = write_manifest(stage, meta, snapshot)
             else:
                 stage.mkdir()
                 container(

@@ -302,6 +302,119 @@ class ProducerProvenance(unittest.TestCase):
         self.assertEqual(snapshot, json.dumps(record, sort_keys=True))
 
 
+class ManifestProvenance(unittest.TestCase):
+    def setUp(self):
+        self.stage = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.manifest = self.stage / "manifest.json"
+        for component in sdk.LAYOUT["maplibre"]:
+            (self.stage / component).mkdir()
+        (self.stage / "lib/archive").write_bytes(b"fixture")
+        self.enterContext(mock.patch.multiple(sdk, NATIVE=True, TERMUX=False))
+        self.enterContext(mock.patch.object(sdk, "compiler_version", return_value="clang 18"))
+        self.enterContext(mock.patch.object(sdk, "abi", return_value={"libc": "1"}))
+        self.enterContext(mock.patch.object(sdk, "query", return_value="1"))
+        identity = sdk.identity("maplibre")
+        self.snapshot = sdk.producer_snapshot(identity)
+        self.meta = dict(
+            identity=identity,
+            abi=identity["abi"],
+            version=identity["compiler"],
+            image="host",
+            files=sdk.inventory(self.stage),
+        )
+
+    def test_manifest_bound_evidence(self):
+        key = sdk.key("maplibre")
+        expected = sdk.write_manifest(self.stage, self.meta, self.snapshot)
+        sealed = self.manifest.read_bytes()
+        record = json.loads(sealed)["provenance"]
+        self.assertEqual(record["sources"]["scripts/sdk.py"], sdk.digest(ROOT / "scripts/sdk.py"))
+        self.assertEqual(record["revision"], self.snapshot.revision)
+        self.assertEqual(
+            record["recipe_revisions"], {"maplibre": compatibility.RECIPES["native", "maplibre"]}
+        )
+        self.assertEqual(record["environment"]["image"], "host")
+        self.assertEqual(record["toolchain"]["compiler"]["cxx"], "clang 18")
+        with (
+            mock.patch.object(Producer, "capture", side_effect=AssertionError),
+            mock.patch.object(BuildContract, "fingerprint", side_effect=AssertionError),
+        ):
+            self.assertEqual(sdk.verify("maplibre", self.stage, expected), self.meta["identity"])
+            self.assertEqual(key, sdk.key("maplibre"))
+        with self.assertRaises(FileExistsError):
+            sdk.write_manifest(self.stage, self.meta, self.snapshot)
+        self.assertEqual(sealed, self.manifest.read_bytes())
+        self.meta["provenance"]["revision"] = "tampered"
+        self.manifest.write_text(json.dumps(self.meta, sort_keys=True, indent=2) + "\n")
+        with self.assertRaisesRegex(ValueError, "manifest SHA-256"):
+            sdk.verify("maplibre", self.stage, expected)
+
+    def test_container_seal_uses_host_snapshot(self):
+        image = "sha256:" + "b" * 64
+        abi = {
+            "__x86_64__" if sdk.ARCH == "amd64" else "__aarch64__": "1",
+            "__linux__": "1",
+            "__GLIBC__": "2",
+            "__GLIBC_MINOR__": "39",
+            "__SIZEOF_POINTER__": "8",
+            "_GLIBCXX_RELEASE": "13",
+            "_GLIBCXX_USE_CXX11_ABI": "1",
+        }
+        with mock.patch.object(sdk, "NATIVE", False):
+            snapshot = sdk.producer_snapshot(sdk.identity("maplibre"))
+            env = dict(
+                FORGE_IMAGE_ID=image,
+                CXX="g++",
+                FORGE_PRODUCER_SNAPSHOT=json.dumps(
+                    [snapshot.revision, snapshot.dirty, snapshot.sources]
+                ),
+            )
+            with (
+                mock.patch.dict(os.environ, env),
+                mock.patch.object(sdk, "Path", return_value=self.stage),
+                mock.patch.object(sdk, "abi", return_value=abi),
+                mock.patch.object(
+                    subprocess, "check_output", return_value=sdk.LOCK["NATIVE_GCC_VERSION"]
+                ),
+                mock.patch.object(Producer, "capture", side_effect=AssertionError),
+            ):
+                sdk.seal("maplibre")
+            record = json.loads(self.manifest.read_text())["provenance"]
+            self.assertEqual(record["environment"]["image"], image)
+            self.assertEqual(record["sources"], dict(snapshot.sources))
+            self.assertIn(sdk.IMAGE, record["sources"])
+            self.assertEqual(record["revision"], snapshot.revision)
+
+    def test_source_drift_blocks_sealing(self):
+        changed = replace(
+            self.snapshot, sources=tuple((k, "0" * 64) for k, _ in self.snapshot.sources)
+        )
+        with self.assertRaisesRegex(ValueError, "source changed"):
+            sdk.write_manifest(self.stage, self.meta, changed)
+        self.assertFalse(self.manifest.exists())
+
+    def test_osg_link_uses_verified_manifest(self):
+        with (
+            mock.patch.object(sdk, "ROOT", self.stage),
+            mock.patch.object(sdk, "key", return_value="osg"),
+        ):
+            folder = self.stage / "osg"
+            folder.mkdir()
+            manifest = folder / "manifest.json"
+            manifest.write_text("{}")
+            dep = dict(identity={"recipe": "legacy"}, manifest_sha256=sdk.digest(manifest))
+            self.assertEqual(sdk.osg_compatibility(dep), "schema2:legacy")
+            link = {"version": 1, "fingerprint": "a" * 64}
+            for revision in ("first", "second"):
+                manifest.write_text(
+                    json.dumps({"provenance": {"revision": revision, "compatibility": link}})
+                )
+                with self.assertRaisesRegex(ValueError, "manifest changed"):
+                    sdk.osg_compatibility(dep)
+                dep["manifest_sha256"] = sdk.digest(manifest)
+                self.assertEqual(sdk.osg_compatibility(dep), "v1:" + link["fingerprint"])
+
+
 class GraphicsCompatibility(unittest.TestCase):
     def contract(self, name, native=True, termux=False, profile="portable", **changes):
         inputs = dict(
