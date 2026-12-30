@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("sdk", ROOT / "scripts/sdk.py")
 sdk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sdk)
+import compatibility
 import host
 from compatibility import BuildContract
 from host import native_termux
@@ -216,6 +217,109 @@ class IdentityFingerprint(unittest.TestCase):
         recipe, key = self.fingerprint(name)
         self.assertNotEqual(recipe, baseline[0])
         self.assertNotEqual(key, baseline[1])
+
+
+class GraphicsCompatibility(unittest.TestCase):
+    def contract(self, name, native=True, termux=False, profile="portable", **changes):
+        inputs = dict(
+            platform="android" if termux else "linux",
+            arch="arm64",
+            producer="native" if native else "container",
+            cpu_profile=profile,
+            lock=sdk.LOCK,
+            digest=sdk.digest,
+            compiler={"cxx": "clang 18"} if native else {},
+            abi={"libc": "1"} if native else {},
+            flags={"CFLAGS": ["-O2"]},
+            dependencies={"openscenegraph": "a" * 64} if native and name == "osgearth" else {},
+        )
+        return compatibility.graphics_contract(name, **(inputs | changes))
+
+    def test_graphics_matrix(self):
+        for case in IdentityFingerprint.cases:
+            name, native, termux, profile = case
+            with self.subTest(case=case):
+                contract = self.contract(*case)
+                baseline = contract.fingerprint()
+                self.assertEqual(baseline, self.contract(*case).fingerprint())
+                for pin in (
+                    "OPENSCENEGRAPH_REV",
+                    "OSGEARTH_REV",
+                    "MAPLIBRE_REV",
+                    "CESIUM_REV",
+                    "VCPKG_REV",
+                    "NATIVE_BASE",
+                    "NATIVE_SNAPSHOT",
+                    "NATIVE_GCC_VERSION",
+                    "NATIVE_GLIBC",
+                    "FORGE_CI_VERSION",
+                ):
+                    relevant = (
+                        pin == name.upper() + "_REV"
+                        or (not native and pin.startswith("NATIVE_"))
+                        or (name == "cesium" and pin == "VCPKG_REV")
+                    )
+                    with self.subTest(pin=pin):
+                        other = self.contract(*case, lock={**sdk.LOCK, pin: "changed"})
+                        self.assertEqual(baseline != other.fingerprint(), relevant)
+                if profile == "arm64-lse":
+                    self.assertIn("-march=armv8-a+lse", contract.flags["CXXFLAGS"])
+                    self.assertNotEqual(baseline, self.contract(name, native, termux).fingerprint())
+                expected = set()
+                if native and name in sdk.globe.UPSTREAM:
+                    expected.add(name + ".patch")
+                elif termux:
+                    expected.add("termux-thread.patch")
+                self.assertEqual(set(contract.patches), expected)
+
+    def test_recipe_isolation(self):
+        osg = self.contract("openscenegraph").fingerprint()
+        earth = self.contract("osgearth").fingerprint()
+        with mock.patch.dict(compatibility.RECIPES, {("native", "osgearth"): 2}):
+            self.assertEqual(osg, self.contract("openscenegraph").fingerprint())
+            self.assertNotEqual(earth, self.contract("osgearth").fingerprint())
+        changed = self.contract("osgearth", dependencies={"openscenegraph": "b" * 64})
+        self.assertNotEqual(earth, changed.fingerprint())
+        with self.assertRaisesRegex(ValueError, "OpenSceneGraph"):
+            self.contract("osgearth", dependencies={})
+
+    def test_python_edits_and_patch_content(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sdk.globe, "HERE", Path(tmp)):
+            patch = Path(tmp) / "osgearth.patch"
+            patch.write_text("first")
+            source = Path(tmp) / "globe.py"
+            source.write_text("def report(): return 1")
+            baseline = self.contract("osgearth", profile="arm64-lse").fingerprint()
+            for edit in ("def report():\n    return 1", "# comment", "def log(): pass"):
+                source.write_text(edit)
+                self.assertEqual(
+                    baseline, self.contract("osgearth", profile="arm64-lse").fingerprint()
+                )
+            patch.write_text("second")
+            self.assertNotEqual(
+                baseline, self.contract("osgearth", profile="arm64-lse").fingerprint()
+            )
+
+    def test_conflicting_pins(self):
+        for inputs in (
+            dict(compiler={"gcc": "wrong"}),
+            dict(abi={"glibc": "wrong"}),
+            dict(dependencies={"base": "wrong"}),
+        ):
+            with self.subTest(inputs=inputs), self.assertRaisesRegex(ValueError, "Conflicting"):
+                self.contract("cesium", native=False, **inputs)
+
+    def test_invalid_targets(self):
+        for name, native, termux in (
+            ("cesium", False, False),
+            ("maplibre", True, True),
+            ("osgearth", False, False),
+            ("maplibre", False, False),
+        ):
+            with self.subTest(name=name, native=native), self.assertRaises(ValueError):
+                self.contract(name, native, termux, "arm64-lse")
+        with self.assertRaises(ValueError):
+            self.contract("openscenegraph", profile="arm64-lse", flags={"CFLAGS": ["-mcpu=native"]})
 
 
 class Lifecycle(unittest.TestCase):
