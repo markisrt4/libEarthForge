@@ -13,7 +13,7 @@ Enable `EARTHFORGE_ENABLE_VECTOR_PACK` for the native SQLite and zlib provider.
 The [qualification guide](docs/shared-geography.md#maintainer-validation) covers the read-only
 `vector_probe`, incremental viewer builds and optional GDAL comparisons.
 See the [osgEarth MVT probe](docs/native-backends.md#offline-osgearth-vector-probe) for native SDK and archive checks.
-See [installed assets and launchers](docs/viewer.md#installed-assets-and-launchers) for Linux and Termux discovery and viewport settings.
+See [installed assets and launchers](docs/viewer.md#installed-assets-and-launchers) for Linux and Termux discovery, optional device positioning with `--auto-location`, and viewport settings.
 
 The osgEarth asset viewer supports opt-in [regional roads](docs/native-backends.md#regional-roads-in-the-asset-viewer) with `--native-roads`. GPU batching defaults on and [stroke widths](docs/native-road-performance.md#viewer-pixel-widths) follow viewer zoom.
 

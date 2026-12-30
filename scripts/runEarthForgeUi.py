@@ -37,8 +37,14 @@ def resolve_location(args: list[str]) -> list[str]:
             if not (math.isfinite(latitude) and math.isfinite(longitude)
                     and abs(latitude) <= 85 and abs(longitude) <= 180):
                 raise ValueError("Location outside viewer limits")
-        except (OSError, subprocess.SubprocessError, ValueError, KeyError, OverflowError):
-            raise ValueError("Qualified device location unavailable or outside viewer limits") from None
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, OverflowError,
+                RecursionError):
+            message = "EarthForge: qualified device location unavailable"
+            if "--relative-scenario" in args:
+                args = [arg for arg in args if arg != "--relative-scenario"]
+                message += ", skipping --relative-scenario"
+            print(f"{message}, using default viewpoint", file=sys.stderr)
+            return args
         args.extend(["--latitude", str(latitude), "--longitude", str(longitude)])
     if not any(flag in args for flag in ("--scenario", "--explore", "--relative-scenario")):
         args.append("--relative-scenario")

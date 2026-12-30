@@ -87,6 +87,19 @@ python3 scripts/runEarthForgeUi.py --explore --width 1280 --height 720
 python3 scripts/runEarthForgeUi.py --maplibre
 ```
 
+Add `--auto-location` to either launcher command to try device positioning.
+The launcher allows eight seconds for `forge-platform` to return a qualified
+fix with finite coordinates within ±85° latitude and ±180° longitude.
+Supplying both `--latitude` and `--longitude` bypasses acquisition. Supplying
+only one with `--auto-location` is an error.
+
+With a valid fix or a manual pair, the launcher selects a relative scenario
+unless you choose `--scenario FILE` or `--explore`. If acquisition fails,
+the launcher warns on stderr, drops any `--relative-scenario` request and
+continues without injecting coordinates. Explicit replay and explore choices
+remain in effect. Otherwise MapLibre uses the Detroit replay and osgEarth
+uses its default viewpoint.
+
 The osgEarth viewer (except explicit earth scenes) and installed MapLibre
 launcher resolve the first available asset directory in this order.
 

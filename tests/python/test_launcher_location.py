@@ -33,7 +33,7 @@ def test_partial_override() -> None:
         launcher.resolve_location(["--auto-location", "--latitude", "42"])
 
 
-@pytest.mark.parametrize("scenario", [[], ["--scenario", "recorded.scenario"]])
+@pytest.mark.parametrize("scenario", [[], ["--scenario", "recorded.scenario"], ["--explore"], ["--relative-scenario"]])
 def test_qualified_fix(scenario: list[str]) -> None:
     response = subprocess.CompletedProcess([], 0, json.dumps({
         "status": "qualified", "latitude_deg": 42.0, "longitude_deg": -83.0,
@@ -42,24 +42,57 @@ def test_qualified_fix(scenario: list[str]) -> None:
         args = launcher.resolve_location(["--auto-location", *scenario])
     assert args[:len(scenario)] == scenario
     assert args[len(scenario):len(scenario)+4] == ["--latitude", "42.0", "--longitude", "-83.0"]
-    assert ("--relative-scenario" in args) == (not scenario)
+    assert args.count("--relative-scenario") == int(not scenario or "--relative-scenario" in scenario)
 
 
-def test_unavailable_fix() -> None:
+@pytest.mark.parametrize("error", [
+    FileNotFoundError(),
+    subprocess.CalledProcessError(1, ["forge-platform"]),
+    subprocess.TimeoutExpired(["forge-platform"], 8),
+])
+@pytest.mark.parametrize("mode", [[], ["--scenario", "recorded.scenario"], ["--explore"]])
+def test_unavailable_fix(error: Exception, mode: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    with patch.object(launcher.subprocess, "run", side_effect=error):
+        args = launcher.resolve_location(["--auto-location", "--zoom", "12", *mode])
+    assert args == ["--zoom", "12", *mode]
+    assert "default viewpoint" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("stdout", [
+    "invalid JSON",
+    "[]",
+    '{"status":"qualified"}',
+    '{"status":"unqualified","latitude_deg":42,"longitude_deg":-83}',
+    *[json.dumps({"status": "qualified", "latitude_deg": lat, "longitude_deg": lon})
+      for lat, lon in [(86, 0), (0, -181), (True, 0), (0, "1"), (float("nan"), 0),
+                       (0, float("inf")), (10**400, 0)]],
+])
+def test_invalid_fix(stdout: str, capsys: pytest.CaptureFixture[str]) -> None:
+    response = subprocess.CompletedProcess([], 0, stdout, "")
+    with patch.object(launcher.subprocess, "run", return_value=response):
+        args = launcher.resolve_location(["--maplibre", "--auto-location", "--relative-scenario"])
+    assert args == ["--maplibre"]
+    diagnostic = capsys.readouterr().err
+    assert "skipping --relative-scenario" in diagnostic
+    assert "default viewpoint" in diagnostic
+    assert stdout not in diagnostic
+
+
+@pytest.mark.parametrize("backend", [[], ["--maplibre"]])
+def test_fallback_launch(backend: list[str]) -> None:
     with (
+        patch.dict(launcher.os.environ, {}, clear=True),
+        patch.object(launcher.sys, "argv", ["viewer", *backend, "--auto-location"]),
         patch.object(launcher.subprocess, "run", side_effect=FileNotFoundError),
-        pytest.raises(ValueError, match="unavailable"),
+        patch.object(launcher.subprocess, "Popen") as viewer,
+        patch.object(launcher.signal, "signal"),
+        patch.object(launcher.signal, "alarm"),
     ):
-        launcher.resolve_location(["--auto-location"])
-
-
-@pytest.mark.parametrize("latitude", [86, True, float("nan")])
-def test_invalid_fix(latitude: object) -> None:
-    response = subprocess.CompletedProcess([], 0, json.dumps({
-        "status": "qualified", "latitude_deg": latitude, "longitude_deg": -83,
-    }), "")
-    with (
-        patch.object(launcher.subprocess, "run", return_value=response),
-        pytest.raises(ValueError),
-    ):
-        launcher.resolve_location(["--auto-location"])
+        viewer.return_value.wait.return_value = 0
+        assert launcher.main() == 0
+    command = viewer.call_args.args[0]
+    assert not {"--auto-location", "--latitude", "--longitude", "--relative-scenario"}.intersection(command)
+    if backend:
+        assert Path(command[command.index("--scenario") + 1]).name == "detroit.scenario"
+    else:
+        assert "--scenario" not in command
