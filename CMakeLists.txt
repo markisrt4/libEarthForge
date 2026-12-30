@@ -42,6 +42,7 @@ option(EARTHFORGE_ENABLE_OSGEARTH "Build the osgEarth viewer" OFF)
 option(EARTHFORGE_ENABLE_CESIUM "Build the Cesium Native ellipsoid viewer" OFF)
 option(EARTHFORGE_ENABLE_ORC "Build ORC camera, position and overlay JSON ingress" ${optional_adapters})
 option(EARTHFORGE_BUILD_BENCHMARKS "Build Linux native frame benchmarks" OFF)
+option(EARTHFORGE_BUILD_MATH_BENCHMARKS "Build CPU-only native mathematics benchmarks" OFF)
 
 # Forge CI configures fresh build trees without preset arguments.
 if("$ENV{EARTHFORGE_CI_NATIVE}" MATCHES "^(maplibre|osgearth|cesium)$")
@@ -469,4 +470,9 @@ if(EARTHFORGE_BUILD_PYTHON)
     add_test(NAME python_native_contract COMMAND "${Python3_EXECUTABLE}"
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/python/native_contract.py" "$<TARGET_FILE_DIR:_native>")
   endif()
+endif()
+
+if(EARTHFORGE_BUILD_MATH_BENCHMARKS)
+  add_executable(mathforge_motion_benchmark tests/benchmarks/mathforge_motion_benchmark.cpp)
+  target_link_libraries(mathforge_motion_benchmark PRIVATE earthforge)
 endif()
