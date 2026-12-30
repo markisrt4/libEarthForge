@@ -36,7 +36,7 @@ class IdentityFingerprint(unittest.TestCase):
 
     def setUp(self):
         self.enterContext(mock.patch.dict(os.environ, {}, clear=True))
-        self.enterContext(mock.patch.object(sdk, "ARCH", "arm64"))
+        self.enterContext(mock.patch.multiple(sdk, ARCH="arm64", CC="clang", CXX="clang++"))
         self.enterContext(mock.patch.object(host, "arm64_lse_available", return_value=True))
         self.enterContext(mock.patch.object(sdk, "compiler_version", return_value="clang 18"))
         self.enterContext(mock.patch.object(sdk, "abi", return_value={"libc": "1"}))
@@ -73,6 +73,73 @@ class IdentityFingerprint(unittest.TestCase):
                     with mock.patch.object(sdk, "CPU_PROFILE", "portable"):
                         self.assertNotIn("cpu_profile", sdk.identity(name))
                         self.assert_changed(baseline, name)
+
+    def test_identity_inputs(self):
+        for name, native, termux, profile in self.cases:
+            with (
+                self.subTest(backend=name, native=native, termux=termux, profile=profile),
+                mock.patch.multiple(sdk, NATIVE=native, TERMUX=termux, CPU_PROFILE=profile),
+            ):
+                baseline = self.fingerprint(name)
+                for field, change in self.input_changes(name, native):
+                    with self.subTest(field=field), change:
+                        self.assert_changed(baseline, name)
+                    self.assertEqual(baseline, self.fingerprint(name))
+
+    def input_changes(self, name, native):
+        revision = name.upper() + "_REV"
+        yield revision, mock.patch.dict(sdk.LOCK, {revision: "other"})
+        if native:
+            yield (
+                "compiler",
+                mock.patch.object(
+                    sdk,
+                    "compiler_version",
+                    side_effect=lambda cc: "clang 19" if cc == sdk.CXX else "clang 18",
+                ),
+            )
+            if name in sdk.globe.UPSTREAM:
+                yield (
+                    "c_compiler",
+                    mock.patch.object(
+                        sdk,
+                        "compiler_version",
+                        side_effect=lambda cc: "clang 19" if cc == sdk.CC else "clang 18",
+                    ),
+                )
+            yield "abi", mock.patch.object(sdk, "abi", return_value={"libc": "2"})
+            yield (
+                "libcurl",
+                mock.patch.object(
+                    sdk, "query", side_effect=lambda *args: "2" if args[-1] == "libcurl" else "1"
+                ),
+            )
+            if name == "osgearth":
+                yield (
+                    "openscenegraph",
+                    mock.patch.object(
+                        sdk, "osg_dependency", return_value={"manifest_sha256": "b" * 64}
+                    ),
+                )
+        else:
+            for field in ("NATIVE_GCC_VERSION", "NATIVE_GLIBC", "NATIVE_BASE", "NATIVE_SNAPSHOT"):
+                yield field, mock.patch.dict(sdk.LOCK, {field: "other"})
+            if name == "cesium":
+                yield "VCPKG_REV", mock.patch.dict(sdk.LOCK, VCPKG_REV="other")
+
+    def test_unsupported_lse_combinations(self):
+        for name, native in (
+            ("maplibre", True),
+            ("maplibre", False),
+            ("osgearth", False),
+            ("cesium", False),
+        ):
+            with (
+                self.subTest(backend=name, native=native),
+                mock.patch.multiple(sdk, NATIVE=native, TERMUX=False, CPU_PROFILE="arm64-lse"),
+                self.assertRaisesRegex(ValueError, "native OSG and osgEarth only"),
+            ):
+                sdk.key(name)
 
     def assert_changed(self, baseline, name):
         recipe, key = self.fingerprint(name)
