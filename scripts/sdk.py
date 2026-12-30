@@ -133,7 +133,7 @@ def identity(name):
             # Normalize only the osgEarth-only dispatch to its previously reviewed form.
             # All other shared builder changes still invalidate the OSG identity.
             source = recipe_path.read_bytes()
-            dispatch = '    if name == "osgearth":\n        from globe_osgearth import prepare_patch\n        prepare_patch(src, git, modified)\n        return\n'.encode()
+            dispatch = '    if name == "osgearth":\n        from globe_osgearth import prepare_patch\n\n        prepare_patch(src, git, modified)\n        return\n'.encode()
             previous = '    if name == "osgearth":\n        if modified:\n            raise ValueError("Modified osgEarth sources")\n        return\n'.encode()
             if source.count(dispatch) != 1:
                 raise ValueError("Unexpected osgEarth patch dispatch")
