@@ -84,8 +84,8 @@ Its fingerprint answers whether two producers declared the same build inputs.
 It cannot establish that an artifact was built correctly or that its contents
 are intact. Production still uses the complete historical schema-2 identity,
 including its source digests, SDK keys, sealed metadata and verified dependency
-receipts. The driver does not call this contract. Existing manifests, legacy
-readers, verification and cache selection are unchanged.
+receipts. The driver records this contract when sealing new SDKs. Existing manifests,
+legacy readers, verification and cache selection are unchanged.
 
 The payload includes `contract_version` and every declared field. Version 1
 uses SHA-256 over UTF-8 Python JSON with sorted keys, ASCII escaping and compact
@@ -128,13 +128,62 @@ the affected recipe revision in `compatibility.py`. Increment the shared globe
 revision only for changes affecting both native globe builds. Retain source
 digests and exact manifest checksums separately for provenance.
 
-Before using compatibility for cache selection, connect each producer to its
-resolved toolchain, flags and dependencies, including applicable builder pins.
-Derive the OSG fingerprint from verified build inputs while retaining the exact
-OSG receipt for integrity checks. Compare old and proposed decisions on
+Before using compatibility for cache selection, qualify the declared toolchain,
+flags, dependency fingerprints and builder pins for each producer. Retain the
+exact OSG receipt for integrity checks. Compare old and proposed decisions on
 qualified artifacts and define versioned storage, lookup and legacy fallback
 rules in the production migration. A matching fingerprint alone must never
 authorize reuse.
+
+## Producer provenance v1
+
+New native and container builds include a top-level `provenance` object in
+the existing `manifest.json`. The [producer snapshot](../scripts/sdk/provenance.py)
+records who built the SDK in terms of source revision and build environment.
+It does not establish the identity of a person or authenticate a publisher.
+
+- `provenance_version` is 1, independent of the compatibility version and SDK schema.
+- `revision` is the producer checkout's Git HEAD. `dirty` includes staged,
+  unstaged and non-ignored untracked changes at capture time. Both are null for
+  source archives without Git metadata. Upstream pins remain in the SDK identity.
+- `sources` maps repository-relative paths to SHA-256 over the exact bytes of
+  the selected producer scripts, recipe inputs, patches, lock and applicable
+  image bootstrap files. Even a Python comment changes that file's digest.
+- `environment` records platform, architecture, producer mode, CPU profile,
+  image or host label, kernel release and Python version. `toolchain` records
+  compiler identity, ABI and tool versions. The driver avoids dumping the
+  process environment or recording wall-clock timestamps.
+- `recipe_revisions` and `compatibility` link the producer to the explicit
+  recipes and versioned compatibility fingerprint used for that build.
+
+The native driver captures the checkout under the workspace lock before
+building. For containers the host captures it before preparing the image and
+passes the snapshot into the builder. The sealing process checks the source
+list and raw hashes again and records the builder's toolchain and environment.
+A changed source blocks publication. An existing manifest cannot be overwritten
+by the writer. Future producers can reuse `Producer.capture` and `record` with
+their own source list and BuildContract.
+
+Verification checks the existing manifest SHA-256 against the trusted digest
+and checks the artifact inventory as before. This covers the provenance bytes.
+Consumers neither regenerate provenance from their own checkout nor require it
+on older SDKs. Import, export and receipt recovery retain the original manifest.
+Never add provenance retroactively by resealing a historical SDK.
+
+### Dependency and migration boundary
+
+Native osgEarth uses the compatibility version and fingerprint from the verified
+OSG manifest for its compatibility calculation. If that record predates
+provenance, the driver tags its stored recipe digest with `schema2:` as a
+conservative dependency identifier. No historical producer details are inferred.
+
+Two builds can have identical compatibility fingerprints and different producer
+records. Their manifest checksums will differ. Schema 2 still embeds the exact
+OSG manifest checksum in osgEarth's identity, so newly sealed OSG builds can
+select different osgEarth keys. Historical Python source dependencies also
+remain in schema 2. Separating reuse from these differences requires the future
+cache migration, including rules for legacy dependencies and qualification of
+candidate SDKs. No lookup or receipt policy changes in this step.
 
 ## Runtime deployment
 
