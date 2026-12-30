@@ -19,7 +19,39 @@ def main():
         (root / "CMakeLists.txt").write_text("""
 cmake_minimum_required(VERSION 3.20)
 project(consumer LANGUAGES CXX)
-find_package(EarthForge CONFIG REQUIRED COMPONENTS Geography EarthForge)
+find_package(EarthForge CONFIG REQUIRED COMPONENTS Geography EarthForge
+  PATHS "${EarthForge_DIR}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+
+# Check actual imports independently of the package's own SDK selection.
+function(require_under root path)
+  file(REAL_PATH "${root}" base)
+  file(REAL_PATH "${path}" resolved)
+  cmake_path(IS_PREFIX base "${resolved}" NORMALIZE inside)
+  if(NOT inside OR NOT EXISTS "${resolved}")
+    message(FATAL_ERROR "Expected ${path} under ${base}")
+  endif()
+endfunction()
+
+function(check_import root target)
+  get_target_property(configs ${target} IMPORTED_CONFIGURATIONS)
+  foreach(config IN LISTS configs)
+    get_target_property(archive ${target} IMPORTED_LOCATION_${config})
+    require_under("${root}" "${archive}")
+  endforeach()
+  get_property(headers TARGET ${target} PROPERTY INTERFACE_INCLUDE_DIRECTORIES)
+  foreach(directory IN LISTS headers)
+    require_under("${root}" "${directory}")
+  endforeach()
+endfunction()
+
+require_under("${EXPECTED_EARTHFORGE}" "${EarthForge_CONFIG}")
+foreach(component IN ITEMS EarthForge Geography)
+  check_import("${EXPECTED_EARTHFORGE}" EarthForge::${component})
+endforeach()
+foreach(component IN ITEMS Core Geometry Geodesy Statistics)
+  check_import("${EXPECTED_MATHFORGE}" MathForge::${component})
+endforeach()
+
 add_executable(motion motion.cpp)
 target_link_libraries(motion PRIVATE EarthForge::EarthForge)
 add_executable(geography geography.cpp)
@@ -39,9 +71,10 @@ int main() { return earthforge::native_motion_math().distance_m({}, {}) != 0; }
 int main() { return !earthforge::valid_point({}); }
 """)
 
-        def configure(name, override=None, error=None):
+        def configure(name, install, override=None, error=None):
             out = root / name
-            command = [cmake, "-S", root, "-B", out, f"-DEarthForge_DIR={prefix / package}",
+            command = [cmake, "-S", root, "-B", out, f"-DEarthForge_DIR={install / package}",
+                       f"-DEXPECTED_EARTHFORGE={install}", f"-DEXPECTED_MATHFORGE={override or sdk}",
                        f"-DCMAKE_CXX_COMPILER={compiler}", f"-DCMAKE_CXX_FLAGS={flags}",
                        f"-DCMAKE_EXE_LINKER_FLAGS={linker}"]
             if override:
@@ -56,15 +89,17 @@ int main() { return !earthforge::valid_point({}); }
             else:
                 subprocess.run([cmake, "--build", out, "--target", "run_consumers"], check=True)
 
-        configure("original")
-        configure("moved", moved)
-        configure("missing", root / "absent", "Required MathForge SDK missing")
+        configure("original", prefix)
+        configure("moved", prefix, moved)
+        relocated = prefix.rename(root / "relocated EarthForge")
+        configure("both-moved", relocated, moved)
+        configure("missing", relocated, root / "absent", "Required MathForge SDK missing")
         with (moved / "include/mathforge/core/angles.hpp").open("a") as header:
             header.write("\n")
-        configure("modified", moved, "MathForge SDK file changed")
+        configure("modified", relocated, moved, "MathForge SDK file changed")
         with (moved / "manifest.json").open("a") as manifest:
             manifest.write("\n")
-        configure("manifest", moved, "MathForge SDK manifest changed")
+        configure("manifest", relocated, moved, "MathForge SDK manifest changed")
 
 
 if __name__ == "__main__":
