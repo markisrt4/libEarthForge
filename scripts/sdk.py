@@ -109,6 +109,8 @@ def identity(name):
         else:
             meta["cpu_recipe"] = digest(recipe_path)
     if native(name):
+        if os.getenv("EARTHFORGE_GLOBE_CONTAINER") == "1":
+            meta["builder_image"] = os.environ["FORGE_IMAGE_ID"]
         compiler = "clang++" if TERMUX and name == "maplibre" else CXX
         meta.update(compiler=compiler_version(compiler), abi=abi(compiler), configuration="Release",
                     standard="c++17" if name in globe.UPSTREAM else "upstream",
@@ -314,7 +316,7 @@ def container(profile, mounts, command, network=True, persistent=False, image=No
         mounts = [*mounts, (work, "/native-work")]
         args.extend(["-e", "FORGE_NATIVE_WORK=/native-work"])
     for path, dest in mounts:
-        mode = "rw" if dest in ("/workspace/build", "/out", "/native-work") else "ro"
+        mode = "rw" if dest in ("/workspace/build", "/out", "/native-work", "/globe-sdk") else "ro"
         args.extend(["-v", f"{path}:{dest}:{mode}"])
     run(*args, image, *command)
 
@@ -418,7 +420,8 @@ def process(name, args):
                     qualify(name, stage, Path(tmp) / "probe", args)
             elif native(name):
                 stage.mkdir()
-                image = "termux" if TERMUX else "host"
+                image = (os.environ["FORGE_IMAGE_ID"] if os.getenv("EARTHFORGE_GLOBE_CONTAINER") == "1"
+                         else "termux" if TERMUX else "host")
                 work = workspace(name, image)
                 if args.adopt_workspace:
                     work = args.adopt_workspace.resolve(strict=True)
@@ -512,7 +515,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     global NATIVE, CPU_PROFILE
     parser.add_argument("--profile", choices=("portable", "arm64-lse"), help="CPU optimization profile (default: portable)")
-    parser.add_argument("--native", action="store_true", help="Use local toolchain on Linux")
+    execution = parser.add_mutually_exclusive_group()
+    execution.add_argument("--native", action="store_true", help="Use local toolchain on Linux")
+    execution.add_argument("--container", action="store_true", help="Build pinned globe SDKs in a container")
     parser.add_argument("--legacy", action="store_true", help="Select a reviewed v1 receipt read-only")
     parser.add_argument("--rebuild", action="store_true", help="Use new workspace for missing native SDK")
     parser.add_argument("--max-compile", type=int)
@@ -547,6 +552,23 @@ def main():
         parser.error(str(error))
     os.environ["EARTHFORGE_CPU_PROFILE"] = CPU_PROFILE
     os.environ["FORGE_ABI_FLAGS"] = json.dumps(shlex.split(args.flags))
+    if args.container:
+        if TERMUX or not sys.platform.startswith("linux"):
+            parser.error("--container requires Linux")
+        if (not args.openscenegraph or args.osgearth or args.maplibre or args.cesium or args.all
+                or args.legacy or args.clean or args.source or args.export or args.run is not None
+                or args.adopt_workspace or args.recover or args.seal or args.workspaces
+                or args.graphics or args.paths or args.profile not in (None, "portable")):
+            parser.error("--container currently supports OpenSceneGraph build and verification only")
+        image = container_image("openscenegraph")
+        storage = ROOT / "container-globe" / hashlib.sha256(image.encode()).hexdigest()
+        storage.mkdir(parents=True, exist_ok=True)
+        forwarded = [arg for arg in sys.argv[1:] if arg != "--container"]
+        container("openscenegraph", [(storage, "/globe-sdk")],
+                  ["env", "EARTHFORGE_NATIVE=1", "EARTHFORGE_GLOBE_CONTAINER=1",
+                   "EARTHFORGE_SDK_ROOT=/globe-sdk", "/usr/bin/python3", "-I",
+                   "scripts/sdk.py", *forwarded], image=image)
+        return 0
     NATIVE = NATIVE or args.native
     if NATIVE:
         os.environ["EARTHFORGE_NATIVE"] = "1"
