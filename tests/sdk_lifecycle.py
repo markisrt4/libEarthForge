@@ -20,6 +20,7 @@ import compatibility
 import host
 from compatibility import BuildContract
 from host import native_termux
+from provenance import Producer
 
 
 class Compatibility(unittest.TestCase):
@@ -217,6 +218,88 @@ class IdentityFingerprint(unittest.TestCase):
         recipe, key = self.fingerprint(name)
         self.assertNotEqual(recipe, baseline[0])
         self.assertNotEqual(key, baseline[1])
+
+
+class ProducerProvenance(unittest.TestCase):
+    def setUp(self):
+        self.contract = BuildContract(
+            backend="future",
+            platform="linux",
+            arch="arm64",
+            producer="native",
+            cpu_profile="portable",
+            compiler={"cxx": "clang 18"},
+            abi={"libc": "1"},
+            flags={},
+            revisions={"upstream": "a"},
+            dependencies={},
+            patches={},
+            recipe_revisions={"library": 1},
+        )
+
+    def test_exact_sources_and_checkout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "producer.py"
+            source.write_bytes(b"# first\r\n")
+
+            def capture():
+                return Producer.capture(root, [source.name], sdk.digest)
+
+            archive = capture()
+            self.assertIsNone(archive.revision)
+            self.assertIsNone(archive.dirty)
+            (root / ".git").mkdir()
+            with mock.patch.object(
+                subprocess,
+                "check_output",
+                side_effect=[
+                    "a" * 40,
+                    b"",
+                    "a" * 40,
+                    b"",
+                    "a" * 40,
+                    b" M producer.py",
+                    "a" * 40,
+                    b" M producer.py",
+                    "b" * 40,
+                    b" M producer.py",
+                ],
+            ):
+                clean = capture()
+                self.assertEqual(clean, capture())
+                dirty = capture()
+                source.write_bytes(b"# first\n")
+                edited = capture()
+                revised = capture()
+            self.assertFalse(clean.dirty)
+            self.assertTrue(dirty.dirty)
+            self.assertEqual(clean.sources, dirty.sources)
+            self.assertNotEqual(dirty.sources, edited.sources)
+            self.assertEqual(
+                dict(edited.sources)[source.name], hashlib.sha256(b"# first\n").hexdigest()
+            )
+            self.assertNotEqual(edited.revision, revised.revision)
+            records = [p.record(self.contract, {}, {}) for p in (clean, dirty, edited, revised)]
+            self.assertEqual(len({json.dumps(r, sort_keys=True) for r in records}), 4)
+            self.assertEqual(
+                {r["compatibility"]["fingerprint"] for r in records}, {self.contract.fingerprint()}
+            )
+
+    def test_detached_evidence(self):
+        producer = Producer("a" * 40, False, (("producer.py", "b" * 64),))
+        env = {"image": "host"}
+        tools = {"cmake": "3.30"}
+        record = producer.record(self.contract, env, tools)
+        snapshot = json.dumps(record, sort_keys=True)
+        self.assertEqual(record["provenance_version"], 1)
+        self.assertEqual(record["compatibility"]["version"], self.contract.VERSION)
+        env.clear()
+        tools.clear()
+        self.contract.compiler.clear()
+        self.contract.abi.clear()
+        self.contract.recipe_revisions.clear()
+        self.assertEqual(snapshot, json.dumps(record, sort_keys=True))
 
 
 class GraphicsCompatibility(unittest.TestCase):
