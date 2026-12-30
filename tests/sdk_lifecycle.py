@@ -1,5 +1,6 @@
 """Offline manifest and host protection regressions. No SDK, apt or engine needed."""
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -16,6 +17,67 @@ sdk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sdk)
 import host
 from host import native_termux
+
+
+class IdentityFingerprint(unittest.TestCase):
+    # Backend, native build, Termux, CPU profile.
+    cases = (
+        ("maplibre", False, False, "portable"),
+        ("osgearth", False, False, "portable"),
+        ("cesium", False, False, "portable"),
+        *(("maplibre", True, termux, "portable") for termux in (False, True)),
+        *(
+            (name, True, termux, profile)
+            for name in sdk.globe.UPSTREAM
+            for termux in (False, True)
+            for profile in ("portable", "arm64-lse")
+        ),
+    )
+
+    def setUp(self):
+        self.enterContext(mock.patch.dict(os.environ, {}, clear=True))
+        self.enterContext(mock.patch.object(sdk, "ARCH", "arm64"))
+        self.enterContext(mock.patch.object(host, "arm64_lse_available", return_value=True))
+        self.enterContext(mock.patch.object(sdk, "compiler_version", return_value="clang 18"))
+        self.enterContext(mock.patch.object(sdk, "abi", return_value={"libc": "1"}))
+        self.enterContext(mock.patch.object(sdk, "query", return_value="1"))
+        self.enterContext(
+            mock.patch.object(sdk, "osg_dependency", return_value={"manifest_sha256": "a" * 64})
+        )
+
+    def fingerprint(self, name):
+        meta = sdk.identity(name)
+        self.assertEqual(meta["schema"], 2)
+        self.assertEqual(meta["backend"], name)
+        self.assertEqual(meta, sdk.identity(name))
+        recipe = meta.pop("recipe")
+        payload = json.dumps(meta, sort_keys=True).encode()
+        self.assertEqual(recipe, hashlib.sha256(payload).hexdigest())
+        key = sdk.key(name)
+        self.assertTrue(key.endswith("-" + recipe[:16]))
+        return recipe, key
+
+    def test_deterministic_identity(self):
+        for name, native, termux, profile in self.cases:
+            with (
+                self.subTest(backend=name, native=native, termux=termux, profile=profile),
+                mock.patch.multiple(sdk, NATIVE=native, TERMUX=termux, CPU_PROFILE=profile),
+            ):
+                baseline = self.fingerprint(name)
+                with mock.patch.dict(sdk.LOCK, FORGE_CI_VERSION="unrelated"):
+                    self.assertEqual(baseline, self.fingerprint(name))
+                if profile == "arm64-lse":
+                    meta = sdk.identity(name)
+                    self.assertEqual(meta["cpu_profile"], profile)
+                    self.assertEqual(meta["cpu_target"], "-march=armv8-a+lse")
+                    with mock.patch.object(sdk, "CPU_PROFILE", "portable"):
+                        self.assertNotIn("cpu_profile", sdk.identity(name))
+                        self.assert_changed(baseline, name)
+
+    def assert_changed(self, baseline, name):
+        recipe, key = self.fingerprint(name)
+        self.assertNotEqual(recipe, baseline[0])
+        self.assertNotEqual(key, baseline[1])
 
 
 class Lifecycle(unittest.TestCase):
