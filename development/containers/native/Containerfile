@@ -9,13 +9,16 @@ ARG NATIVE_SNAPSHOT
 ARG NATIVE_GCC
 ARG PROFILE
 ENV DEBIAN_FRONTEND=noninteractive CC=gcc-${NATIVE_GCC} CXX=g++-${NATIVE_GCC}
-COPY dependencies.env /opt/forge/
+COPY dependencies.env forge-ci.toml forge-ci-exceptions.toml /opt/forge/
+COPY ci/forge.lock /opt/forge/ci/forge.lock
 COPY scripts/setup_host.sh scripts/setup_venv.sh scripts/install_forge_ci.sh /opt/forge/scripts/
 # A fixed Ubuntu archive snapshot also fixes the versions of transitive build tools.
 RUN sed -i -E "s|^URIs: .*|URIs: https://snapshot.ubuntu.com/ubuntu/${NATIVE_SNAPSHOT}/|" /etc/apt/sources.list.d/ubuntu.sources && \
     FORGE_CONTAINER_PROFILE="${PROFILE}" /opt/forge/scripts/setup_host.sh --install --quality --navigation --"${PROFILE}" && \
     . /opt/forge/dependencies.env && test "$("${CXX}" -dumpfullversion)" = "$NATIVE_GCC_VERSION" && \
-    /opt/forge/scripts/setup_venv.sh && /opt/forge/scripts/install_forge_ci.sh && \
+    /opt/forge/scripts/setup_venv.sh && \
+    mkdir -p /opt/forge/include /opt/forge/src /opt/forge/tests /opt/forge/apps && \
+    PATH=/opt/forge/.venv/bin:$PATH FORGE_CI_REGISTER_COMMANDS=0 /opt/forge/scripts/install_forge_ci.sh && \
     chmod -R a+rX /opt/forge && git config --system --add safe.directory /workspace
 ENV EARTHFORGE_VENV=/opt/forge/.venv PATH=/opt/forge/.venv-quality/bin:${PATH}
 WORKDIR /workspace
