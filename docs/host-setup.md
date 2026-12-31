@@ -53,9 +53,10 @@ unchanged. An unavailable flight projection returns navigation_unavailable.
 
 ## Quality environment
 
-The independent .venv-quality (override with EARTHFORGE_QUALITY_VENV) uses Forge CI 0.10.4. Its installer follows the
-Forge distribution convention, checks the wheel against the release SHA256SUMS
-and the repository pin, and installs the native CLI directly. The upstream
-bootstrap requires pyproject.toml and invokes Python setup-tools, which do not
-apply to this native repository. No user-wide command registration occurs.
+The independent `.venv-quality` environment uses the verified Forge CI release
+pinned in [`ci/forge.lock`](../ci/forge.lock). The managed installer supports
+native repositories without Python project metadata. Select the base interpreter
+with `QUALITY_PYTHON`; the managed environment path is fixed. Ensure `python`
+is available on PATH. Set `FORGE_CI_REGISTER_COMMANDS=0` before running the
+installer to disable user-local command registration, as in container provisioning.
 Use `source .venv-quality/bin/activate` for the [validation steps](validation.md).

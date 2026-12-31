@@ -277,8 +277,9 @@ def container(profile, mounts, command, network=True, persistent=False):
     tag = f"localhost/forge-native:{profile}-{ARCH}"
     # Limit build context to bootstrap inputs. Never send .git, datasets or SDK caches.
     with tempfile.TemporaryDirectory() as tmp:
-        for file in (IMAGE, "dependencies.env", "scripts/setup_host.sh",
-                     "scripts/setup_venv.sh", "scripts/install_forge_ci.sh"):
+        for file in (IMAGE, "dependencies.env", "forge-ci.toml", "forge-ci-exceptions.toml",
+                     "ci/forge.lock", "scripts/setup_host.sh", "scripts/setup_venv.sh",
+                     "scripts/install_forge_ci.sh"):
             dest = Path(tmp) / file
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(REPO / file, dest)

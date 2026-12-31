@@ -85,7 +85,7 @@ class Lifecycle(unittest.TestCase):
                 mock.patch.object(sdk, "compiler_version", return_value="test"), \
                 mock.patch.object(sdk, "query", return_value="1"):
             first = sdk.key("openscenegraph")
-            with mock.patch.dict(sdk.LOCK, FORGE_CI_VERSION="other", OSGEARTH_REV="other"):
+            with mock.patch.dict(sdk.LOCK, OSGEARTH_REV="other"):
                 self.assertEqual(first, sdk.key("openscenegraph"))
             with mock.patch.dict(sdk.LOCK, OPENSCENEGRAPH_REV="other"):
                 self.assertNotEqual(first, sdk.key("openscenegraph"))
@@ -93,6 +93,28 @@ class Lifecycle(unittest.TestCase):
                 earth = sdk.key("osgearth")
                 dep.return_value = {"manifest_sha256": "b"}
                 self.assertNotEqual(earth, sdk.key("osgearth"))
+
+    def test_container_bootstrap_context(self):
+        def inspect(*args, **kwargs):
+            if args[1] != "build":
+                return
+            context = Path(args[-1])
+            expected = {
+                sdk.IMAGE, "dependencies.env", "forge-ci.toml",
+                "forge-ci-exceptions.toml", "ci/forge.lock",
+                "scripts/setup_host.sh", "scripts/setup_venv.sh",
+                "scripts/install_forge_ci.sh",
+            }
+            self.assertEqual(
+                {str(path.relative_to(context)) for path in context.rglob("*") if path.is_file()},
+                expected,
+            )
+            for name in expected:
+                self.assertEqual((context / name).read_bytes(), (ROOT / name).read_bytes())
+            Path(args[args.index("--iidfile") + 1]).write_text("fixture")
+
+        with mock.patch.object(sdk, "run", side_effect=inspect):
+            sdk.container("maplibre", [], ["true"])
 
     def test_atomic_config_rejects_volatile_or_conflicting_backends(self):
         with tempfile.TemporaryDirectory() as tmp:
